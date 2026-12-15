@@ -527,8 +527,8 @@
         </Grid>
 
         <!-- Presets Control -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
-            <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,0,10,0"
+        <WrapPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
+            <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,2,10,2"
                       Style="{DynamicResource NeonComboBoxStyle}">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
@@ -536,20 +536,46 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <Button Content="SAVE" Command="{Binding SavePresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0"/>
-            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0"/>
+            <Button x:Name="SavePresetButton"
+                    Content="SAVE"
+                    Command="{Binding SavePresetCommand}"
+                    Style="{DynamicResource SecondaryButtonStyle}"
+                    ToolTip="{Binding SavePresetToolTip}"
+                    Width="64"
+                    Height="30"
+                    Padding="0"
+                    Margin="0,2,6,2"/>
+            <Button x:Name="NewSavePresetButton"
+                    Content="NEW SAVE"
+                    Command="{Binding SaveAsNewPresetCommand}"
+                    Style="{DynamicResource SecondaryButtonStyle}"
+                    ToolTip="現在の設定を新しいカスタムプリセットとして保存します"
+                    Width="84"
+                    Height="30"
+                    Padding="0"
+                    Margin="0,2,6,2"/>
+            <Button x:Name="RenamePresetButton"
+                    Content="RENAME"
+                    Command="{Binding RenamePresetCommand}"
+                    Style="{DynamicResource SecondaryButtonStyle}"
+                    ToolTip="{Binding RenamePresetToolTip}"
+                    Width="72"
+                    Height="30"
+                    Padding="0"
+                    Margin="0,2,6,2"/>
+            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="64" Height="30" Padding="0" Margin="0,2,6,2"/>
             <Button x:Name="DeletePresetButton"
                     Content="DELETE"
                     Command="{Binding DeletePresetCommand}"
                     Style="{DynamicResource DestructiveButtonStyle}"
                     ToolTip="{Binding DeletePresetToolTip}"
-                    Width="72"
+                    Width="68"
                     Height="30"
                     Padding="0"
-                    Margin="0,0,10,0"/>
-            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0" ToolTip="JSON ファイルからプリセットを取り込みます"/>
-            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
-            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="76" Height="30" Padding="0" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
-        </StackPanel>
+                    Margin="0,2,10,2"/>
+            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="JSON ファイルからプリセットを取り込みます"/>
+            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
+            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,2,0,2" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
+        </WrapPanel>
     </Grid>
 </UserControl>

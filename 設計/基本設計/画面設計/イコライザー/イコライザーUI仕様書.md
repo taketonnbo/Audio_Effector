@@ -5,7 +5,7 @@
 
 ## 1. 概要
 
-10 バンド周波数ゲイン、EQ 有効／バイパス切替、A/B 比較スロット、スマート自動切替ステータス、プリアンプ（Auto Gain / リミッター / 出力ピークメーター）、マスター音量、およびプリセット管理（保存・リセット・削除・JSON 入出力・AutoEQ 取込）を操作するメインワークスペース画面です。
+10 バンド周波数ゲイン、EQ 有効／バイパス切替、A/B 比較スロット、スマート自動切替ステータス、プリアンプ（Auto Gain / リミッター / 出力ピークメーター）、マスター音量、およびプリセット管理（上書き保存・新規追加・名称変更・リセット・削除・JSON 入出力・AutoEQ 取込）を操作するメインワークスペース画面です。
 対象オブジェクトは `EqualizerPreset` および `AppSettings` のイコライザー設定であり、`DataContext` には `MainViewModel.Equalizer`（`EqualizerViewModel`）を使用します。本画面専用モーダルである `AutoEqImportDialog` および `EqualizerAutoSwitchSettingsDialog` の UI 構成も本仕様書へ統合記載します。
 
 ## 2. 画面イメージ（ASCII モックアップ）
@@ -24,7 +24,7 @@
 | [x]AutoGn |   [●]    |     |     |     |     |     |    [●]   [●]    |   |       |                         |
 | [x]Limit  |    |     |     |     |     |     |     |     |     |    [●]  |      [-]                        |
 +------------------------------------------------------------------------------------------------------------+
-|     [ Rock              ▼ ]  [SAVE] [RESET] [DELETE]  [IMPORT] [EXPORT] [AutoEQ]                           |
+|  [ Rock        ▼ ] [SAVE] [NEW SAVE] [RENAME] [RESET] [DELETE]  [IMPORT] [EXPORT] [AutoEQ]                 |
 +------------------------------------------------------------------------------------------------------------+
 ```
 
@@ -40,7 +40,7 @@
       - **スライダータブ**: `UniformGrid`（`Rows="1"`）で 10 バンド（周波数ラベル `12pt`・縦スライダー `-10`〜`+10 dB`, `MinHeight="230"`・現在ゲイン値 `10pt`）を均等配置。
       - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="280"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
     - **Col 2（マスター音量列）**: `VOL` 見出し、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, `MinHeight="250"`）、`-` ボタン（`30×30px`）を縦配置。
-  - **Row 3（下部プリセットバー）**: 中央寄せでプリセット `ComboBox`（`200×30px`）、`SAVE` / `RESET` / `DELETE` / `IMPORT` / `EXPORT`（各 `72×30px`）、`AutoEQ`（`76×30px`）を横配置。
+  - **Row 3（下部プリセットバー）**: 中央寄せの `WrapPanel` でプリセット `ComboBox`（`200×30px`）、`SAVE`（`64×30px`）・`NEW SAVE`（`84×30px`）・`RENAME`（`72×30px`）・`RESET`（`64×30px`）・`DELETE`（`68×30px`）・`IMPORT` / `EXPORT`（各 `68×30px`）・`AutoEQ`（`72×30px`）を横配置（狭幅時は自動折り返し）。
 - **画面専用モーダルダイアログ**:
   - **`AutoEqImportDialog`**: リサイズ可能ウィンドウ（既定 `620×520px`, 最小 `520×440px`, `CenterOwner`）。プリセット名入力行＋`.txt ファイル読込...` ボタン、説明ヒント、等幅フォント（`Consolas`）の複数行プロファイル入力欄、インラインエラーバナー（初期 `Collapsed`）、変換プレビュー領域、右下 `キャンセル` / `取り込んで適用` ボタンの 6 行構成。
   - **`EqualizerAutoSwitchSettingsDialog`**: リサイズ可能ウィンドウ（既定 `640×520px`, 最小 `540×420px`, `CenterOwner`）。優先順位案内テキスト、3 タブ（`① スマートタグ` / `② 楽曲ジャンル` / `③ 出力デバイス`）内の 2 列 `DataGrid`（対象キー読み取り専用列＋適用プリセット `ComboBox` 列 `Width="220"`）、右下 `キャンセル` / `保存` ボタンの 3 行構成。
@@ -63,7 +63,7 @@
 
 - **EQ バイパス連動**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態とプリセット名はタイトルバー右上の EQ 状態チップともリアルタイム同期する。
 - **出力ピークメーターと CLIP 警告**: `IsClipping == false` のときはメーターが `DarkNeonCyanBrush`、`CLIP` バッジが `ControlBackgroundBrush`（`Opacity="0.45"`, 文字 `MutedTextForegroundBrush`）。`IsClipping == true` でメーターとバッジ背景が `DangerBrush`（バッジ `Opacity="1.0"`, 文字 `OverlayForegroundBrush`）へ切り替わる。
-- **DELETE ボタンの無効状態**: 組み込みプリセット選択時は `DeletePresetCommand` が無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`DeletePresetToolTip`）を表示する。
+- **SAVE / RENAME / DELETE ボタンの無効状態**: 組み込みプリセット選択時は `SavePresetCommand`・`RenamePresetCommand`・`DeletePresetCommand` がいずれも無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`SavePresetToolTip` / `RenamePresetToolTip` / `DeletePresetToolTip`）を表示する。
 - **AutoEQ 取込ダイアログの状態**: 解析成功時のみ `取り込んで適用` ボタンを有効化し、プレビュー領域に検出形式・項目数・Preamp・10 バンド変換値を表示する。ファイルサイズ超過や読込・解析エラー時は `ErrorBannerBorder` を `Visible` 化してインライン表示し、プリセット名またはプロファイルテキストの再編集時に自動クリアする。
 
 ## 6. インタラクション
@@ -73,6 +73,6 @@
   - カーブタブでは制御ノードの上下ドラッグによるゲイン調整、ホバー時のバンド周波数・ゲイン表示、および再生中リアルタイム 64 バンドスペクトラムの背景重ね合わせ（表示状態は `UiSettings` へ保持）を提供する。
   - マスター音量は縦スライダーまたは `+` / `-` ボタン（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）で即時変更する。
 - **プリセット・外部同期**:
-  - `SAVE` で共通文字入力ダイアログ経由の保存、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。完了通知は非ブロッキングトーストで表示する。
+  - `SAVE` で選択中カスタムプリセットへの即時上書き保存、`NEW SAVE` で共通文字入力ダイアログ経由の新規カスタムプリセット追加保存、`RENAME` で共通文字入力ダイアログ経由の名称変更、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。完了通知は非ブロッキングトーストで表示する。
   - 画面外（タイトルバーメニュー・自動切替・MCP 連携）からのプリセット／パラメータ変更イベントを受信すると、スライダー・カーブ・バイパス・プリアンプ・リミッター表示を即時同期する。
   - 手動画面リフレッシュ（`ReloadPresetsPreservingStateAsync`）および MCP サーバからの IPC 自動同期（`sync_equalizer_presets` → `SyncPresetsFromRepositoryAsync`）時は、現在適用中の 10 バンドゲイン・プリアンプ・DSP 状態・カスタム調整値を上書きせずプリセット一覧（およびタイトルバーの EQ プリセットサブメニュー）のみを永続化リポジトリから最新化する。選択中のカスタムプリセットが外部から削除されていた場合はバンドゲインを維持したまま選択参照のみ解除し、削除ボタンを無効化する。

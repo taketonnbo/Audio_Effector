@@ -97,15 +97,15 @@ public class EqualizerPresetTests
     }
 
     /// <summary>
-    /// Rename を呼び出した場合、プリセット名が更新されつつ EqualizerPresetId と同一性が維持されることを検証します。
+    /// カスタムプリセットで Rename を呼び出した場合、プリセット名が更新されつつ EqualizerPresetId と同一性が維持されることを検証します。
     /// </summary>
     [Fact]
     public void Rename_有効なプリセット名_名前が更新され同一性が維持されること()
     {
         // Arrange
         var presetId = EqualizerPresetId.New();
-        var sut = EqualizerPreset.CreateFlat("Before", presetId);
-        var sameIdOtherName = EqualizerPreset.CreateFlat("Other", presetId);
+        var sut = EqualizerPreset.Create10Band("Before", new float[10], isCustom: true, id: presetId);
+        var sameIdOtherName = EqualizerPreset.Create10Band("Other", new float[10], isCustom: true, id: presetId);
 
         // Act
         sut.Rename("  After  ");
@@ -118,7 +118,21 @@ public class EqualizerPresetTests
     }
 
     /// <summary>
-    /// 空白または空文字で Rename を呼び出した場合、ArgumentException がスローされることを検証します。
+    /// 組み込みプリセット（IsCustom = false）で Rename を呼び出した場合、InvalidOperationException がスローされることを検証します（CN-EQ-INV-001）。
+    /// </summary>
+    [Fact]
+    public void Rename_組み込みプリセット_InvalidOperationExceptionをスローすること()
+    {
+        // Arrange
+        var sut = EqualizerPreset.CreateFlat("Flat");
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => sut.Rename("Renamed Flat"));
+        Assert.Equal("Flat", sut.Name);
+    }
+
+    /// <summary>
+    /// 空白または空文字で Rename を呼び出した場合、ArgumentException がスローされることを検証します（CN-EQ-INV-006）。
     /// </summary>
     [Theory]
     [InlineData("")]
@@ -126,7 +140,7 @@ public class EqualizerPresetTests
     public void Rename_空文字または空白_ArgumentExceptionをスローすること(string invalidName)
     {
         // Arrange
-        var sut = EqualizerPreset.CreateFlat();
+        var sut = EqualizerPreset.Create10Band("My Custom", new float[10], isCustom: true);
 
         // Act & Assert
         Assert.Throws<ArgumentException>(() => sut.Rename(invalidName));

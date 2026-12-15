@@ -17,7 +17,7 @@
 | 属性名 | 型 | 意味・不変制約 |
 | :--- | :--- | :--- |
 | **Id** | `EqualizerPresetId` | プリセットの一意識別子（`Entity<EqualizerPresetId>` 基底。実型一致＋`Id` 等価で同一性判定、空 GUID 禁止、`ArgumentException`、`[CN-DOM-INV-001]`）。リネーム後も同一性を維持する。 |
-| **Name** | `string` | プリセット名称。コンストラクタでは空・空白時に `"Flat"` へ補完、`Rename` では空・空白のみを禁止（`ArgumentException`）し前後空白をトリムする。 |
+| **Name** | `string` | プリセット名称。コンストラクタでは空・空白時に `"Flat"` へ補完、`Rename` では組み込みプリセット（`IsCustom == false`）を禁止（`InvalidOperationException`）・空・空白のみを禁止（`ArgumentException`）し前後空白をトリムする。 |
 | **Bands** | `IReadOnlyList<FrequencyBand>` | 周波数バンド設定一覧（読み取り専用）。最低 1 バンド必須（0 件は `ArgumentException`）。標準 10 バンド中心周波数は `STANDARD_10_BAND_FREQUENCIES` で定義する。 |
 | **BandCount** | `int` | 周波数バンド数（`Bands.Count` の導出値）。 |
 | **IsCustom** | `bool` | ユーザー作成のカスタムプリセットかどうか（不変。組み込みプリセットは `false` で削除不可、ユーザー作成分は `true`）。 |
@@ -37,6 +37,6 @@
 | :--- | :--- | :--- |
 | **フラットプリセット生成（`CreateFlat`）** | Create Flat | 標準 10 バンドすべて `Gain.Zero`（`0.0 dB`）・`IsCustom = false` のプリセットを生成する（`id` 省略時は新規採番）。 |
 | **10 バンドプリセット生成（`Create10Band`）** | Create | 10 要素の dB 配列（要素数不一致時は `ArgumentException`）から各バンドを `Gain.FromDecibels` で生成し、`EqualizerPreset` を構築する。 |
-| **名称変更（`Rename`）** | Rename | 空・空白のみの名称を拒否（`ArgumentException`）し、前後空白トリム済みの新しい名称へ更新する（`Id` は不変）。 |
+| **名称変更（`Rename`）** | Rename | 組み込みプリセット（`IsCustom == false`）を拒否（`InvalidOperationException`）し、空・空白のみの名称を拒否（`ArgumentException`）したうえで、前後空白トリム済みの新しい名称へ更新する（`Id` は不変）。 |
 | **バンドゲイン更新（`UpdateBandGain`）** | Update Band | `bandIndex`（`0..BandCount-1`、範囲外は `ArgumentOutOfRangeException`）の `FrequencyBand` を `WithGain(newGain)` による新しい不変値オブジェクトへ置換する。 |
 | **線形ゲイン変換（`Gain.ToLinearGain`）** | Calculate | dB 値から線形増幅率（`10^(Value / 20)`）を算出する（状態変更なし）。 |
