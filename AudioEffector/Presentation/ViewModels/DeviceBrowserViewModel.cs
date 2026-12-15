@@ -1834,7 +1834,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     TranscodeOptions: transcodeOptions,
                     LrcTransferOptions: lrcTransferOptions,
                     Progress: null,
-                    DetailProgress: detailProgress),
+                    DetailProgress: detailProgress,
+                    DeviceRootPath: SelectedDevice.RootPath),
                 transferCts.Token);
 
             if (_isDisposed || _suppressTransferResultNotification)
@@ -1943,7 +1944,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 TranscodeOptions: transcodeOptions,
                 LrcTransferOptions: lrcTransferOptions,
                 Progress: progress,
-                DetailProgress: detailProgress),
+                DetailProgress: detailProgress,
+                DeviceRootPath: SelectedDevice?.RootPath),
             cancellationToken);
     }
 
@@ -1982,7 +1984,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 TranscodeOptions: transcodeOptions,
                 LrcTransferOptions: lrcTransferOptions,
                 Progress: progress,
-                DetailProgress: detailProgress),
+                DetailProgress: detailProgress,
+                DeviceRootPath: SelectedDevice?.RootPath),
             cancellationToken);
     }
 

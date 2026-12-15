@@ -4972,4 +4972,162 @@ public sealed class DeviceBrowserViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// TransferTracksToFileSystemAsync および TransferTracksToMtpAsync が SelectedDevice.RootPath を DeviceRootPath として渡し、
+    /// 境界外・トラバーサルパスを 1 ファイルも書き込まずに拒否し、ルート直下・配下サブフォルダは正常転送できることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksToFileSystemAndMtpAsync_DeviceRootPathが渡され境界外パスが拒否されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_VmRootBoundary_{Guid.NewGuid():N}");
+        string fsDeviceRoot = Path.Combine(tempRoot, "FsDevice");
+        string fsSubDir = Path.Combine(fsDeviceRoot, "Music");
+        string fsOutsideDir = Path.Combine(tempRoot, "Outside");
+        Directory.CreateDirectory(fsSubDir);
+        Directory.CreateDirectory(fsOutsideDir);
+
+        string trackPath = Path.Combine(tempRoot, "01_Boundary.mp3");
+        File.WriteAllText(trackPath, "audio-bytes");
+        var track = new Track { Title = "Boundary Track", Artist = "Artist", Album = "Album", FilePath = trackPath };
+        var albums = new ObservableCollection<AlbumItemViewModel>();
+        var fakeMtp = new FakeMtpDeviceClient();
+
+        try
+        {
+            using var sut = CreateSut(
+                albums,
+                () => albums,
+                () => { },
+                readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+                resolveMtpClient: _ => fakeMtp,
+                showMessage: (_, _) => { },
+                confirmTransfer: _ => true,
+                showTransferResult: _ => { });
+
+            // FileSystem: 境界外・トラバーサルは拒否、ルート配下は成功
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "USB Drive",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = fsDeviceRoot,
+            };
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksToFileSystemAsync(
+                new[] { track },
+                fsOutsideDir,
+                new AudioTranscodeOptions()));
+            Assert.Empty(Directory.GetFileSystemEntries(fsOutsideDir));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksToFileSystemAsync(
+                new[] { track },
+                Path.Combine(fsDeviceRoot, "..", "Outside"),
+                new AudioTranscodeOptions()));
+            Assert.Empty(Directory.GetFileSystemEntries(fsOutsideDir));
+
+            var fsSummary = await sut.TransferTracksToFileSystemAsync(
+                new[] { track },
+                fsSubDir,
+                new AudioTranscodeOptions());
+            Assert.Equal(1, fsSummary.SuccessCount);
+            Assert.True(File.Exists(Path.Combine(fsSubDir, "Artist", "Album", "01_Boundary.mp3")));
+
+            // MTP: 境界外・トラバーサルは拒否、ルート配下は成功
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "Walkman",
+                Type = MainViewModel.DeviceType.MTP,
+                RootPath = @"\Music",
+            };
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksToMtpAsync(
+                fakeMtp,
+                new[] { track },
+                @"\Other",
+                new AudioTranscodeOptions()));
+            Assert.False(fakeMtp.FileExists(@"\Other\Artist\Album\01_Boundary.mp3"));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksToMtpAsync(
+                fakeMtp,
+                new[] { track },
+                @"\Music\..\Other",
+                new AudioTranscodeOptions()));
+            Assert.False(fakeMtp.FileExists(@"\Other\Artist\Album\01_Boundary.mp3"));
+
+            var mtpSummary = await sut.TransferTracksToMtpAsync(
+                fakeMtp,
+                new[] { track },
+                @"\Music",
+                new AudioTranscodeOptions());
+            Assert.Equal(1, mtpSummary.SuccessCount);
+            Assert.True(fakeMtp.FileExists(@"\Music\Artist\Album\01_Boundary.mp3"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// TransferSelectedAsync（MTP）で CurrentDevicePath がデバイスルート外の場合でも、
+    /// Application 層へ DeviceRootPath が渡されて 1 ファイルも書き込まずにエラー通知されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferSelectedAsync_MTPで境界外パス指定時_1ファイルも書き込まずエラー通知すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_VmMtpSelectedBoundary_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+
+        string trackPath = Path.Combine(tempRoot, "01_Secret.mp3");
+        File.WriteAllText(trackPath, "audio-bytes");
+
+        var trackVm = new TrackItemViewModel(new Track { Title = "Secret", Artist = "Artist", Album = "Album", FilePath = trackPath });
+        var album = CreateAlbumItem("Album", "Artist", 2024, new[] { trackVm });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
+        var fakeMtp = new FakeMtpDeviceClient();
+        var shownMessages = new List<(string Message, string Title)>();
+
+        try
+        {
+            using var sut = CreateSut(
+                albums,
+                () => albums,
+                () => { },
+                readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+                resolveMtpClient: _ => fakeMtp,
+                showMessage: (msg, title) => shownMessages.Add((msg, title)),
+                confirmTransfer: _ => true,
+                showTransferResult: _ => { });
+
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "Walkman",
+                Type = MainViewModel.DeviceType.MTP,
+                RootPath = @"\Music",
+            };
+            sut.CurrentDevicePath = @"\Outside";
+            album.IsSelected = true;
+
+            // Act
+            await sut.TransferSelectedAsync();
+
+            // Assert
+            Assert.False(fakeMtp.FileExists(@"\Outside\Artist\Album\01_Secret.mp3"));
+            Assert.Contains(shownMessages, m => m.Title == "転送エラー");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }
