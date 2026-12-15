@@ -6,6 +6,7 @@ using AudioEffector.Infrastructure.Repository;
 using AudioEffector.McpServer.Configuration;
 using AudioEffector.McpServer.DependencyInjection;
 using AudioEffector.McpServer.Dtos;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -21,14 +22,31 @@ namespace AudioEffector.McpServer.Tools;
 public sealed class SystemTools
 {
     /// <summary>
-    /// Phase 1（IPC 未構成時）の WPF 連携状態値。
+    /// WPF 本体との IPC 接続が疎通可能な状態値。
+    /// </summary>
+    public const string WPF_IPC_STATUS_CONNECTED = "connected";
+
+    /// <summary>
+    /// WPF 本体との IPC 接続が未接続または疎通不可の状態値。
+    /// </summary>
+    public const string WPF_IPC_STATUS_DISCONNECTED = "disconnected";
+
+    /// <summary>
+    /// IPC プローブ未構成時の WPF 連携状態値。
     /// </summary>
     public const string WPF_IPC_STATUS_NOT_CONFIGURED = "not_configured";
+
+    private static readonly Action<ILogger, Exception?> LogIpcProbeFailedDelegate =
+        LoggerMessage.Define(
+            LogLevel.Warning,
+            new EventId(3001, "WpfIpcProbeFailed"),
+            "WPF IPC 接続状態の確認中に例外が発生したため、disconnected として扱います。");
 
     private readonly McpAppOptions _options;
     private readonly IDataDirectoryProvider _dataDirectoryProvider;
     private readonly ITrackRepository _trackRepository;
     private readonly ILogger<SystemTools> _logger;
+    private readonly IIpcReadinessProbe? _ipcReadinessProbe;
     private readonly string _serverVersion;
 
     /// <summary>
@@ -38,11 +56,13 @@ public sealed class SystemTools
     /// <param name="dataDirectoryProvider">データディレクトリ解決プロバイダ。</param>
     /// <param name="trackRepository">楽曲リポジトリ。</param>
     /// <param name="logger">診断ロガー。</param>
+    /// <param name="ipcReadinessProbe">WPF 本体との IPC 疎通確認プローブ（未構成時は <see langword="null"/>）。</param>
     public SystemTools(
         McpAppOptions options,
         IDataDirectoryProvider dataDirectoryProvider,
         ITrackRepository trackRepository,
-        ILogger<SystemTools> logger)
+        ILogger<SystemTools> logger,
+        IIpcReadinessProbe? ipcReadinessProbe = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(dataDirectoryProvider);
@@ -53,6 +73,7 @@ public sealed class SystemTools
         _dataDirectoryProvider = dataDirectoryProvider;
         _trackRepository = trackRepository;
         _logger = logger;
+        _ipcReadinessProbe = ipcReadinessProbe;
         _serverVersion = McpServiceCollectionExtensions.GetServerVersion(typeof(SystemTools).Assembly);
     }
 
@@ -98,13 +119,14 @@ public sealed class SystemTools
             int trackCount = _trackRepository is JsonTrackRepository jsonTrackRepository
                 ? await jsonTrackRepository.GetVerifiedAvailableCountAsync(cancellationToken).ConfigureAwait(false)
                 : (await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false)).Count;
+            string wpfIpcStatus = await GetWpfIpcStatusAsync(cancellationToken).ConfigureAwait(false);
             var response = new ServerInfoResponse(
                 ServerName: McpServiceCollectionExtensions.SERVER_NAME,
                 Version: _serverVersion,
                 Transport: GetTransportName(_options.Transport),
                 DataDirectory: _dataDirectoryProvider.DataDirectory,
                 LibraryTrackCount: trackCount,
-                WpfIpcStatus: WPF_IPC_STATUS_NOT_CONFIGURED);
+                WpfIpcStatus: wpfIpcStatus);
 
             return McpResponseFormatter.Success(response);
         }
@@ -122,5 +144,28 @@ public sealed class SystemTools
             McpTransportMode.Http => "http",
             _ => transport.ToString().ToLowerInvariant(),
         };
+    }
+
+    private async Task<string> GetWpfIpcStatusAsync(CancellationToken cancellationToken)
+    {
+        if (_ipcReadinessProbe is null)
+        {
+            return WPF_IPC_STATUS_NOT_CONFIGURED;
+        }
+
+        try
+        {
+            bool isReady = await _ipcReadinessProbe.IsReadyAsync(cancellationToken).ConfigureAwait(false);
+            return isReady ? WPF_IPC_STATUS_CONNECTED : WPF_IPC_STATUS_DISCONNECTED;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogIpcProbeFailedDelegate(_logger, ex);
+            return WPF_IPC_STATUS_DISCONNECTED;
+        }
     }
 }

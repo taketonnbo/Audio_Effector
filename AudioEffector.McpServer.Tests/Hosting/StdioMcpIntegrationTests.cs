@@ -7,6 +7,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure;
 using AudioEffector.McpServer.DependencyInjection;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Tools;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -160,6 +161,11 @@ public sealed class StdioMcpIntegrationTests : IDisposable
             }
 
             // Act & Assert 4: tools/call (get_server_info)
+            bool isWpfIpcReady = await new NamedPipeIpcReadinessProbe().IsReadyAsync(timeoutCts.Token);
+            string expectedWpfIpcStatus = isWpfIpcReady
+                ? SystemTools.WPF_IPC_STATUS_CONNECTED
+                : SystemTools.WPF_IPC_STATUS_DISCONNECTED;
+
             await SendJsonLineAsync(
                 sut.StandardInput,
                 """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_server_info","arguments":{}}}""",
@@ -177,7 +183,7 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 JsonElement data = payloadDoc.RootElement.GetProperty("data");
                 Assert.Equal(2, data.GetProperty("libraryTrackCount").GetInt32());
                 Assert.Equal(_tempDataDir, data.GetProperty("dataDirectory").GetString());
-                Assert.Equal(SystemTools.WPF_IPC_STATUS_NOT_CONFIGURED, data.GetProperty("wpfIpcStatus").GetString());
+                Assert.Equal(expectedWpfIpcStatus, data.GetProperty("wpfIpcStatus").GetString());
             }
 
             // Act & Assert 4b: tools/call (search_tracks)
