@@ -203,12 +203,12 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     public string TotalPlayCountDisplay =>
         string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", TotalPlayCount);
 
-    /// <summary>日平均再生回数の表示文字列</summary>
-    public string DailyAveragePlayCountDisplay =>
+    /// <summary>日平均再生時間の表示文字列</summary>
+    public string DailyAverageListeningDurationDisplay =>
         string.Format(
             CultureInfo.InvariantCulture,
-            "日平均 {0:F1} 回",
-            _currentSnapshot?.Summary.DailyAveragePlayCount ?? 0.0);
+            "日平均 {0}",
+            ListeningStatsViewModel.FormatDuration(_currentSnapshot?.Summary.DailyAverageListeningDuration ?? TimeSpan.Zero));
 
     /// <summary>累計再生時間の表示文字列</summary>
     public string TotalListeningDurationDisplay =>
@@ -1140,7 +1140,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(EmptyStateMessage));
         OnPropertyChanged(nameof(TotalPlayCount));
         OnPropertyChanged(nameof(TotalPlayCountDisplay));
-        OnPropertyChanged(nameof(DailyAveragePlayCountDisplay));
+        OnPropertyChanged(nameof(DailyAverageListeningDurationDisplay));
         OnPropertyChanged(nameof(TotalListeningDurationDisplay));
         OnPropertyChanged(nameof(UniqueTrackCountDisplay));
         OnPropertyChanged(nameof(UniqueLibraryBreakdownDisplay));
