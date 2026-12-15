@@ -839,4 +839,75 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(12, allTime.MonthlyTrends.Count);
         Assert.Single(exactOneMonth.MonthlyTrends);
     }
+
+    /// <summary>
+    /// 経過日数 1 日・複数日・0 再生・旧 TrackStats フォールバックの各パターンで、
+    /// 日平均再生時間が経過日数（下限 1 日）で除算されて正確に算出されることを検証します（CN-STAT-004, CN-STAT-INV-001）。
+    /// </summary>
+    [Fact]
+    public void GetStats_経過日数1日と複数日と0再生とフォールバック時_日平均再生時間が正確に算出されること()
+    {
+        // Arrange（基準日: 2026/05/13 水曜）
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var trackA = new Track
+        {
+            FilePath = @"C:\music\avg_a.flac",
+            Title = "Avg Song A",
+            Artist = "Avg Artist",
+            Album = "Avg Album",
+            Duration = TimeSpan.FromMinutes(10),
+        };
+        var libraryTracks = new List<Track> { trackA };
+
+        // Case 1: 当日のみの再生（経過日数 1 日）
+        var singleDayData = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 13, 10, 0, 0)),
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 13, 15, 0, 0)),
+            ]);
+        var singleDaySut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(singleDayData), () => now);
+        LibraryStatsSnapshot singleDay = singleDaySut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Case 2: 複数日期間（今週 5/11〜5/13 の 3 日間経過、累計 20 分 → 日平均 6 分 40 秒）
+        LibraryStatsSnapshot thisWeek = singleDaySut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisWeek, LibraryTracks: libraryTracks));
+
+        // Case 3: 4 日間の任意期間（5/10〜5/14 半開区間 = 4 日間、累計 20 分 → 日平均 5 分）
+        LibraryStatsSnapshot fourDays = singleDaySut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForDateRange(new DateTime(2026, 5, 10), new DateTime(2026, 5, 14)),
+            LibraryTracks: libraryTracks));
+
+        // Case 4: 0 再生期間（4 月）
+        LibraryStatsSnapshot emptyMonth = singleDaySut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForSpecificMonth(2026, 4),
+            LibraryTracks: libraryTracks));
+
+        // Case 5: PlayEvents 0 件時の TrackStats フォールバック（5/10〜5/13 の 4 日間、累計 40 分 → 日平均 10 分）
+        var fallbackData = new ListeningStatsSnapshot(
+            [
+                new TrackListeningStat(
+                    trackA.Id,
+                    playCount: 4,
+                    totalListeningDuration: TimeSpan.FromMinutes(40),
+                    lastPlayedAt: new DateTime(2026, 5, 10, 12, 0, 0)),
+            ],
+            Array.Empty<TrackPlayRecord>());
+        var fallbackSut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(fallbackData), () => now);
+        LibraryStatsSnapshot fallback = fallbackSut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert
+        Assert.Equal(TimeSpan.FromMinutes(20), singleDay.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromMinutes(20), singleDay.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(20), thisWeek.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromTicks(TimeSpan.FromMinutes(20).Ticks / 3), thisWeek.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), fourDays.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.Zero, emptyMonth.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.Zero, emptyMonth.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(40), fallback.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromMinutes(10), fallback.Summary.DailyAverageListeningDuration);
+    }
 }
