@@ -179,7 +179,8 @@ public sealed record FormatDistributionItemDto(
 /// </summary>
 /// <param name="HasData">対象期間内に 1 件以上の再生データが存在するかどうか。</param>
 /// <param name="TotalPlayCount">対象期間内の総再生回数。</param>
-/// <param name="DailyAveragePlayCount">対象期間内の日平均再生回数。</param>
+/// <param name="DailyAverageListeningSeconds">対象期間内の日平均再生時間（秒）。</param>
+/// <param name="DailyAverageListeningDurationString">フォーマット済み日平均再生時間文字列。</param>
 /// <param name="TotalListeningSeconds">対象期間内の累計再生時間（秒）。</param>
 /// <param name="TotalListeningDurationString">フォーマット済み累計再生時間文字列。</param>
 /// <param name="UniqueTrackCount">対象期間内に再生されたユニーク曲数。</param>
@@ -197,7 +198,8 @@ public sealed record FormatDistributionItemDto(
 public sealed record PeriodListeningStatsDto(
     bool HasData,
     int TotalPlayCount,
-    double DailyAveragePlayCount,
+    double DailyAverageListeningSeconds,
+    string DailyAverageListeningDurationString,
     double TotalListeningSeconds,
     string TotalListeningDurationString,
     int UniqueTrackCount,
