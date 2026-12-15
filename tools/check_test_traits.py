@@ -61,7 +61,8 @@ _TRAIT_CALL_RE = re.compile(
 )
 
 _CLASS_DECL_RE = re.compile(
-    r"\b(?:record\s+)?class\s+(?P<name>@?[^\W\d]\w*)"
+    r"^\s*(?:(?:public|internal|private|protected|sealed|abstract|static|partial|file|new|unsafe)\s+)*"
+    r"(?:record\s+)?class\s+(?P<name>@?[^\W\d]\w*)\b"
 )
 
 _METHOD_NAME_RE = re.compile(
@@ -334,11 +335,36 @@ def _find_matching_bracket(source: str, open_idx: int, open_ch: str, close_ch: s
     return -1
 
 
+def _mask_string_literals(text: str) -> str:
+    """属性ブロック内の文字列／文字リテラル内容を空白へ置換し、誤マッチを防ぐ。"""
+    out: List[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in ('"', "'") or (
+            ch in ("@", "$") and i + 1 < n and text[i + 1] in ('"', "@", "$")
+        ):
+            end_i = _skip_string_literal(text, i)
+            segment = text[i:end_i]
+            out.append("".join(c if c in ("\r", "\n") else " " for c in segment))
+            i = end_i
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _extract_category_traits(attr_blocks: Sequence[Tuple[str, int]]) -> List[TraitInfo]:
-    """属性ブロック一覧から Category Trait を抽出する。"""
+    """属性ブロック一覧からトップレベル属性の Category Trait を抽出する。"""
     traits: List[TraitInfo] = []
     for block_text, start_line in attr_blocks:
+        masked = _mask_string_literals(block_text)
+        # 属性ブロック内で文字列リテラル外（実コード位置）に現れる Trait 呼び出しのみを対象とする
         for m in _TRAIT_CALL_RE.finditer(block_text):
+            # 呼び出し先頭位置が文字列リテラル内（マスク結果が空白）ならスキップ
+            if masked[m.start() : m.start() + 1].isspace():
+                continue
             if m.group("key") == "Category":
                 line_offset = block_text.count("\n", 0, m.start())
                 traits.append(TraitInfo(value=m.group("value"), line=start_line + line_offset))
@@ -346,7 +372,10 @@ def _extract_category_traits(attr_blocks: Sequence[Tuple[str, int]]) -> List[Tra
 
 
 def _has_fact_or_theory(attr_blocks: Sequence[Tuple[str, int]]) -> bool:
-    return any(_FACT_OR_THEORY_RE.search(block_text) is not None for block_text, _ in attr_blocks)
+    return any(
+        _FACT_OR_THEORY_RE.search(_mask_string_literals(block_text)) is not None
+        for block_text, _ in attr_blocks
+    )
 
 
 def _scan_scope(
@@ -556,7 +585,7 @@ def validate_test_file(rel_path: str, source: str) -> Tuple[Dict[str, int], List
                     )
                 )
 
-        if len(valid_class_traits) == 1:
+        if len(cls.category_traits) == 1 and len(valid_class_traits) == 1:
             cat = valid_class_traits[0].value
             if cat == "Unit":
                 stats["unit_classes"] += 1

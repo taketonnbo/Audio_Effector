@@ -216,6 +216,58 @@ namespace AudioEffector.Application.Tests.Services
         self.assertFalse(ctt.is_test_source_path("AudioEffector.Tests/bin/Debug/Foo.cs"))
         self.assertFalse(ctt.is_test_source_path("tools/check_test_traits.py"))
 
+    def test_generic_where_class_constraint_is_not_misread_as_class_declaration(self) -> None:
+        source = """
+namespace AudioEffector.Domain.Tests.Services;
+
+public class GenericConstraintTests
+{
+    [Theory]
+    [InlineData("a")]
+    public void ジェネリック制約テスト<T, U>(string x) where T : class where U : struct
+    {
+    }
+}
+"""
+        stats, violations = ctt.validate_test_file("AudioEffector.Domain.Tests/Services/GenericConstraintTests.cs", source)
+        self.assertEqual(stats["test_classes"], 1)
+        self.assertEqual(stats["test_methods"], 1)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].code, "missing_category")
+        self.assertEqual(violations[0].class_name, "GenericConstraintTests")
+
+    def test_attribute_string_literal_mentioning_fact_or_trait_is_not_misdetected(self) -> None:
+        source = """
+namespace AudioEffector.Domain.Tests.Helpers;
+
+public class HelperWithObsolete
+{
+    [Obsolete("Use Fact() or Trait(\\"Category\\", \\"Invalid\\") instead")]
+    public void HelperMethod() { }
+}
+"""
+        stats, violations = ctt.validate_test_file("AudioEffector.Domain.Tests/Helpers/HelperWithObsolete.cs", source)
+        self.assertEqual(stats["test_classes"], 0)
+        self.assertEqual(violations, [])
+
+    def test_mixed_valid_and_invalid_class_traits_does_not_increment_unit_count(self) -> None:
+        source = """
+namespace AudioEffector.Domain.Tests.Entities;
+
+[Trait("Category", "Unit")]
+[Trait("Category", "Bad")]
+public class MixedValidInvalidClassTests
+{
+    [Fact]
+    public void テスト1() { }
+}
+"""
+        stats, violations = ctt.validate_test_file("AudioEffector.Domain.Tests/Entities/MixedValidInvalidClassTests.cs", source)
+        self.assertEqual(stats["unit_classes"], 0)
+        self.assertEqual(stats["integration_classes"], 0)
+        codes = sorted(v.code for v in violations)
+        self.assertEqual(codes, ["duplicate_category", "invalid_category"])
+
 
 class CheckTestTraitsCliTests(unittest.TestCase):
     """CLI 実行（--all / --base / --files / --json）の結合テスト。"""
