@@ -1391,6 +1391,79 @@ public sealed class AudioServicePlaylistTests
         Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
     }
 
+    /// <summary>
+    /// 自然完奏経路（OnTrackEndedCore）によるリピート OFF 末尾停止時に PositionChanged(TimeSpan.Zero) が発火して最後の楽曲が保持され、
+    /// 末尾停止後に旧 playbackId の遅延 OnTrackEndedCore 通知が到達してもイベントが二重発火しないことを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task OnTrackEndedCore_リピートOFF末尾終了および遅延旧playbackId通知時_二重発火せずPositionChanged0と最終曲が保持されること()
+    {
+        // Arrange 1: 自然完奏経路（OnTrackEndedCore）での末尾停止 + 同一 playbackId の遅延再到達
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(2);
+        sut.IsRepeatEnabled = false;
+        sut.SetPlaylist(tracks, tracks[1]); // 最終曲
+
+        var playbackIdField = typeof(AudioService).GetField(
+            "_currentPlaybackId",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var onTrackEndedCoreMethod = typeof(AudioService).GetMethod(
+            "OnTrackEndedCore",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(playbackIdField);
+        Assert.NotNull(onTrackEndedCoreMethod);
+
+        Guid originalPlaybackId = Guid.NewGuid();
+        playbackIdField!.SetValue(sut, originalPlaybackId);
+
+        int playlistEndedCount = 0;
+        int playbackStoppedCount = 0;
+        int playbackStateFalseCount = 0;
+        var positionEvents = new List<TimeSpan>();
+        var trackChangedEvents = new List<Track?>();
+        sut.PlaylistEnded += (_, _) => playlistEndedCount++;
+        sut.PlaybackStopped += () => playbackStoppedCount++;
+        sut.PlaybackStateChanged += isPlaying =>
+        {
+            if (!isPlaying) playbackStateFalseCount++;
+        };
+        sut.PositionChanged += pos => positionEvents.Add(pos);
+        sut.TrackChanged += t => trackChangedEvents.Add(t);
+
+        // Act 1: 自然完奏で末尾停止 → 直後に旧 playbackId の遅延通知が到達
+        onTrackEndedCoreMethod!.Invoke(sut, [originalPlaybackId]);
+        onTrackEndedCoreMethod.Invoke(sut, [originalPlaybackId]);
+
+        // Assert 1: 停止イベント群は 1 回のみ発火し、PositionChanged(TimeSpan.Zero) 通知・最終曲保持・_currentPlaybackId 無効化が行われること
+        Assert.Equal(1, playlistEndedCount);
+        Assert.Equal(1, playbackStoppedCount);
+        Assert.Equal(1, playbackStateFalseCount);
+        Assert.Equal([TimeSpan.Zero], positionEvents);
+        Assert.DoesNotContain(null, trackChangedEvents);
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(Guid.Empty, (Guid)playbackIdField.GetValue(sut)!);
+
+        // Arrange 2: 手動 NextAsync() で末尾停止した直後に旧 playbackId の遅延 OnTrackEndedCore が到達
+        Guid manualPlaybackId = Guid.NewGuid();
+        playbackIdField.SetValue(sut, manualPlaybackId);
+        playlistEndedCount = 0;
+        playbackStoppedCount = 0;
+        playbackStateFalseCount = 0;
+        positionEvents.Clear();
+
+        // Act 2: 手動 NextAsync() で末尾停止 → 直後に旧 playbackId の遅延通知
+        var manualResult = await sut.NextAsync();
+        onTrackEndedCoreMethod.Invoke(sut, [manualPlaybackId]);
+
+        // Assert 2: 遅延 OnTrackEndedCore が遮断され二重発火しないこと
+        Assert.Equal(AudioEffector.Application.ApplicationServices.NextTrackResult.StoppedAtEnd, manualResult);
+        Assert.Equal(1, playlistEndedCount);
+        Assert.Equal(1, playbackStoppedCount);
+        Assert.Equal(1, playbackStateFalseCount);
+        Assert.Equal([TimeSpan.Zero], positionEvents);
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+    }
+
     private sealed class ConstantPickShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
     {
         private readonly int _pickIndex;
