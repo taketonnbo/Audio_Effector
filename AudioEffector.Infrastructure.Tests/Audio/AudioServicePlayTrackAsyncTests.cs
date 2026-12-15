@@ -1012,6 +1012,107 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// 再生位置が3秒超のときにPreviousAsyncを実行すると、前曲へ遷移せず現在曲の先頭（0秒）へシークされtrueを返すことを検証します（CN-PLY-003）。
+    /// </summary>
+    [Fact]
+    public async Task PreviousAsync_再生位置3秒超の場合_現在曲の先頭へシークされ曲切替が発生しない()
+    {
+        // Arrange
+        string wav1 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav2 = CreateSilentWavFile(durationSeconds: 5.0);
+        var track1 = CreateTrack(wav1, "Track 1");
+        var track2 = CreateTrack(wav2, "Track 2");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+
+        var started = await sut.PlayPlaylistAsync([track1, track2], startTrack: track1, shuffle: false, repeat: false);
+        Assert.NotNull(started);
+        var nextResult = await sut.NextAsync();
+        Assert.Equal(NextTrackResult.Started, nextResult);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // 再生位置を 3 秒超（5 秒の 80% = 4.0 秒）へシーク
+        sut.SeekTo(0.8);
+        Assert.True(sut.CurrentTime.TotalSeconds > 3.0);
+
+        int trackChangedCount = 0;
+        sut.TrackChanged += _ => trackChangedCount++;
+
+        // Act
+        bool moved = await sut.PreviousAsync();
+
+        // Assert - 現在曲（track2）のまま先頭（0秒）へシークされること
+        Assert.True(moved);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(0, trackChangedCount);
+        Assert.True(sut.CurrentTime.TotalSeconds <= 0.1);
+    }
+
+    /// <summary>
+    /// 2曲目の再生位置が3秒以下のときにPreviousAsyncを実行すると、1曲目へ戻り再生が開始されることを検証します（CN-PLY-003）。
+    /// </summary>
+    [Fact]
+    public async Task PreviousAsync_2曲目で再生位置3秒以下の場合_1曲目へ戻り再生開始される()
+    {
+        // Arrange
+        string wav1 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav2 = CreateSilentWavFile(durationSeconds: 5.0);
+        var track1 = CreateTrack(wav1, "Track 1");
+        var track2 = CreateTrack(wav2, "Track 2");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+
+        var started = await sut.PlayPlaylistAsync([track1, track2], startTrack: track1, shuffle: false, repeat: false);
+        Assert.NotNull(started);
+        var nextResult = await sut.NextAsync();
+        Assert.Equal(NextTrackResult.Started, nextResult);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // 再生位置を 3 秒以下（5 秒の 40% = 2.0 秒）へシーク
+        sut.SeekTo(0.4);
+        Assert.True(sut.CurrentTime.TotalSeconds <= 3.0);
+
+        // Act
+        bool moved = await sut.PreviousAsync();
+
+        // Assert - 1曲目へ遷移して再生が開始され、2曲目が次曲キュー先頭へ戻っていること
+        Assert.True(moved);
+        Assert.Equal(track1.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.True(sut.IsPlaying);
+        Assert.Single(sut.AlbumQueue);
+        Assert.Equal(track2.FilePath, sut.AlbumQueue[0].FilePath);
+    }
+
+    /// <summary>
+    /// 先頭曲かつリピートONで再生位置が3秒以下のときにPreviousAsyncを実行すると、末尾曲へ循環して再生開始されることを検証します（CN-PLY-003）。
+    /// </summary>
+    [Fact]
+    public async Task PreviousAsync_先頭曲かつリピートONで再生位置3秒以下の場合_末尾曲へ循環し再生開始される()
+    {
+        // Arrange
+        string wav1 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav2 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav3 = CreateSilentWavFile(durationSeconds: 5.0);
+        var track1 = CreateTrack(wav1, "Track 1");
+        var track2 = CreateTrack(wav2, "Track 2");
+        var track3 = CreateTrack(wav3, "Track 3");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+
+        var started = await sut.PlayPlaylistAsync([track1, track2, track3], startTrack: track1, shuffle: false, repeat: true);
+        Assert.NotNull(started);
+        Assert.True(sut.CurrentTime.TotalSeconds <= 3.0);
+
+        // Act
+        bool moved = await sut.PreviousAsync();
+
+        // Assert - 末尾曲（track3）へ循環して再生開始され、残りキューが [track1, track2] となること
+        Assert.True(moved);
+        Assert.Equal(track3.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(2, sut.AlbumQueue.Count);
+        Assert.Equal(track1.FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(track2.FilePath, sut.AlbumQueue[1].FilePath);
+    }
+
     private sealed class CapturingOutputFactory : IAudioOutputFactory
     {
         private readonly List<NullWavePlayer> _createdPlayers = [];
