@@ -1273,6 +1273,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.RepeatChanged += OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged += OnAudioServiceQueueSourceNameChanged;
         _audioService.TrackPlaybackEnded += OnAudioServiceTrackPlaybackEnded;
+        _audioService.OutputFallbackOccurred += OnAudioServiceOutputFallbackOccurred;
 
         // 設定の反映
         try
@@ -2031,6 +2032,24 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         });
     }
 
+    private void OnAudioServiceOutputFallbackOccurred(string message)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _toastService?.ShowWarning(message);
+        });
+    }
+
     private void UpdateTrackDisplays(Track? track)
     {
         int artworkGeneration = Interlocked.Increment(ref _trackArtworkGeneration);
@@ -2320,6 +2339,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.RepeatChanged -= OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged -= OnAudioServiceQueueSourceNameChanged;
         _audioService.TrackPlaybackEnded -= OnAudioServiceTrackPlaybackEnded;
+        _audioService.OutputFallbackOccurred -= OnAudioServiceOutputFallbackOccurred;
 
         _eventBus.Unsubscribe<TrackChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<PlaybackStateChangedEvent>(HandleAsync);
