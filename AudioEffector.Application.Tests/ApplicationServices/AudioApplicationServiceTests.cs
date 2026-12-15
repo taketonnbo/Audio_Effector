@@ -491,6 +491,37 @@ public sealed class AudioApplicationServiceTests
     }
 
     /// <summary>
+    /// PreviousTrackAsync が IAudioService.PreviousAsync の結果に応じて遷移先トラックのイベント発行または false 返却を行うことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PreviousTrackAsync_IAudioService委譲あり_空キュー時はfalseを返し遷移成功時はイベント発行すること()
+    {
+        // Arrange
+        var previousTrack = CreateTestTrack("Previous Track");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupSequence(a => a.PreviousAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false)
+            .ReturnsAsync(true);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns(previousTrack);
+
+        var eventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object, eventBus: eventBus.Object);
+
+        // Act
+        bool whenEmpty = await sut.PreviousTrackAsync();
+        bool whenMoved = await sut.PreviousTrackAsync();
+
+        // Assert
+        Assert.False(whenEmpty);
+        Assert.True(whenMoved);
+        eventBus.Verify(
+            e => e.PublishAsync(
+                It.Is<TrackChangedEvent>(ev => ev.Track != null && ev.Track.Id == previousTrack.Id),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>
     /// SeekAsync が割合・時間指定で IAudioService へ委譲され、NaN や null 指定時は失敗 Result を返すことを検証します。
     /// </summary>
     [Fact]

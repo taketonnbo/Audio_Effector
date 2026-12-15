@@ -299,6 +299,261 @@ public sealed class AudioServicePlaylistTests
     }
 
     /// <summary>
+    /// 2曲目以降へ進んだ後に再生位置3秒以下でPreviousを実行すると、前曲へ戻り戻り前の現在曲が次曲キュー先頭へ整合されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_2曲目以降で再生位置3秒以下の場合_前曲へ戻り戻り前の現在曲が次曲キュー先頭へ整合される()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(3);
+        sut.SetPlaylist(tracks);
+        sut.IsRepeatEnabled = false;
+
+        Track? lastChangedTrack = null;
+        sut.TrackChanged += t => lastChangedTrack = t;
+
+        // 1曲目 -> 2曲目 -> 3曲目へ進む
+        sut.Next();
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+        sut.Next();
+        Assert.Equal(tracks[2].FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act - 3曲目から2曲目へ戻る
+        sut.Previous();
+
+        // Assert - 2曲目へ戻り、次曲キュー先頭に3曲目が戻っていること
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(tracks[1].FilePath, lastChangedTrack?.FilePath);
+        Assert.Single(sut.AlbumQueue);
+        Assert.Equal(tracks[2].FilePath, sut.AlbumQueue[0].FilePath);
+
+        // Act - さらに2曲目から1曲目へ戻る
+        sut.Previous();
+
+        // Assert - 1曲目へ戻り、次曲キューが [2曲目, 3曲目] に復元されること
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(2, sut.AlbumQueue.Count);
+        Assert.Equal(tracks[1].FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(tracks[2].FilePath, sut.AlbumQueue[1].FilePath);
+
+        // Act - 再度 Next を実行すると 2曲目へ進めること
+        sut.Next();
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+    }
+
+    /// <summary>
+    /// 2曲目を開始曲としてプレイリスト設定した直後（履歴空）にPreviousを実行すると、コレクション前曲（1曲目）へ戻ることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_2曲目開始で履歴空かつ再生位置3秒以下の場合_コレクション前曲へ戻る()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(3);
+        sut.SetPlaylist(tracks, startTrack: tracks[1]);
+        sut.IsRepeatEnabled = false;
+
+        // Act
+        sut.Previous();
+
+        // Assert - 1曲目へ戻り、アルバムキューに [2曲目, 3曲目] が設定されること
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(2, sut.AlbumQueue.Count);
+        Assert.Equal(tracks[1].FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(tracks[2].FilePath, sut.AlbumQueue[1].FilePath);
+    }
+
+    /// <summary>
+    /// 予約キューから再生した曲で再生位置3秒以下のときにPreviousを実行すると、直前の履歴曲へ戻り予約曲が予約キュー先頭へ復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_予約キュー曲再生中に再生位置3秒以下の場合_履歴前曲へ戻り予約曲が予約キュー先頭へ復元される()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var albumTracks = CreateSampleTracks(3);
+        var queuedTrack = new Track
+        {
+            FilePath = @"C:\Music\queued.mp3",
+            Title = "Queued Song",
+            Artist = "Other Artist",
+            Album = "Other Album",
+            Duration = TimeSpan.FromMinutes(3)
+        };
+        sut.SetPlaylist(albumTracks);
+        sut.EnqueueTracks(new[] { queuedTrack }, playNext: true);
+
+        // 予約曲へ進む
+        sut.Next();
+        Assert.Equal(queuedTrack.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Empty(sut.UserQueue);
+
+        // Act - 前曲へ戻る
+        sut.Previous();
+
+        // Assert - 元の1曲目へ戻り、予約曲が UserQueue 先頭へ復元されること
+        Assert.Equal(albumTracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Single(sut.UserQueue);
+        Assert.Equal(queuedTrack.FilePath, sut.UserQueue[0].FilePath);
+    }
+
+    /// <summary>
+    /// シャッフル有効時にNextで進んだ後、Previousで履歴上の直前曲へ戻り再度のNextで元の曲へ進めることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_シャッフル有効時にNext後の3秒以下の場合_履歴上の直前曲へ戻り次曲整合が保たれる()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(5);
+        sut.IsShuffleEnabled = true;
+        sut.SetPlaylist(tracks, startTrack: tracks[0]);
+
+        sut.Next();
+        Track? secondPlayedTrack = sut.CurrentTrack;
+        Assert.NotNull(secondPlayedTrack);
+        Assert.NotEqual(tracks[0].FilePath, secondPlayedTrack!.FilePath);
+
+        // Act - 履歴から直前曲（tracks[0]）へ戻る
+        sut.Previous();
+
+        // Assert - tracks[0] へ戻り、再度 Next で secondPlayedTrack へ進めること
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        sut.Next();
+        Assert.Equal(secondPlayedTrack.FilePath, sut.CurrentTrack?.FilePath);
+    }
+
+    /// <summary>
+    /// キューおよび対象曲が空の状態でPreviousAsyncを実行した場合、例外を投げずfalseを返すことを検証します（CN-PLY-INV-002）。
+    /// </summary>
+    [Fact]
+    public async Task PreviousAsync_空キューかつ対象曲なしの場合_例外なくfalseを返す()
+    {
+        // Arrange
+        using var sut = new AudioService();
+
+        // Act
+        bool result = await sut.PreviousAsync();
+
+        // Assert
+        Assert.False(result);
+        Assert.Null(sut.CurrentTrack);
+        Assert.False(sut.IsPlaying);
+    }
+
+    /// <summary>
+    /// リピートONで1周循環した直後に連続Previousを実行しても、アルバムキューに戻り先トラックが重複増殖しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_リピートONで1周循環後の連続Previous実行時_アルバムキューに重複増殖しない()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(3);
+        sut.SetPlaylist(tracks);
+        sut.IsRepeatEnabled = true;
+
+        // T1 -> T2 -> T3 -> T1（リピート 1 周循環）
+        sut.Next();
+        sut.Next();
+        sut.Next();
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act & Assert - 1 回目 Previous: T3 へ戻り、AlbumQueue は [T1, T2]（T3 が重複残留しない）
+        sut.Previous();
+        Assert.Equal(tracks[2].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(new[] { tracks[0].FilePath, tracks[1].FilePath }, sut.AlbumQueue.Select(t => t.FilePath).ToArray());
+
+        // Act & Assert - 2 回目 Previous: T2 へ戻り、AlbumQueue は [T3, T1]（重複増殖しない）
+        sut.Previous();
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(new[] { tracks[2].FilePath, tracks[0].FilePath }, sut.AlbumQueue.Select(t => t.FilePath).ToArray());
+
+        // Act & Assert - 3 回目 Previous: T1 へ戻り、AlbumQueue は [T2, T3]（重複増殖しない）
+        sut.Previous();
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(new[] { tracks[1].FilePath, tracks[2].FilePath }, sut.AlbumQueue.Select(t => t.FilePath).ToArray());
+    }
+
+    /// <summary>
+    /// アルバム収録曲を予約キュー経由で再生した直後にPreviousを実行した場合、アルバムキューへ重複挿入されず予約キュー先頭へ復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_アルバム収録曲を予約キュー経由で再生直後の場合_予約キュー先頭へ復元されアルバムキューに重複しない()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var albumTracks = CreateSampleTracks(3);
+        var otherTrack = new Track
+        {
+            FilePath = @"C:\Music\other_user_queued.mp3",
+            Title = "Other Queued Song",
+            Artist = "Other Artist",
+            Album = "Other Album",
+            Duration = TimeSpan.FromMinutes(3)
+        };
+        sut.SetPlaylist(albumTracks);
+        sut.EnqueueTracks(new[] { albumTracks[2], otherTrack }, playNext: true);
+
+        // UserQueue からアルバム収録曲 T3 を再生
+        sut.Next();
+        Assert.Equal(albumTracks[2].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Single(sut.UserQueue);
+        Assert.Equal(otherTrack.FilePath, sut.UserQueue[0].FilePath);
+
+        // Act - Previous で T1 へ戻る
+        sut.Previous();
+
+        // Assert - T3 が UserQueue 先頭へ復元され、AlbumQueue は [T2, T3] のまま重複しないこと
+        Assert.Equal(albumTracks[0].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(new[] { albumTracks[2].FilePath, otherTrack.FilePath }, sut.UserQueue.Select(t => t.FilePath).ToArray());
+        Assert.Equal(new[] { albumTracks[1].FilePath, albumTracks[2].FilePath }, sut.AlbumQueue.Select(t => t.FilePath).ToArray());
+
+        // 次の Next で T3、その次で otherTrack が順序どおり再生されること
+        sut.Next();
+        Assert.Equal(albumTracks[2].FilePath, sut.CurrentTrack?.FilePath);
+        sut.Next();
+        Assert.Equal(otherTrack.FilePath, sut.CurrentTrack?.FilePath);
+    }
+
+    /// <summary>
+    /// 再生履歴が上限200件を超過した場合に最古エントリが破棄され、直近200件の履歴が保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Previous_再生履歴上限200件超過時_最古エントリが破棄され直近200件が保持される()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(205);
+        sut.SetPlaylist(tracks);
+        sut.IsRepeatEnabled = false;
+
+        // 204 回 Next を実行（履歴に 204 件積まれるが上限 200 件で最古 4 件 [tracks[0]..tracks[3]] が破棄される）
+        for (int i = 0; i < 204; i++)
+        {
+            sut.Next();
+        }
+        Assert.Equal(tracks[204].FilePath, sut.CurrentTrack?.FilePath);
+
+        var historyField = typeof(AudioService).GetField("_previousTrackHistory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Assert.NotNull(historyField);
+        var historyCollection = historyField!.GetValue(sut) as System.Collections.ICollection;
+        Assert.NotNull(historyCollection);
+        Assert.Equal(200, historyCollection!.Count);
+
+        // Act - 200 回 Previous で履歴最古保持曲 tracks[4] まで遡れること
+        for (int i = 0; i < 200; i++)
+        {
+            sut.Previous();
+        }
+
+        // Assert - 履歴 200 件を消化し tracks[4] に到達し、履歴が空になっていること
+        Assert.Equal(tracks[4].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Empty(historyCollection);
+    }
+
+    /// <summary>
     /// PreviousとNextが複数スレッドから高頻度で並行実行された際、レースコンディションによる例外が発生しないことを検証します。
     /// </summary>
     [Fact]
