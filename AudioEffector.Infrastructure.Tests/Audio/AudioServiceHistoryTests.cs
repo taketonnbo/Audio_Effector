@@ -555,10 +555,11 @@ public sealed class AudioServiceHistoryTests
         // Act
         sut.Next();
 
-        // Assert - 1分未満スキップのため統計は未計上だが、最終曲終了として PlaylistEnded・停止遷移は行われること
+        // Assert - 1分未満スキップのため統計は未計上だが、最終曲終了として PlaylistEnded・停止遷移は行われ、現在曲は最後の楽曲のまま保持されること（CN-PQ-012）
         Assert.Equal(0, trackEndedCount);
         Assert.True(playlistEndedFired);
         Assert.True(playbackStoppedFired);
-        Assert.Null(sut.CurrentTrack);
+        Assert.False(sut.IsPlaying);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
     }
 }

@@ -990,4 +990,42 @@ public sealed class AudioApplicationServiceTests
         Assert.True(result.IsFailure);
         mockAudioService.Verify(a => a.PlayTrackAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    /// <summary>
+    /// リピート OFF の末尾停止時（StoppedAtEnd）に、停止イベントが発行され、
+    /// 再生状態が Stopped・再生キューが空でありながら CurrentTrack が最後の楽曲のまま保持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task NextTrackAsync_リピートOFF末尾停止時_停止イベントが発行されキューが空かつCurrentTrackが最後の楽曲のまま保持されること()
+    {
+        // Arrange
+        var lastTrack = CreateTestTrack("Final Track");
+        var mockAudioService = new Mock<IAudioService>();
+        var mockEventBus = new Mock<IEventBus>();
+        mockAudioService.Setup(a => a.NextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(NextTrackResult.StoppedAtEnd);
+        mockAudioService.SetupGet(a => a.IsPlaying).Returns(false);
+        mockAudioService.SetupGet(a => a.IsPaused).Returns(false);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns(lastTrack);
+        mockAudioService.SetupGet(a => a.UserQueue).Returns(Array.Empty<Track>());
+        mockAudioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var sut = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        bool moved = await sut.NextTrackAsync();
+
+        // Assert
+        Assert.False(moved);
+        Assert.Equal(PlaybackState.Stopped, sut.CurrentState);
+        Assert.Empty(sut.PlaybackQueue);
+        Assert.Same(lastTrack, sut.CurrentTrack);
+        mockEventBus.Verify(
+            b => b.PublishAsync(
+                It.Is<PlaybackStateChangedEvent>(ev => ev.State == PlaybackState.Stopped),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        mockEventBus.Verify(
+            b => b.PublishAsync(It.IsAny<TrackChangedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

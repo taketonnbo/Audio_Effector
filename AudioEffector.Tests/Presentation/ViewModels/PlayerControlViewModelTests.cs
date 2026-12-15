@@ -2410,5 +2410,110 @@ public sealed class PlayerControlViewModelTests
         Assert.False(sut.IsAlbumRepeat);
         Assert.Equal(0, sut.RepeatMode);
     }
+
+    /// <summary>
+    /// 実 AudioService 連携でリピート OFF・次アルバム移行なしの末尾終了停止が発生した際、
+    /// IsPlaying が false・各再生キューが空となりつつ CurrentTrack が最後の楽曲のまま保持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task AudioService実体連携_リピートOFF末尾終了停止時_再生状態停止かつキュー空でCurrentTrackが最後の楽曲のまま維持されること()
+    {
+        // Arrange
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(realAudioService, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            realAudioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        var t1 = new Track { FilePath = @"C:\Music\album\01.mp3", Title = "Song 1", Artist = "Artist", Album = "Album" };
+        var t2 = new Track { FilePath = @"C:\Music\album\02.mp3", Title = "Song 2", Artist = "Artist", Album = "Album" };
+        realAudioService.IsRepeatEnabled = false;
+        realAudioService.SetPlaylist([t1, t2], t1);
+
+        // 2曲目（最終曲）へ進める
+        await realAudioService.NextAsync();
+        Assert.Equal(t2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act: 最終曲から末尾終了停止させる
+        var result = await realAudioService.NextAsync();
+
+        // Assert: 停止状態・キュー空・CurrentTrack は最後の楽曲のまま保持されること
+        Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+        Assert.False(sut.IsPlaying);
+        Assert.Empty(sut.PlayQueue);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+    }
+
+    /// <summary>
+    /// 再生位置が進んだ状態からリピート OFF 末尾終了停止が発生した際、
+    /// CurrentTrack と総時間表示を維持しつつ Progress が 0.0・CurrentTimeDisplay が "00:00" へリセットされること、
+    /// また Duration 未設定曲（0 秒）でも 0 リセットされ、シークバードラッグ中は誤上書きされないことを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task AudioService実体連携_再生位置進行後のリピートOFF末尾停止時_Progressと経過時間が0へ戻りCurrentTrackが保持されること()
+    {
+        // Arrange 1: Duration あり（3分）の最終曲で途中位置（50% / 01:30）まで進んだ状態
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(realAudioService, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            realAudioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        var t1 = new Track { FilePath = @"C:\Music\pos\01.mp3", Title = "Song 1", Artist = "Artist", Album = "Album", Duration = TimeSpan.FromMinutes(3) };
+        var t2 = new Track { FilePath = @"C:\Music\pos\02.mp3", Title = "Song 2", Artist = "Artist", Album = "Album", Duration = TimeSpan.FromMinutes(3) };
+        realAudioService.IsRepeatEnabled = false;
+        realAudioService.SetPlaylist([t1, t2], t2);
+
+        sut.Progress = 50.0;
+        sut.CurrentTimeDisplay = "01:30";
+        sut.TotalTimeDisplay = "03:00";
+
+        // Act 1: 最終曲から末尾終了停止させる
+        var result = await realAudioService.NextAsync();
+
+        // Assert 1: 停止・キュー空・CurrentTrack & 総時間保持・再生位置 0 リセット
+        Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+        Assert.False(sut.IsPlaying);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+        Assert.Equal(0.0, sut.Progress, precision: 3);
+        Assert.Equal("00:00", sut.CurrentTimeDisplay);
+        Assert.Equal("03:00", sut.TotalTimeDisplay);
+
+        // Arrange 2: Duration == TimeSpan.Zero の楽曲でも Progress が 0.0 へリセットされること
+        var zeroDurationTrack = new Track { FilePath = @"C:\Music\pos\03.mp3", Title = "Zero Duration", Artist = "Artist", Album = "Album", Duration = TimeSpan.Zero };
+        realAudioService.SetPlaylist([zeroDurationTrack], zeroDurationTrack);
+        sut.Progress = 42.0;
+        sut.CurrentTimeDisplay = "00:42";
+
+        // Act 2
+        await realAudioService.NextAsync();
+
+        // Assert 2
+        Assert.Equal(zeroDurationTrack.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(0.0, sut.Progress, precision: 3);
+        Assert.Equal("00:00", sut.CurrentTimeDisplay);
+
+        // Arrange 3: ドラッグ中は PositionChanged(TimeSpan.Zero) で誤上書きされないこと
+        sut.Progress = 65.0;
+        sut.CurrentTimeDisplay = "01:57";
+        sut.StartDragging();
+
+        // Act 3
+        await realAudioService.NextAsync();
+
+        // Assert 3
+        Assert.Equal(65.0, sut.Progress, precision: 3);
+        Assert.Equal("01:57", sut.CurrentTimeDisplay);
+    }
 }
 

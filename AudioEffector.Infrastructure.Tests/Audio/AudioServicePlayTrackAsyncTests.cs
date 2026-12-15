@@ -721,10 +721,20 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         // Act 2: 次曲なし（末尾）
         NextTrackResult movedPastEnd = await sut.NextAsync();
 
-        // Assert 2: 停止して CurrentTrack が null
+        // Assert 2: 停止してキューは空となり、CurrentTrack は最後の楽曲のまま保持されること（CN-PQ-012）
         Assert.Equal(NextTrackResult.StoppedAtEnd, movedPastEnd);
         Assert.False(sut.IsPlaying);
-        Assert.Null(sut.CurrentTrack);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act 3: 末尾停止状態から再生ボタンを押した（ResumeAsync）場合、保持されている最後の楽曲を再再生できること
+        bool resumed = await sut.ResumeAsync();
+
+        // Assert 3: 最後の楽曲が再再生状態へ遷移すること
+        Assert.True(resumed);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(track2.FilePath, sut.CurrentTrack?.FilePath);
     }
 
     /// <summary>
