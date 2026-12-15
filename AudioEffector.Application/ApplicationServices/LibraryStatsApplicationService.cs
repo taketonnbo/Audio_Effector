@@ -408,9 +408,13 @@ public sealed class LibraryStatsApplicationService
             ? Math.Max(1, (MaxDate(now.Date, validDates.Max()) - validDates.Min()).Days + 1)
             : 1;
 
+        TimeSpan dailyAverageListeningDuration = totalDuration > TimeSpan.Zero
+            ? TimeSpan.FromTicks(totalDuration.Ticks / elapsedDays)
+            : TimeSpan.Zero;
+
         var summary = new LibraryStatsSummary(
             totalPlays,
-            totalPlays > 0 ? (double)totalPlays / elapsedDays : 0.0,
+            dailyAverageListeningDuration,
             totalDuration,
             normalizedStats.Count,
             artistGroups.Count,
@@ -604,14 +608,16 @@ public sealed class LibraryStatsApplicationService
         int uniqueAlbums = records.Select(r => r.AlbumKey).Distinct().Count();
 
         int elapsedDays = CalculateElapsedDays(records, dateRange, now);
-        double dailyAverage = (double)totalPlays / elapsedDays;
+        TimeSpan dailyAverageListeningDuration = totalDuration > TimeSpan.Zero
+            ? TimeSpan.FromTicks(totalDuration.Ticks / elapsedDays)
+            : TimeSpan.Zero;
 
         string topArtistName = topArtists.Count > 0 ? topArtists[0].ArtistName : string.Empty;
         int topArtistPlayCount = topArtists.Count > 0 ? topArtists[0].PlayCount : 0;
 
         return new LibraryStatsSummary(
             totalPlays,
-            dailyAverage,
+            dailyAverageListeningDuration,
             totalDuration,
             uniqueTracks,
             uniqueArtists,
