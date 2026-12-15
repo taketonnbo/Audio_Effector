@@ -261,7 +261,64 @@ public sealed class SmartTagsViewModelTests
         Assert.Equal(["Chillout"], suggestionsBeforeSelect);
         Assert.Contains("Chillout", sut.TargetTrackTags);
         Assert.Equal(string.Empty, sut.TagInputText);
-        Assert.Empty(sut.AutocompleteSuggestions);
+        Assert.Equal(["Classic"], sut.AutocompleteSuggestions);
+        Assert.True(sut.HasAutocompleteSuggestions);
+    }
+
+    /// <summary>
+    /// 検索クエリが空のときも既付与タグを除外して上限 8 件の候補が表示され、
+    /// スコープ切替・タグ削除に応じて候補一覧が最新化されることを検証します。
+    /// </summary>
+    [Fact]
+    public void UpdateAutocompleteSuggestions_空クエリ時_既付与タグを除外して上限8件の候補が表示されること()
+    {
+        // Arrange
+        Track track1 = CreateTrack("Track 1", @"C:\Music\1.flac");
+        Track track2 = CreateTrack("Track 2", @"C:\Music\2.flac");
+        Track track3 = CreateTrack("Track 3", @"C:\Music\3.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        tagService.AddTagToTracks([track1.Id, track2.Id, track3.Id], "Pop");
+        tagService.AddTagToTracks([track2.Id, track3.Id], "Ambient");
+        tagService.AddTagToTracks([track2.Id, track3.Id], "Jazz");
+        tagService.AddTagToTracks([track2.Id], "Blues");
+        tagService.AddTagToTracks([track2.Id], "Chill");
+        tagService.AddTagToTracks([track2.Id], "Drive");
+        tagService.AddTagToTracks([track2.Id], "Electro");
+        tagService.AddTagToTracks([track2.Id], "Folk");
+        tagService.AddTagToTracks([track2.Id], "House");
+        tagService.AddTagToTracks([track2.Id], "Indie");
+
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
+
+        // Act: 初期表示（空クエリ・単曲スコープでは track1 に付与済みの Pop が除外される）
+        sut.Refresh();
+
+        // Assert (単曲スコープ)
+        Assert.Equal(string.Empty, sut.TagInputText);
+        Assert.True(sut.HasAutocompleteSuggestions);
+        Assert.Equal(
+            ["Ambient", "Jazz", "Blues", "Chill", "Drive", "Electro", "Folk", "House"],
+            sut.AutocompleteSuggestions);
+
+        // Act: アルバム全曲スコープへ切替（既付与除外なし・全体上位 8 件）
+        sut.EditScope = TagEditScope.Album;
+
+        // Assert (アルバム全曲スコープ)
+        Assert.Equal(
+            ["Pop", "Ambient", "Jazz", "Blues", "Chill", "Drive", "Electro", "Folk"],
+            sut.AutocompleteSuggestions);
+
+        // Act: 単曲スコープに戻して Pop を解除（track2, track3 に残るため使用件数 2 件として候補へ復帰）
+        sut.EditScope = TagEditScope.Track;
+        sut.RemoveTagCommand.Execute("Pop");
+
+        // Assert (解除後)
+        Assert.Equal(
+            ["Ambient", "Jazz", "Pop", "Blues", "Chill", "Drive", "Electro", "Folk"],
+            sut.AutocompleteSuggestions);
     }
 
     /// <summary>
