@@ -86,7 +86,7 @@ sequenceDiagram
 ### 4.1 ツール・リソース・プロンプト構成とエラー正規化
 
 - **提供インターフェース（As-Is）**:
-  - **Tools（8 クラス）**: `SystemTools`（`ping`, `get_server_info` ※現行 `wpfIpcStatus` は固定 `"not_configured"`）, `AppTools`（`launch_app`）, `LibraryTools`（検索・お気に入り）, `PlaylistTools`（検索・CRUD）, `PlaybackTools`（状態・キュー・再生・トランスポート・音量・ミュート・シーク・現在曲お気に入り）, `EqualizerTools`（一覧・状態・適用・バンド設定・保存・削除）, `SmartTagTools`（一覧・取得・一括付与/削除・拡張ミックス生成）, `StatsTools`（曲別・TOP・期間別ライブラリ統計；期間別サマリ `PeriodListeningStatsDto` では日平均再生時間 `dailyAverageListeningSeconds` / `dailyAverageListeningDurationString` を返却）。
+  - **Tools（8 クラス）**: `SystemTools`（`ping`, `get_server_info` ※現行 `wpfIpcStatus` は固定 `"not_configured"`）, `AppTools`（`launch_app`）, `LibraryTools`（検索・お気に入り）, `PlaylistTools`（検索・CRUD）, `PlaybackTools`（状態・キュー・再生・トランスポート・音量・ミュート・シーク・現在曲お気に入り）, `EqualizerTools`（一覧・状態・適用・バンド設定・保存・削除）, `SmartTagTools`（一覧・取得・一括付与/削除・拡張ミックス生成）, `StatsTools`（曲別・TOP・期間別ライブラリ統計；期間別サマリ `PeriodListeningStatsDto` では日平均再生時間 `dailyAverageListeningSeconds` / `dailyAverageListeningDurationString` を返却し、期間別 TOP N ランキングは累計再生時間降順 → 再生回数降順で整列・`RatioPercent` も累計再生時間基準［全件 0 時間時は再生回数基準］で算出）。
   - **Resources（4 種）**: `audioeffector://playback/now-playing`（未起動時は停止スナップショット返却）, `audioeffector://library/summary`, `audioeffector://tags/cloud`, `audioeffector://playlists/list`。
   - **Prompts（3 種）**: `create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track`。
 - **ページネーション共通規約**: 検索・一覧系は `limit`（1〜200、既定 50）・`offset`（0 以上、既定 0）を統一適用する。
