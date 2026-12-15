@@ -36,11 +36,14 @@ public sealed class SmartTagToolsTests : IDisposable
         _playlistRepository = new JsonPlaylistRepository(_dataDirectoryProvider, JsonFileLockHelper.Default);
 
         var eventBus = new Mock<IEventBus>();
-        _smartTagsService = new SmartTagsApplicationService(_tagRepository, nextRandomInt: _ => 0);
         _playlistService = new PlaylistApplicationService(
             _playlistRepository,
             _trackRepository,
             eventBus.Object);
+        _smartTagsService = new SmartTagsApplicationService(
+            _tagRepository,
+            _playlistService,
+            nextRandomInt: _ => 0);
     }
 
     public void Dispose()
@@ -685,7 +688,6 @@ public sealed class SmartTagToolsTests : IDisposable
         return new SmartTagTools(
             _smartTagsService,
             _trackRepository,
-            _playlistService,
             NullLogger<SmartTagTools>.Instance,
             playbackGateway,
             dataDirectoryProvider);

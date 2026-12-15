@@ -86,11 +86,11 @@ sequenceDiagram
 ### 4.1 ツール・リソース・プロンプト構成とエラー正規化
 
 - **提供インターフェース（As-Is）**:
-  - **Tools（8 クラス）**: `SystemTools`（`ping`, `get_server_info` ※`IIpcReadinessProbe` により実 IPC 疎通を確認し `wpfIpcStatus` に `"connected"` / `"disconnected"` / 未構成時 `"not_configured"` を返却）, `AppTools`（`launch_app`）, `LibraryTools`（検索・お気に入り）, `PlaylistTools`（検索・CRUD）, `PlaybackTools`（状態・キュー・再生・トランスポート・音量・ミュート・シーク・現在曲お気に入り）, `EqualizerTools`（一覧・状態・適用・バンド設定・保存・削除）, `SmartTagTools`（一覧・取得・一括付与/削除・拡張ミックス生成）, `StatsTools`（曲別・TOP・期間別ライブラリ統計；期間別サマリ `PeriodListeningStatsDto` では日平均再生時間 `dailyAverageListeningSeconds` / `dailyAverageListeningDurationString` を返却し、期間別 TOP N ランキングは累計再生時間降順 → 再生回数降順で整列・`RatioPercent` も累計再生時間基準［全件 0 時間時は再生回数基準］で算出）。
+  - **Tools（8 クラス）**: `SystemTools`（`ping`, `get_server_info` ※`IIpcReadinessProbe` により実 IPC 疎通を確認し `wpfIpcStatus` に `"connected"` / `"disconnected"` / 未構成時 `"not_configured"` を返却）, `AppTools`（`launch_app`）, `LibraryTools`（検索・お気に入り）, `PlaylistTools`（検索・CRUD）, `PlaybackTools`（状態・キュー・再生・トランスポート・音量・ミュート・シーク・現在曲お気に入り）, `EqualizerTools`（一覧・状態・適用・バンド設定・保存・削除）, `SmartTagTools`（一覧・取得・一括付与/削除・`SmartTagsApplicationService.GenerateSmartMixAsync` 委譲による拡張ミックス生成）, `StatsTools`（曲別・TOP・期間別ライブラリ統計；期間別サマリ `PeriodListeningStatsDto` では日平均再生時間 `dailyAverageListeningSeconds` / `dailyAverageListeningDurationString` を返却し、期間別 TOP N ランキングは累計再生時間降順 → 再生回数降順で整列・`RatioPercent` も累計再生時間基準［全件 0 時間時は再生回数基準］で算出）。
   - **Resources（4 種）**: `audioeffector://playback/now-playing`（未起動時は停止スナップショット返却）, `audioeffector://library/summary`, `audioeffector://tags/cloud`, `audioeffector://playlists/list`。
   - **Prompts（3 種）**: `create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track`。
 - **ページネーション共通規約**: 検索・一覧系は `limit`（1〜200、既定 50）・`offset`（0 以上、既定 0）を統一適用する。
-- **プレイリスト名バリデーション統一**: `PlaylistTools`（`create_playlist` / `rename_playlist`）および `SmartTagTools`（`generate_smart_mix` の `playlistName` 指定・自動生成名切り詰め）は、`PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH`（`= UserPlaylist.MaxNameLength = 100`）を参照し、前後空白除去後 1〜100 文字の上限を全層と統一適用する。
+- **プレイリスト名バリデーション統一**: `PlaylistTools`（`create_playlist` / `rename_playlist`）および `SmartTagTools`（`generate_smart_mix` の `playlistName` 入力検証、および `SmartTagsApplicationService.GenerateSmartMixAsync` への委譲による自動生成名切り詰め）は、`PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH`（`= UserPlaylist.MaxNameLength = 100`）を参照し、前後空白除去後 1〜100 文字の上限を全層と統一適用する。
 - **8 種標準エラーコード（`McpErrorCodes`）**: `INVALID_PARAMETER`, `NOT_FOUND`, `FILE_NOT_FOUND`, `WPF_APP_NOT_RUNNING`, `IPC_CONNECTION_FAILED`, `CONFLICT_LOCK_TIMEOUT`, `OPERATION_CANCELLED`, `INTERNAL_ERROR`。すべての例外・`Result` 失敗は `McpErrorMapper` で上記へ正規化し、スタックトレース・内部例外詳細・機密パスは `stderr` / NLog のみへ記録する。
 
 ### 4.2 永続化・外部 I/F 契約
