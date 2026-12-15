@@ -10,7 +10,7 @@ public sealed record LibraryStatsSummary
     /// <summary>
     /// 空のサマリインスタンス
     /// </summary>
-    public static LibraryStatsSummary Empty { get; } = new(0, 0.0, TimeSpan.Zero, 0, 0, 0, string.Empty, 0);
+    public static LibraryStatsSummary Empty { get; } = new(0, TimeSpan.Zero, TimeSpan.Zero, 0, 0, 0, string.Empty, 0);
 
     /// <summary>
     /// 対象期間内の総再生回数
@@ -18,9 +18,9 @@ public sealed record LibraryStatsSummary
     public int TotalPlayCount { get; }
 
     /// <summary>
-    /// 対象期間内の日平均再生回数
+    /// 対象期間内の日平均再生時間
     /// </summary>
-    public double DailyAveragePlayCount { get; }
+    public TimeSpan DailyAverageListeningDuration { get; }
 
     /// <summary>
     /// 対象期間内の累計再生時間
@@ -56,7 +56,7 @@ public sealed record LibraryStatsSummary
     /// <see cref="LibraryStatsSummary"/> を初期化します
     /// </summary>
     /// <param name="totalPlayCount">総再生回数</param>
-    /// <param name="dailyAveragePlayCount">日平均再生回数</param>
+    /// <param name="dailyAverageListeningDuration">日平均再生時間</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
     /// <param name="uniqueTrackCount">ユニーク再生曲数</param>
     /// <param name="uniqueArtistCount">ユニーク再生アーティスト数</param>
@@ -65,7 +65,7 @@ public sealed record LibraryStatsSummary
     /// <param name="topArtistPlayCount">トップアーティスト再生回数</param>
     public LibraryStatsSummary(
         int totalPlayCount,
-        double dailyAveragePlayCount,
+        TimeSpan dailyAverageListeningDuration,
         TimeSpan totalListeningDuration,
         int uniqueTrackCount,
         int uniqueArtistCount,
@@ -74,9 +74,9 @@ public sealed record LibraryStatsSummary
         int topArtistPlayCount)
     {
         TotalPlayCount = Math.Max(0, totalPlayCount);
-        DailyAveragePlayCount = double.IsNaN(dailyAveragePlayCount) || double.IsInfinity(dailyAveragePlayCount) || dailyAveragePlayCount < 0
-            ? 0.0
-            : dailyAveragePlayCount;
+        DailyAverageListeningDuration = dailyAverageListeningDuration < TimeSpan.Zero
+            ? TimeSpan.Zero
+            : dailyAverageListeningDuration;
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
         UniqueTrackCount = Math.Max(0, uniqueTrackCount);
         UniqueArtistCount = Math.Max(0, uniqueArtistCount);

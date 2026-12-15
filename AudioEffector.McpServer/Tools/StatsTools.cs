@@ -656,6 +656,7 @@ public sealed class StatsTools
         LibraryStatsSummary summary = snapshot.Summary;
         ListeningHabitDistribution habits = snapshot.Habits;
 
+        long maxTrackDurationTicks = snapshot.TopTracks.Count > 0 ? snapshot.TopTracks.Max(item => item.TotalListeningDuration.Ticks) : 0L;
         int maxTrackPlays = snapshot.TopTracks.Count > 0 ? snapshot.TopTracks.Max(item => item.PlayCount) : 0;
         var topTracks = snapshot.TopTracks
             .Select(item =>
@@ -672,10 +673,11 @@ public sealed class StatsTools
                     TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                     TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                     LastPlayedAt: StatsDtoFormatting.NormalizeTimestamp(item.LastPlayedAt),
-                    RatioPercent: CalculatePercent(item.PlayCount, maxTrackPlays));
+                    RatioPercent: CalculateRankingRatioPercent(item.TotalListeningDuration, maxTrackDurationTicks, item.PlayCount, maxTrackPlays));
             })
             .ToList();
 
+        long maxArtistDurationTicks = snapshot.TopArtists.Count > 0 ? snapshot.TopArtists.Max(item => item.TotalListeningDuration.Ticks) : 0L;
         int maxArtistPlays = snapshot.TopArtists.Count > 0 ? snapshot.TopArtists.Max(item => item.PlayCount) : 0;
         var topArtists = snapshot.TopArtists
             .Select(item => new RankedArtistStatDto(
@@ -685,9 +687,10 @@ public sealed class StatsTools
                 TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                 TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                 UniqueTrackCount: item.UniqueTrackCount,
-                RatioPercent: CalculatePercent(item.PlayCount, maxArtistPlays)))
+                RatioPercent: CalculateRankingRatioPercent(item.TotalListeningDuration, maxArtistDurationTicks, item.PlayCount, maxArtistPlays)))
             .ToList();
 
+        long maxAlbumDurationTicks = snapshot.TopAlbums.Count > 0 ? snapshot.TopAlbums.Max(item => item.TotalListeningDuration.Ticks) : 0L;
         int maxAlbumPlays = snapshot.TopAlbums.Count > 0 ? snapshot.TopAlbums.Max(item => item.PlayCount) : 0;
         var topAlbums = snapshot.TopAlbums
             .Select(item => new RankedAlbumStatDto(
@@ -698,13 +701,14 @@ public sealed class StatsTools
                 TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                 TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                 UniqueTrackCount: item.UniqueTrackCount,
-                RatioPercent: CalculatePercent(item.PlayCount, maxAlbumPlays)))
+                RatioPercent: CalculateRankingRatioPercent(item.TotalListeningDuration, maxAlbumDurationTicks, item.PlayCount, maxAlbumPlays)))
             .ToList();
 
         return new PeriodListeningStatsDto(
             HasData: snapshot.HasData,
             TotalPlayCount: summary.TotalPlayCount,
-            DailyAveragePlayCount: Math.Round(summary.DailyAveragePlayCount, 2),
+            DailyAverageListeningSeconds: Math.Round(summary.DailyAverageListeningDuration.TotalSeconds, 3),
+            DailyAverageListeningDurationString: StatsDtoFormatting.FormatDuration(summary.DailyAverageListeningDuration),
             TotalListeningSeconds: Math.Round(summary.TotalListeningDuration.TotalSeconds, 3),
             TotalListeningDurationString: StatsDtoFormatting.FormatDuration(summary.TotalListeningDuration),
             UniqueTrackCount: summary.UniqueTrackCount,
@@ -767,6 +771,22 @@ public sealed class StatsTools
         }
 
         return TimeSpan.FromTicks(totalTicks);
+    }
+
+    private static double CalculateRankingRatioPercent(
+        TimeSpan duration,
+        long maxDurationTicks,
+        int playCount,
+        int maxPlayCount)
+    {
+        if (maxDurationTicks > 0)
+        {
+            return duration.Ticks > 0
+                ? Math.Round((double)duration.Ticks / maxDurationTicks * 100.0, 2)
+                : 0.0;
+        }
+
+        return CalculatePercent(playCount, maxPlayCount);
     }
 
     private static double CalculatePercent(int count, int total)

@@ -60,9 +60,9 @@
 - **ヘッダー操作**: ゴミ箱ボタン（`ClearCurrentTabCommand`）および閉じるボタン（`ClosePlayQueuePanelCommand`）は共通 `IconButtonStyle` を適用する。ゴミ箱ボタンは `SelectedQueueTabIndex` に応じてツールチップを「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替える。
 - **タブ 0「再生リスト」**:
   - **予約キュー（`HasUserQueue == true` 時）**: ヘッダー左に `予約キュー ({UserQueue.Count})`、右に「予約をクリア」（`ClearUserQueueCommand`）。
-  - **アルバムの残り曲（`HasAlbumQueue == true` 時）**: ヘッダー左に `AlbumQueueTitle`（省略表示＋`ToolTip`）、右に `残り {RemainingAlbumQueueCount} 曲`（表示一覧は最大 100 件の自動補充スライディングウィンドウ、ヘッダーは未補充バックログを含む実残り総曲数を表示）。
+  - **アルバムの残り曲（`HasAlbumQueue == true` 時）**: ヘッダー左に `AlbumQueueTitle`（省略表示＋`ToolTip`）、右に `残り {RemainingAlbumQueueCount} 曲`（表示一覧は最大 100 件の自動補充スライディングウィンドウ、確率抽選シャッフル有効時は全曲リピート強制 ON により最大 20 曲の先読みキューを逐次補充、ヘッダーは未補充バックログを含む実残り総曲数を表示）。
   - **楽曲カード行**: 左端 8 ドットグリップアイコン（通常 `Opacity="0.45"`, 行ホバー時 `0.95`＋`ItemBorder` 内 `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛け）、`36×36px` 角丸 `4px` サムネイル、曲名・アーティスト、再生時間（`mm:ss`）、行末削除 `✕` ボタン（`IconButtonStyle`・`Tag="NoDrag"`）。
-  - **空状態（`PlayQueue.Count == 0`）**: 「再生キューは空です」および案内文言を表示。
+  - **空状態（`PlayQueue.Count == 0`）**: 「再生キューは空です」および案内文言を表示（リピート OFF での末尾終了停止時もキューは空状態へ遷移しつつ、プレイヤー側の現在再生中楽曲は最後の楽曲のまま保持される）。
 - **タブ 1「履歴」**:
   - `PlayHistoryItems`（インメモリ最大 100 件）を表示。各行は `HistoryItemBorder` 内 `StateOverlay`（ホバー時 `StateHoverOverlayBrush`）とサムネイル・曲名・アーティスト・時間・削除 `✕` ボタン（`IconButtonStyle`）で構成する。0 件時は「再生履歴はありません」を表示。
 
@@ -73,5 +73,5 @@
   - `UserQueue` 内・`AlbumQueue` 内の並び替え、および `AlbumQueue → UserQueue` の予約昇格を許可し、`UserQueue → AlbumQueue` の逆方向移動は `DragDropEffects.None` で禁止する。予約キュー 0 件時の `AlbumQueue` ドラッグ中は `EmptyUserQueueDropZone` を表示して昇格ドロップを受け付ける。
 - **再生・削除・クリア・右クリックメニュー**:
   - 再生リスト行クリックまたは右クリック「再生」で `PlayFromQueueCommand`、履歴行クリックまたは右クリック「再生」で `PlayFromHistoryCommand`（実行後タブ 0 へ切替）。
-  - ゴミ箱ボタン押下時、タブ 0 ではキューに 1 件以上の楽曲がある場合に `CommonMessageDialog` の確認後に現在再生中楽曲を維持したままキューのみを全消去し（キューが空のときは再生中であっても確認せずスキップ）、タブ 1 では履歴を全消去する。
+  - ゴミ箱ボタン押下時、タブ 0 ではキューに 1 件以上の楽曲（`TotalPlayQueueCount > 0`：予約キュー・アルバムの残り曲・未補充バックログのいずれか）がある場合に `CommonMessageDialog`（安全側既定「いいえ」）の確認後に現在再生中楽曲を維持したままキューのみを全消去し（キューが空のときは再生中であっても確認せず無操作）、タブ 1 では履歴を全消去する。
   - 右クリックメニューから「再生」「次に再生」「最後に再生」（履歴のみ）「キュー／履歴から削除」「お気に入りに追加／解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」を実行できる。なお、オフライン状態（`IsAvailable == false`）の楽曲に対する「次に再生」「最後に再生」は `PlayerControlViewModel` の `CanExecute` および実行ガードで抑止される。

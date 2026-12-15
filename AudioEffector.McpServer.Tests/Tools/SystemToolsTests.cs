@@ -7,6 +7,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Infrastructure.Repository;
 using AudioEffector.McpServer.Configuration;
 using AudioEffector.McpServer.DependencyInjection;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using AudioEffector.McpServer.Tools;
 using Microsoft.Extensions.Logging;
@@ -102,6 +103,134 @@ public sealed class SystemToolsTests
         Assert.Equal(@"C:\TestData\AudioEffector", data.GetProperty("dataDirectory").GetString());
         Assert.Equal(3, data.GetProperty("libraryTrackCount").GetInt32());
         Assert.Equal(SystemTools.WPF_IPC_STATUS_NOT_CONFIGURED, data.GetProperty("wpfIpcStatus").GetString());
+    }
+
+    /// <summary>
+    /// get_server_info ツールで IPC 疎通プローブが true を返す場合、wpfIpcStatus に "connected" を返し CancellationToken を伝播することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetServerInfoAsync_IPC疎通成功時_wpfIpcStatusにconnectedを返す()
+    {
+        // Arrange
+        var probeMock = new Mock<IIpcReadinessProbe>();
+        using var cts = new CancellationTokenSource();
+        CancellationToken passedToken = default;
+        probeMock
+            .Setup(p => p.IsReadyAsync(It.IsAny<CancellationToken>()))
+            .Callback<CancellationToken>(ct => passedToken = ct)
+            .ReturnsAsync(true);
+
+        var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, ipcReadinessProbe: probeMock.Object);
+        trackRepoMock
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // Act
+        CallToolResult result = await sut.GetServerInfoAsync(cts.Token);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        Assert.Equal(cts.Token, passedToken);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(SystemTools.WPF_IPC_STATUS_CONNECTED, doc.RootElement.GetProperty("data").GetProperty("wpfIpcStatus").GetString());
+        probeMock.Verify(p => p.IsReadyAsync(cts.Token), Times.Once);
+    }
+
+    /// <summary>
+    /// get_server_info ツールで IPC 疎通プローブが false を返す場合、wpfIpcStatus に "disconnected" を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetServerInfoAsync_IPC未接続時_wpfIpcStatusにdisconnectedを返す()
+    {
+        // Arrange
+        var probeMock = new Mock<IIpcReadinessProbe>();
+        probeMock
+            .Setup(p => p.IsReadyAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, ipcReadinessProbe: probeMock.Object);
+        trackRepoMock
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // Act
+        CallToolResult result = await sut.GetServerInfoAsync();
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(SystemTools.WPF_IPC_STATUS_DISCONNECTED, doc.RootElement.GetProperty("data").GetProperty("wpfIpcStatus").GetString());
+    }
+
+    /// <summary>
+    /// get_server_info ツールで IPC 疎通プローブが例外を送出した場合、クラッシュせず "disconnected" へフォールバックし内部詳細を露出しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetServerInfoAsync_IPCプローブ例外発生時_disconnectedへフォールバックし内部詳細を露出しない()
+    {
+        // Arrange
+        var probeMock = new Mock<IIpcReadinessProbe>();
+        probeMock
+            .Setup(p => p.IsReadyAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SECRET_IPC_PROBE_FAILURE"));
+
+        var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out Mock<ILogger<SystemTools>> loggerMock, ipcReadinessProbe: probeMock.Object);
+        trackRepoMock
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // Act
+        CallToolResult result = await sut.GetServerInfoAsync();
+        string text = GetSingleText(result);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        Assert.DoesNotContain("SECRET_IPC_PROBE_FAILURE", text, StringComparison.Ordinal);
+
+        using JsonDocument doc = JsonDocument.Parse(text);
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(SystemTools.WPF_IPC_STATUS_DISCONNECTED, doc.RootElement.GetProperty("data").GetProperty("wpfIpcStatus").GetString());
+
+        loggerMock.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<InvalidOperationException>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    /// <summary>
+    /// get_server_info ツールで IPC 疎通プローブ実行中に呼び出し元キャンセルが要求された場合、OPERATION_CANCELLED を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetServerInfoAsync_IPCプローブ実行中にキャンセル要求時_OPERATION_CANCELLEDを返す()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var probeMock = new Mock<IIpcReadinessProbe>();
+        probeMock
+            .Setup(p => p.IsReadyAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException(cts.Token));
+
+        var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, ipcReadinessProbe: probeMock.Object);
+        trackRepoMock
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // Act
+        CallToolResult result = await sut.GetServerInfoAsync(cts.Token);
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(McpErrorCodes.OPERATION_CANCELLED, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     /// <summary>
@@ -340,7 +469,8 @@ public sealed class SystemToolsTests
         out Mock<ITrackRepository> trackRepoMock,
         out Mock<ILogger<SystemTools>> loggerMock,
         string dataDirectory = @"C:\DefaultData\AudioEffector",
-        McpTransportMode transport = McpTransportMode.Stdio)
+        McpTransportMode transport = McpTransportMode.Stdio,
+        IIpcReadinessProbe? ipcReadinessProbe = null)
     {
         var options = new McpServerOptions
         {
@@ -356,7 +486,7 @@ public sealed class SystemToolsTests
         loggerMock = new Mock<ILogger<SystemTools>>();
         loggerMock.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
-        return new SystemTools(options, dataDirProviderMock.Object, trackRepoMock.Object, loggerMock.Object);
+        return new SystemTools(options, dataDirProviderMock.Object, trackRepoMock.Object, loggerMock.Object, ipcReadinessProbe);
     }
 
     private static string GetSingleText(CallToolResult result)

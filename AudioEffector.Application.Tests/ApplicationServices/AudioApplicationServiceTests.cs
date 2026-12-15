@@ -491,6 +491,37 @@ public sealed class AudioApplicationServiceTests
     }
 
     /// <summary>
+    /// PreviousTrackAsync が IAudioService.PreviousAsync の結果に応じて遷移先トラックのイベント発行または false 返却を行うことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PreviousTrackAsync_IAudioService委譲あり_空キュー時はfalseを返し遷移成功時はイベント発行すること()
+    {
+        // Arrange
+        var previousTrack = CreateTestTrack("Previous Track");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupSequence(a => a.PreviousAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false)
+            .ReturnsAsync(true);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns(previousTrack);
+
+        var eventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object, eventBus: eventBus.Object);
+
+        // Act
+        bool whenEmpty = await sut.PreviousTrackAsync();
+        bool whenMoved = await sut.PreviousTrackAsync();
+
+        // Assert
+        Assert.False(whenEmpty);
+        Assert.True(whenMoved);
+        eventBus.Verify(
+            e => e.PublishAsync(
+                It.Is<TrackChangedEvent>(ev => ev.Track != null && ev.Track.Id == previousTrack.Id),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>
     /// SeekAsync が割合・時間指定で IAudioService へ委譲され、NaN や null 指定時は失敗 Result を返すことを検証します。
     /// </summary>
     [Fact]
@@ -575,6 +606,58 @@ public sealed class AudioApplicationServiceTests
         Assert.True(applyDefault.IsSuccess);
         mockAudioService.Verify(a => a.ApplyShuffleSettings(customSettings), Times.Once);
         mockAudioService.Verify(a => a.ApplyShuffleSettings(ShuffleSettings.Default), Times.Once);
+    }
+
+    /// <summary>
+    /// 確率抽選シャッフル有効中に SetRepeatEnabled(false) を呼び出しても強制リピート ON（true）が維持され、
+    /// 一巡保証モード復帰またはシャッフル OFF 後は false へ切り替えられることを検証します（CN-PQ-010）。
+    /// </summary>
+    [Fact]
+    public void 確率抽選シャッフル有効中_SetRepeatEnabledでOFFが抑止され解除後は自由切替できること()
+    {
+        // Arrange (IAudioService 非委譲モード)
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sutDirect = new AudioApplicationService(mockEngine.Object, mockTrackRepo.Object, mockEventBus.Object);
+        sutDirect.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        sutDirect.SetShuffleEnabled(true);
+
+        // Act & Assert (非委譲モード)
+        Assert.True(sutDirect.IsRepeatEnabled);
+        var blockedResult = sutDirect.SetRepeatEnabled(false);
+        Assert.True(blockedResult.IsSuccess);
+        Assert.True(blockedResult.Value);
+        Assert.True(sutDirect.IsRepeatEnabled);
+
+        // 一巡保証へ戻せば OFF 切替可能
+        sutDirect.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.FullCycle });
+        var allowedAfterFullCycle = sutDirect.SetRepeatEnabled(false);
+        Assert.True(allowedAfterFullCycle.IsSuccess);
+        Assert.False(allowedAfterFullCycle.Value);
+        Assert.False(sutDirect.IsRepeatEnabled);
+
+        // Arrange (IAudioService 委譲モード)
+        var mockAudioService = new Mock<IAudioService>();
+        var currentSettings = new ShuffleSettings { Mode = ShuffleMode.Probabilistic };
+        mockAudioService.SetupProperty(a => a.IsShuffleEnabled, true);
+        mockAudioService.SetupProperty(a => a.IsRepeatEnabled, true);
+        mockAudioService.SetupGet(a => a.ShuffleSettings).Returns(() => currentSettings);
+        mockAudioService.Setup(a => a.ApplyShuffleSettings(It.IsAny<ShuffleSettings?>()))
+            .Callback<ShuffleSettings?>(s => currentSettings = s ?? ShuffleSettings.Default);
+        var sutDelegated = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object);
+
+        // Act & Assert (委譲モード)
+        var delegatedBlocked = sutDelegated.SetRepeatEnabled(false);
+        Assert.True(delegatedBlocked.IsSuccess);
+        Assert.True(delegatedBlocked.Value);
+        Assert.True(mockAudioService.Object.IsRepeatEnabled);
+
+        sutDelegated.SetShuffleEnabled(false);
+        var delegatedAllowed = sutDelegated.SetRepeatEnabled(false);
+        Assert.True(delegatedAllowed.IsSuccess);
+        Assert.False(delegatedAllowed.Value);
+        Assert.False(mockAudioService.Object.IsRepeatEnabled);
     }
 
     /// <summary>
@@ -906,5 +989,43 @@ public sealed class AudioApplicationServiceTests
         // Assert
         Assert.True(result.IsFailure);
         mockAudioService.Verify(a => a.PlayTrackAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// リピート OFF の末尾停止時（StoppedAtEnd）に、停止イベントが発行され、
+    /// 再生状態が Stopped・再生キューが空でありながら CurrentTrack が最後の楽曲のまま保持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task NextTrackAsync_リピートOFF末尾停止時_停止イベントが発行されキューが空かつCurrentTrackが最後の楽曲のまま保持されること()
+    {
+        // Arrange
+        var lastTrack = CreateTestTrack("Final Track");
+        var mockAudioService = new Mock<IAudioService>();
+        var mockEventBus = new Mock<IEventBus>();
+        mockAudioService.Setup(a => a.NextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(NextTrackResult.StoppedAtEnd);
+        mockAudioService.SetupGet(a => a.IsPlaying).Returns(false);
+        mockAudioService.SetupGet(a => a.IsPaused).Returns(false);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns(lastTrack);
+        mockAudioService.SetupGet(a => a.UserQueue).Returns(Array.Empty<Track>());
+        mockAudioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var sut = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        bool moved = await sut.NextTrackAsync();
+
+        // Assert
+        Assert.False(moved);
+        Assert.Equal(PlaybackState.Stopped, sut.CurrentState);
+        Assert.Empty(sut.PlaybackQueue);
+        Assert.Same(lastTrack, sut.CurrentTrack);
+        mockEventBus.Verify(
+            b => b.PublishAsync(
+                It.Is<PlaybackStateChangedEvent>(ev => ev.State == PlaybackState.Stopped),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        mockEventBus.Verify(
+            b => b.PublishAsync(It.IsAny<TrackChangedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

@@ -1734,6 +1734,155 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
+    /// 再生キュータブ選択中に楽曲再生中かつ再生キューが空の状態で ClearCurrentTabCommand を実行した場合、
+    /// 確認ダイアログを表示せず現在再生中楽曲・再生状態を維持したまま無操作となることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearCurrentTabCommand_再生キュータブでキュー空かつ再生中の場合_確認ダイアログを表示せず無操作となる()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        var playingTrack = new Track { FilePath = @"C:\Music\playing_tab0.mp3", Title = "Playing Tab0" };
+        sut.SelectedQueueTabIndex = 0;
+        sut.CurrentTrack = playingTrack;
+        sut.IsPlaying = true;
+
+        // Act
+        sut.ClearCurrentTabCommand.Execute(null);
+
+        // Assert
+        Assert.Empty(dialogService.Calls);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(0, sut.TotalPlayQueueCount);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Never);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 再生キュータブ選択中にキューへ 1 曲以上ある状態で ClearCurrentTabCommand を実行し承諾した場合、
+    /// 安全側既定の確認ダイアログが表示され、現在再生中楽曲を維持したままキューのみがクリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearCurrentTabCommand_再生キュータブでキューに曲がある場合_確認ダイアログ承諾後にキューのみクリアし現在曲を維持する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        var playingTrack = new Track { FilePath = @"C:\Music\playing_keep.mp3", Title = "Playing Keep" };
+        var queuedTrack = new Track { FilePath = @"C:\Music\queued_clear.mp3", Title = "Queued Clear" };
+        sut.SelectedQueueTabIndex = 0;
+        sut.CurrentTrack = playingTrack;
+        sut.IsPlaying = true;
+        sut.PlayQueue.Add(queuedTrack);
+
+        // Act
+        sut.ClearCurrentTabCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("再生キューのクリア", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Empty(sut.PlayQueue);
+        Assert.Equal(0, sut.TotalPlayQueueCount);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.True(sut.IsPlaying);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Once);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// PlayQueue が空でも未補充アルバム残り曲（RemainingAlbumQueueCount > 0）が存在する場合、
+    /// ClearQueueCommand 実行時に確認ダイアログが表示され、承諾時のみキューをクリアし現在再生中楽曲を維持することを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueueCommand_未補充アルバム残り曲のみ存在する場合_確認ダイアログ承諾後にキューのみクリアし現在曲を維持する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        _audioServiceMock.SetupGet(a => a.UserQueue).Returns(Array.Empty<Track>());
+        _audioServiceMock.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        _audioServiceMock.SetupGet(a => a.RemainingAlbumQueueCount).Returns(3);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        var playingTrack = new Track { FilePath = @"C:\Music\playing_backlog.mp3", Title = "Playing Backlog" };
+        sut.CurrentTrack = playingTrack;
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, new List<Track>());
+        Assert.Empty(sut.PlayQueue);
+        Assert.Equal(3, sut.RemainingAlbumQueueCount);
+        Assert.Equal(3, sut.TotalPlayQueueCount);
+
+        // Act
+        sut.ClearQueueCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("再生キューのクリア", call.Title);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+        Assert.Equal(0, sut.TotalPlayQueueCount);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Once);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 予約キューが空かつ楽曲再生中の状態で ClearUserQueueCommand を実行した場合、
+    /// 確認ダイアログを表示せず現在再生中楽曲とアルバム残り曲を維持したまま無操作となることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearUserQueueCommand_予約キューが空かつ再生中の場合_確認ダイアログを表示せず無操作となる()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        var playingTrack = new Track { FilePath = @"C:\Music\playing_user_empty.mp3", Title = "Playing" };
+        var albumTrack = new Track { FilePath = @"C:\Music\album_keep.mp3", Title = "Album Keep" };
+        sut.CurrentTrack = playingTrack;
+        sut.AlbumQueue = new ObservableCollection<Track> { albumTrack };
+
+        // Act
+        sut.ClearUserQueueCommand.Execute(null);
+
+        // Assert
+        Assert.Empty(dialogService.Calls);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.Single(sut.AlbumQueue);
+        _audioServiceMock.Verify(a => a.ClearUserQueue(), Times.Never);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
     /// 再生状態変化（IsPlaying）およびトラック切替イベント受信時に、委譲先の SpectrumAnalyzer へ状態同期とリセットが疎結合に通知されることを検証します。
     /// </summary>
     [Fact]
@@ -2211,6 +2360,160 @@ public sealed class PlayerControlViewModelTests
         _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(t => t.Count == 1 && t[0].Id == availableTrack.Id), true), Times.Once);
         _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(t => t.Count == 1 && t[0].Id == availableTrack.Id), false), Times.Once);
         Assert.Equal(2, toastService.Calls.Count);
+    }
+
+    /// <summary>
+    /// 確率抽選モード＋シャッフル ON 時に IsAlbumRepeat が自動 ON へ同期され、
+    /// ToggleRepeat / IsAlbumRepeat = false / RepeatMode = 0 でも ON が維持されること、
+    /// ならびに一巡保証復帰・シャッフル OFF 後は OFF 切替できることを検証します（CN-PQ-010）。
+    /// </summary>
+    [Fact]
+    public void 確率抽選シャッフル有効中_IsAlbumRepeatが強制ON同期されOFF切替が抑止されること()
+    {
+        // Arrange
+        var currentSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings { Mode = ShuffleMode.Probabilistic };
+        _audioServiceMock.SetupProperty(a => a.IsShuffleEnabled, false);
+        _audioServiceMock.SetupProperty(a => a.IsRepeatEnabled, false);
+        _audioServiceMock.SetupGet(a => a.ShuffleSettings).Returns(() => currentSettings);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act 1: 確率抽選モードでシャッフル ON
+        sut.IsShuffleEnabled = true;
+
+        // Assert 1: 全曲リピートが自動的に ON 同期されること
+        Assert.True(sut.IsAlbumRepeat);
+        Assert.Equal(1, sut.RepeatMode);
+
+        // Act 2: ToggleRepeat / IsAlbumRepeat = false / RepeatMode = 0 を試行
+        var notified = new List<string?>();
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+        sut.ToggleRepeat();
+        sut.IsAlbumRepeat = false;
+        sut.RepeatMode = 0;
+
+        // Assert 2: ON が維持され、UI 再同期通知が発行されること
+        Assert.True(sut.IsAlbumRepeat);
+        Assert.Equal(1, sut.RepeatMode);
+        Assert.Contains(nameof(PlayerControlViewModel.IsAlbumRepeat), notified);
+        Assert.Contains(nameof(PlayerControlViewModel.RepeatMode), notified);
+
+        // Act 3: 一巡保証モードへ戻して ToggleRepeat
+        currentSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings { Mode = ShuffleMode.FullCycle };
+        sut.ToggleRepeat();
+
+        // Assert 3: 従来どおり OFF へ切り替えられること
+        Assert.False(sut.IsAlbumRepeat);
+        Assert.Equal(0, sut.RepeatMode);
+    }
+
+    /// <summary>
+    /// 実 AudioService 連携でリピート OFF・次アルバム移行なしの末尾終了停止が発生した際、
+    /// IsPlaying が false・各再生キューが空となりつつ CurrentTrack が最後の楽曲のまま保持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task AudioService実体連携_リピートOFF末尾終了停止時_再生状態停止かつキュー空でCurrentTrackが最後の楽曲のまま維持されること()
+    {
+        // Arrange
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(realAudioService, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            realAudioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        var t1 = new Track { FilePath = @"C:\Music\album\01.mp3", Title = "Song 1", Artist = "Artist", Album = "Album" };
+        var t2 = new Track { FilePath = @"C:\Music\album\02.mp3", Title = "Song 2", Artist = "Artist", Album = "Album" };
+        realAudioService.IsRepeatEnabled = false;
+        realAudioService.SetPlaylist([t1, t2], t1);
+
+        // 2曲目（最終曲）へ進める
+        await realAudioService.NextAsync();
+        Assert.Equal(t2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act: 最終曲から末尾終了停止させる
+        var result = await realAudioService.NextAsync();
+
+        // Assert: 停止状態・キュー空・CurrentTrack は最後の楽曲のまま保持されること
+        Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+        Assert.False(sut.IsPlaying);
+        Assert.Empty(sut.PlayQueue);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+    }
+
+    /// <summary>
+    /// 再生位置が進んだ状態からリピート OFF 末尾終了停止が発生した際、
+    /// CurrentTrack と総時間表示を維持しつつ Progress が 0.0・CurrentTimeDisplay が "00:00" へリセットされること、
+    /// また Duration 未設定曲（0 秒）でも 0 リセットされ、シークバードラッグ中は誤上書きされないことを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task AudioService実体連携_再生位置進行後のリピートOFF末尾停止時_Progressと経過時間が0へ戻りCurrentTrackが保持されること()
+    {
+        // Arrange 1: Duration あり（3分）の最終曲で途中位置（50% / 01:30）まで進んだ状態
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(realAudioService, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            realAudioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        var t1 = new Track { FilePath = @"C:\Music\pos\01.mp3", Title = "Song 1", Artist = "Artist", Album = "Album", Duration = TimeSpan.FromMinutes(3) };
+        var t2 = new Track { FilePath = @"C:\Music\pos\02.mp3", Title = "Song 2", Artist = "Artist", Album = "Album", Duration = TimeSpan.FromMinutes(3) };
+        realAudioService.IsRepeatEnabled = false;
+        realAudioService.SetPlaylist([t1, t2], t2);
+
+        sut.Progress = 50.0;
+        sut.CurrentTimeDisplay = "01:30";
+        sut.TotalTimeDisplay = "03:00";
+
+        // Act 1: 最終曲から末尾終了停止させる
+        var result = await realAudioService.NextAsync();
+
+        // Assert 1: 停止・キュー空・CurrentTrack & 総時間保持・再生位置 0 リセット
+        Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+        Assert.False(sut.IsPlaying);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+        Assert.Equal(0.0, sut.Progress, precision: 3);
+        Assert.Equal("00:00", sut.CurrentTimeDisplay);
+        Assert.Equal("03:00", sut.TotalTimeDisplay);
+
+        // Arrange 2: Duration == TimeSpan.Zero の楽曲でも Progress が 0.0 へリセットされること
+        var zeroDurationTrack = new Track { FilePath = @"C:\Music\pos\03.mp3", Title = "Zero Duration", Artist = "Artist", Album = "Album", Duration = TimeSpan.Zero };
+        realAudioService.SetPlaylist([zeroDurationTrack], zeroDurationTrack);
+        sut.Progress = 42.0;
+        sut.CurrentTimeDisplay = "00:42";
+
+        // Act 2
+        await realAudioService.NextAsync();
+
+        // Assert 2
+        Assert.Equal(zeroDurationTrack.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Equal(0.0, sut.Progress, precision: 3);
+        Assert.Equal("00:00", sut.CurrentTimeDisplay);
+
+        // Arrange 3: ドラッグ中は PositionChanged(TimeSpan.Zero) で誤上書きされないこと
+        sut.Progress = 65.0;
+        sut.CurrentTimeDisplay = "01:57";
+        sut.StartDragging();
+
+        // Act 3
+        await realAudioService.NextAsync();
+
+        // Assert 3
+        Assert.Equal(65.0, sut.Progress, precision: 3);
+        Assert.Equal("01:57", sut.CurrentTimeDisplay);
     }
 }
 

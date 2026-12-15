@@ -32,7 +32,12 @@ public class AudioService : IAudioService
     private readonly object _lock = new();
     private readonly object _outputTransitionLock = new();
     private readonly HashSet<string> _playedTrackPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<PreviousTrackEntry> _previousTrackHistory = new();
+    private const int MaxPreviousTrackHistorySize = 200;
+    private const double PreviousSeekThresholdSeconds = 3.0;
     private const int ProbabilisticLookaheadSize = 20;
+
+    private readonly record struct PreviousTrackEntry(Track Track, bool WasFromUserQueue);
     private const int RecentShuffleHistoryCapacity = 5;
 
     private readonly IUiDispatcher _uiDispatcher;
@@ -40,6 +45,7 @@ public class AudioService : IAudioService
     private readonly IAudioOutputFactory _outputFactory;
     private readonly IShuffleOrderGenerator _shuffleOrderGenerator;
     private readonly IListeningStatsRepository? _listeningStatsRepository;
+    private readonly TimeProvider _timeProvider;
     private readonly float[] _equalizerBandGains = new float[10];
     private readonly List<Track> _recentShuffledTracks = new();
     private ShuffleSettings _shuffleSettings = ShuffleSettings.Default;
@@ -55,18 +61,21 @@ public class AudioService : IAudioService
     /// <param name="outputFactory">出力デバイス生成ファクトリ（未指定時は WASAPI 共有モード優先＋WaveOut フォールバックの既定実装を使用）</param>
     /// <param name="shuffleOrderGenerator">シャッフル順序生成器（未指定時は既定実装を使用）</param>
     /// <param name="listeningStatsRepository">楽曲別再生回数取得用のリスニング統計リポジトリ（未指定時は再生回数なしとして動作）</param>
+    /// <param name="timeProvider">実再生時間計測に使用する時間プロバイダ（未指定時は <see cref="TimeProvider.System"/>）</param>
     public AudioService(
         IUiDispatcher? uiDispatcher = null,
         ISettingsService? settingsService = null,
         IAudioOutputFactory? outputFactory = null,
         IShuffleOrderGenerator? shuffleOrderGenerator = null,
-        IListeningStatsRepository? listeningStatsRepository = null)
+        IListeningStatsRepository? listeningStatsRepository = null,
+        TimeProvider? timeProvider = null)
     {
         _uiDispatcher = uiDispatcher ?? ImmediateUiDispatcher.Instance;
         _settingsService = settingsService;
         _outputFactory = outputFactory ?? AudioOutputFactory.Instance;
         _shuffleOrderGenerator = shuffleOrderGenerator ?? new WeightedShuffleOrderGenerator();
         _listeningStatsRepository = listeningStatsRepository;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     private IWavePlayer? _outputDevice;
@@ -84,6 +93,7 @@ public class AudioService : IAudioService
     private List<Track> _originalAlbumTracks = new();
     private List<Track> _playlist = new();
     private Track? _currentlyPlayingTrack;
+    private bool _isCurrentlyPlayingFromUserQueue;
     private bool _isShuffleEnabled;
     private bool _isRepeatEnabled;
     private bool _wasPlayingBeforeSeek;
@@ -301,15 +311,24 @@ public class AudioService : IAudioService
     }
 
     /// <summary>
-    /// 再生履歴に追加するための最小再生時間（秒）
+    /// 再生統計の計上基準となる最小実再生時間（1分）。
+    /// 楽曲長が 1 分以上の場合は 1 分以上の実再生、1 分未満の楽曲は完奏（すべて再生）で計上します。
     /// </summary>
-    public const double MinPlaybackSecondsForHistory = 5.0;
+    public static readonly TimeSpan MinPlaybackDurationForStats = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// 再生履歴・統計に追加するための最小実再生時間（秒）
+    /// </summary>
+    public const double MinPlaybackSecondsForHistory = 60.0;
 
     private Track? _lastPlayingTrack;
     private Track? _finalTrackOfQueue;
     private bool _isCurrentlyPlayingFinalTrack;
     private bool _stopRequested;
     private bool _currentTrackReportedAsEnded;
+    private TimeSpan _accumulatedPlaybackDuration;
+    private long? _playbackSegmentStartTimestamp;
+    private bool _hasSeekedCurrentTrack;
 
     /// <summary>
     /// トラックが変更された際に発生するイベント（未選択・キュー空時は null）
@@ -383,7 +402,7 @@ public class AudioService : IAudioService
     /// <summary>
     /// イコライザーの周波数帯域定義（10バンド）
     /// </summary>
-    public float[] Frequencies { get; } = { 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
+    public float[] Frequencies { get; } = [.. EqualizerPreset.STANDARD_10_BAND_FREQUENCIES];
 
     /// <summary>
     /// 現在ロード・再生対象のトラックを取得します（未選択・完全停止時は null）
@@ -444,6 +463,7 @@ public class AudioService : IAudioService
 
             List<Track>? changedPlaylist = null;
             bool changed = false;
+            bool forcedRepeatChanged = false;
             lock (_lock)
             {
                 if (_isShuffleEnabled != value)
@@ -452,6 +472,12 @@ public class AudioService : IAudioService
                     changed = true;
                     if (_isShuffleEnabled)
                     {
+                        if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+                        {
+                            _isRepeatEnabled = true;
+                            forcedRepeatChanged = true;
+                        }
+
                         ShufflePlaylist(playCounts);
                     }
                     else
@@ -465,6 +491,11 @@ public class AudioService : IAudioService
             if (changed)
             {
                 ShuffleChanged?.Invoke(value);
+            }
+
+            if (forcedRepeatChanged)
+            {
+                RepeatChanged?.Invoke(true);
             }
 
             if (changedPlaylist != null)
@@ -501,16 +532,28 @@ public class AudioService : IAudioService
             : null;
 
         List<Track>? changedPlaylist = null;
+        bool forcedRepeatChanged = false;
         lock (_lock)
         {
             _shuffleSettings = normalized;
             _hasExplicitShuffleSettings = true;
             _hasLoadedShuffleSettings = true;
+            if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+            {
+                _isRepeatEnabled = true;
+                forcedRepeatChanged = true;
+            }
+
             if (_isShuffleEnabled && (_albumQueue.Count > 0 || PendingAlbumRemainingCountLocked > 0 || (_shuffleSettings.Mode == ShuffleMode.Probabilistic && _originalAlbumTracks.Count > 0)))
             {
                 ShufflePlaylist(playCounts);
                 changedPlaylist = new List<Track>(_playlist);
             }
+        }
+
+        if (forcedRepeatChanged)
+        {
+            RepeatChanged?.Invoke(true);
         }
 
         if (changedPlaylist != null)
@@ -608,6 +651,9 @@ public class AudioService : IAudioService
         }
     }
 
+    private bool IsProbabilisticShuffleActiveLocked =>
+        _isShuffleEnabled && _shuffleSettings.Mode == ShuffleMode.Probabilistic;
+
     /// <summary>
     /// リピート再生が有効かどうかを取得または設定します
     /// </summary>
@@ -616,19 +662,25 @@ public class AudioService : IAudioService
         get => _isRepeatEnabled;
         set
         {
+            bool effectiveValue = value;
             bool changed = false;
             lock (_lock)
             {
-                if (_isRepeatEnabled != value)
+                if (!effectiveValue && IsProbabilisticShuffleActiveLocked)
                 {
-                    _isRepeatEnabled = value;
+                    effectiveValue = true;
+                }
+
+                if (_isRepeatEnabled != effectiveValue)
+                {
+                    _isRepeatEnabled = effectiveValue;
                     changed = true;
                 }
             }
 
             if (changed)
             {
-                RepeatChanged?.Invoke(value);
+                RepeatChanged?.Invoke(effectiveValue);
             }
         }
     }
@@ -642,6 +694,7 @@ public class AudioService : IAudioService
     {
         bool isEmpty = (tracks == null || tracks.Count == 0);
         Track? endedTrack = null;
+        bool forcedRepeatChanged = false;
         IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (!isEmpty && _isShuffleEnabled)
         {
@@ -653,10 +706,13 @@ public class AudioService : IAudioService
         {
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
             _playedTrackPaths.Clear();
+            _previousTrackHistory.Clear();
             _recentShuffledTracks.Clear();
             _lastPlayingTrack = null;
             _currentTrackReportedAsEnded = false;
+            ResetPlaybackDurationTrackingLocked();
             _userQueue.Clear();
+            _isCurrentlyPlayingFromUserQueue = false;
 
             if (isEmpty)
             {
@@ -678,6 +734,12 @@ public class AudioService : IAudioService
 
                 if (_isShuffleEnabled)
                 {
+                    if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+                    {
+                        _isRepeatEnabled = true;
+                        forcedRepeatChanged = true;
+                    }
+
                     var remaining = tracks!.Where(t => !string.Equals(t.FilePath, currentTrack.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
                     ApplyShuffledAlbumQueueLocked(remaining, currentTrack, playCounts);
                 }
@@ -699,6 +761,11 @@ public class AudioService : IAudioService
         if (endedTrack != null)
         {
             TrackPlaybackEnded?.Invoke(endedTrack);
+        }
+
+        if (forcedRepeatChanged)
+        {
+            RepeatChanged?.Invoke(true);
         }
 
         if (isEmpty)
@@ -1224,7 +1291,15 @@ public class AudioService : IAudioService
             bool selectedFinalTrack = _finalTrackOfQueue != null &&
                 string.Equals(track.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
 
+            if (_currentlyPlayingTrack != null &&
+                !string.Equals(_currentlyPlayingTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                PushPreviousTrackHistoryLocked(_currentlyPlayingTrack, _isCurrentlyPlayingFromUserQueue);
+            }
+
+            bool wasInUserQueue = _userQueue.Any(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
             _currentlyPlayingTrack = track;
+            _isCurrentlyPlayingFromUserQueue = wasInUserQueue;
             _userQueue.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
             _albumQueue.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
             RemoveFromPendingAlbumTracksLocked(track.FilePath);
@@ -1246,13 +1321,111 @@ public class AudioService : IAudioService
     private Track? CheckAndPreparePlaybackEnded(bool forceEnded = false)
     {
         if (_currentTrackReportedAsEnded) return null;
+        if (_lastPlayingTrack == null) return null;
 
-        if (_lastPlayingTrack != null)
+        TimeSpan actualPlayed = GetCurrentActualPlayedDurationLocked();
+        TimeSpan trackDuration = ResolveTrackDurationLocked(_lastPlayingTrack);
+
+        if (!MeetsPlaybackCompletionCriteria(trackDuration, actualPlayed, forceEnded, _hasSeekedCurrentTrack))
         {
-            _currentTrackReportedAsEnded = true;
-            return _lastPlayingTrack;
+            return null;
         }
-        return null;
+
+        _currentTrackReportedAsEnded = true;
+        return _lastPlayingTrack;
+    }
+
+    private TimeSpan ResolveTrackDurationLocked(Track track)
+    {
+        if (track.Duration > TimeSpan.Zero)
+        {
+            return track.Duration;
+        }
+
+        TimeSpan totalTime = TotalTime;
+        return totalTime > TimeSpan.Zero ? totalTime : TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// 楽曲長・実再生時間・自然完奏フラグ・シーク有無からリスニング統計の再生完了基準を満たすかを判定します
+    /// </summary>
+    /// <param name="trackDuration">楽曲の総再生時間</param>
+    /// <param name="actualPlayedDuration">一時停止・シークジャンプを除外した実再生時間</param>
+    /// <param name="isNaturalCompletion">楽曲末尾までの自然完奏による終了かどうか</param>
+    /// <param name="hasSeeked">当該楽曲の再生中にシーク操作が行われたかどうか</param>
+    /// <returns>再生完了基準を満たす場合は <see langword="true"/>、それ以外は <see langword="false"/></returns>
+    internal static bool MeetsPlaybackCompletionCriteria(
+        TimeSpan trackDuration,
+        TimeSpan actualPlayedDuration,
+        bool isNaturalCompletion,
+        bool hasSeeked)
+    {
+        if (trackDuration >= MinPlaybackDurationForStats)
+        {
+            if (actualPlayedDuration >= MinPlaybackDurationForStats)
+            {
+                return true;
+            }
+
+            return isNaturalCompletion && !hasSeeked;
+        }
+
+        if (trackDuration > TimeSpan.Zero)
+        {
+            if (!isNaturalCompletion)
+            {
+                return false;
+            }
+
+            return !hasSeeked || actualPlayedDuration >= trackDuration;
+        }
+
+        return actualPlayedDuration >= MinPlaybackDurationForStats
+            || (isNaturalCompletion && !hasSeeked);
+    }
+
+    private void ResetPlaybackDurationTrackingLocked()
+    {
+        _accumulatedPlaybackDuration = TimeSpan.Zero;
+        _playbackSegmentStartTimestamp = null;
+        _hasSeekedCurrentTrack = false;
+    }
+
+    private void StartPlaybackDurationSegmentLocked()
+    {
+        if (!_playbackSegmentStartTimestamp.HasValue)
+        {
+            _playbackSegmentStartTimestamp = _timeProvider.GetTimestamp();
+        }
+    }
+
+    private void PausePlaybackDurationSegmentLocked()
+    {
+        if (_playbackSegmentStartTimestamp.HasValue)
+        {
+            TimeSpan elapsed = _timeProvider.GetElapsedTime(_playbackSegmentStartTimestamp.Value);
+            if (elapsed > TimeSpan.Zero)
+            {
+                _accumulatedPlaybackDuration += elapsed;
+            }
+
+            _playbackSegmentStartTimestamp = null;
+        }
+    }
+
+    private TimeSpan GetCurrentActualPlayedDurationLocked()
+    {
+        TimeSpan total = _accumulatedPlaybackDuration;
+        if (_playbackSegmentStartTimestamp.HasValue)
+        {
+            TimeSpan elapsed = _timeProvider.GetElapsedTime(_playbackSegmentStartTimestamp.Value);
+            if (elapsed > TimeSpan.Zero)
+            {
+                total += elapsed;
+            }
+        }
+
+        return total;
     }
 
     private void RemoveTrackFromQueueInternal(Track track)
@@ -1269,6 +1442,7 @@ public class AudioService : IAudioService
     private void PlayCurrent()
     {
         Track? trackToPlay = null;
+        bool? nextFromUserQueue = null;
         lock (_lock)
         {
             if (_currentlyPlayingTrack != null)
@@ -1279,12 +1453,14 @@ public class AudioService : IAudioService
             {
                 trackToPlay = _userQueue[0];
                 _userQueue.RemoveAt(0);
+                nextFromUserQueue = true;
             }
             else if (_albumQueue.Count > 0)
             {
                 trackToPlay = _albumQueue[0];
                 _albumQueue.RemoveAt(0);
                 ReplenishAlbumQueueLocked(trackToPlay);
+                nextFromUserQueue = false;
             }
 
             _playlist = _userQueue.Concat(_albumQueue).ToList();
@@ -1294,16 +1470,23 @@ public class AudioService : IAudioService
         if (trackToPlay != null)
         {
             PlaylistChanged?.Invoke(new List<Track>(_playlist));
-            PlayTrackInternal(trackToPlay);
+            PlayTrackInternal(trackToPlay, recordPreviousHistory: true, isFromUserQueue: nextFromUserQueue);
         }
     }
 
-    private async void PlayTrackInternal(Track trackToPlay)
+    private async void PlayTrackInternal(
+        Track trackToPlay,
+        bool recordPreviousHistory = true,
+        bool? isFromUserQueue = null)
     {
-        await PlayTrackCoreAsync(trackToPlay, CancellationToken.None).ConfigureAwait(false);
+        await PlayTrackCoreAsync(trackToPlay, CancellationToken.None, recordPreviousHistory, isFromUserQueue).ConfigureAwait(false);
     }
 
-    private async Task<bool> PlayTrackCoreAsync(Track trackToPlay, CancellationToken cancellationToken)
+    private async Task<bool> PlayTrackCoreAsync(
+        Track trackToPlay,
+        CancellationToken cancellationToken,
+        bool recordPreviousHistory = true,
+        bool? isFromUserQueue = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -1319,10 +1502,19 @@ public class AudioService : IAudioService
             {
                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                 _playedTrackPaths.Add(_currentlyPlayingTrack.FilePath);
+                if (recordPreviousHistory)
+                {
+                    PushPreviousTrackHistoryLocked(_currentlyPlayingTrack, _isCurrentlyPlayingFromUserQueue);
+                }
             }
             _currentlyPlayingTrack = trackToPlay;
+            if (isFromUserQueue.HasValue)
+            {
+                _isCurrentlyPlayingFromUserQueue = isFromUserQueue.Value;
+            }
             _lastPlayingTrack = trackToPlay;
             _currentTrackReportedAsEnded = false;
+            ResetPlaybackDurationTrackingLocked();
         }
 
         if (endedTrack != null)
@@ -1438,6 +1630,7 @@ public class AudioService : IAudioService
                             _hasUnnotifiedOutputRelease = false;
                             _isOutputDeviceReinitializing = false;
                             _reinitializingTrack = null;
+                            StartPlaybackDurationSegmentLocked();
                             return true;
                         }
                     }
@@ -1650,20 +1843,25 @@ public class AudioService : IAudioService
                                     changedShuffle = shuffle.Value;
                                 }
 
-                                if (repeat.HasValue && _isRepeatEnabled != repeat.Value)
+                                bool? desiredRepeat = IsProbabilisticShuffleActiveLocked ? true : repeat;
+                                if (desiredRepeat.HasValue && _isRepeatEnabled != desiredRepeat.Value)
                                 {
-                                    _isRepeatEnabled = repeat.Value;
-                                    changedRepeat = repeat.Value;
+                                    _isRepeatEnabled = desiredRepeat.Value;
+                                    changedRepeat = desiredRepeat.Value;
                                 }
 
                                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                                 _playedTrackPaths.Clear();
+                                _previousTrackHistory.Clear();
                                 _recentShuffledTracks.Clear();
                                 _userQueue.Clear();
                                 _originalAlbumTracks = new List<Track>(playlistTracks);
                                 _currentlyPlayingTrack = trackToPlay;
+                                _isCurrentlyPlayingFromUserQueue = false;
                                 _lastPlayingTrack = trackToPlay;
                                 _currentTrackReportedAsEnded = false;
+                                ResetPlaybackDurationTrackingLocked();
+                                StartPlaybackDurationSegmentLocked();
                                 RecordRecentShuffleTrackLocked(trackToPlay);
 
                                 int startIdx = startTrackIndex.HasValue && startTrackIndex.Value >= 0 && startTrackIndex.Value < _originalAlbumTracks.Count
@@ -1700,14 +1898,19 @@ public class AudioService : IAudioService
                                 {
                                     endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                                     _playedTrackPaths.Add(_currentlyPlayingTrack.FilePath);
+                                    PushPreviousTrackHistoryLocked(_currentlyPlayingTrack, _isCurrentlyPlayingFromUserQueue);
                                 }
 
                                 bool selectedFinalTrack = _finalTrackOfQueue != null &&
                                     string.Equals(trackToPlay.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
+                                bool wasInUserQueue = _userQueue.Any(t => string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase));
 
                                 _currentlyPlayingTrack = trackToPlay;
+                                _isCurrentlyPlayingFromUserQueue = wasInUserQueue;
                                 _lastPlayingTrack = trackToPlay;
                                 _currentTrackReportedAsEnded = false;
+                                ResetPlaybackDurationTrackingLocked();
+                                StartPlaybackDurationSegmentLocked();
                                 _userQueue.RemoveAll(t => string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase));
                                 _albumQueue.RemoveAll(t => string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase));
                                 RemoveFromPendingAlbumTracksLocked(trackToPlay.FilePath);
@@ -2585,6 +2788,8 @@ public class AudioService : IAudioService
 
     private void StopInternal()
     {
+        PausePlaybackDurationSegmentLocked();
+
         IWavePlayer? outputDevice = _outputDevice;
         Volatile.Write(ref _outputDevice, null);
         if (outputDevice != null)
@@ -2670,10 +2875,12 @@ public class AudioService : IAudioService
                 if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Playing)
                 {
                     _outputDevice.Pause();
+                    PausePlaybackDurationSegmentLocked();
                 }
                 else if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused)
                 {
                     _outputDevice.Play();
+                    StartPlaybackDurationSegmentLocked();
                 }
             }
         }
@@ -2698,6 +2905,10 @@ public class AudioService : IAudioService
                 {
                     _outputDevice.Pause();
                     pausedNow = _outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused;
+                    if (pausedNow)
+                    {
+                        PausePlaybackDurationSegmentLocked();
+                    }
                 }
                 else if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused)
                 {
@@ -2738,6 +2949,7 @@ public class AudioService : IAudioService
                 else if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused)
                 {
                     _outputDevice.Play();
+                    StartPlaybackDurationSegmentLocked();
                     resumedNow = true;
                 }
             }
@@ -2786,7 +2998,12 @@ public class AudioService : IAudioService
     /// </summary>
     public async void Next()
     {
-        OnTrackEnded();
+        (Track? nextTrack, _, bool nextFromUserQueue) = AdvanceToNextTrack(expectedPlaybackId: null, isNaturalCompletion: false);
+        if (nextTrack != null)
+        {
+            PlayTrackInternal(nextTrack, recordPreviousHistory: true, isFromUserQueue: nextFromUserQueue);
+        }
+
         await Task.Delay(100);
         PlaybackStateChanged?.Invoke(IsPlaying);
     }
@@ -2800,7 +3017,7 @@ public class AudioService : IAudioService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        (Track? nextTrack, bool delegatedToPlaylistEnded) = AdvanceToNextTrack(expectedPlaybackId: null);
+        (Track? nextTrack, bool delegatedToPlaylistEnded, bool nextFromUserQueue) = AdvanceToNextTrack(expectedPlaybackId: null, isNaturalCompletion: false);
         if (delegatedToPlaylistEnded)
         {
             return NextTrackResult.DelegatedToPlaylistEnded;
@@ -2811,7 +3028,7 @@ public class AudioService : IAudioService
             return NextTrackResult.StoppedAtEnd;
         }
 
-        bool started = await PlayTrackCoreAsync(nextTrack, cancellationToken).ConfigureAwait(false);
+        bool started = await PlayTrackCoreAsync(nextTrack, cancellationToken, recordPreviousHistory: true, isFromUserQueue: nextFromUserQueue).ConfigureAwait(false);
         return started ? NextTrackResult.Started : NextTrackResult.Failed;
     }
 
@@ -2822,19 +3039,23 @@ public class AudioService : IAudioService
 
     private void OnTrackEndedCore(Guid? expectedPlaybackId)
     {
-        (Track? nextTrack, _) = AdvanceToNextTrack(expectedPlaybackId);
+        (Track? nextTrack, _, bool nextFromUserQueue) = AdvanceToNextTrack(expectedPlaybackId, isNaturalCompletion: true);
         if (nextTrack != null)
         {
-            PlayTrackInternal(nextTrack);
+            PlayTrackInternal(nextTrack, recordPreviousHistory: true, isFromUserQueue: nextFromUserQueue);
         }
     }
 
-    private (Track? NextTrack, bool DelegatedToPlaylistEnded) AdvanceToNextTrack(Guid? expectedPlaybackId)
+    private (Track? NextTrack, bool DelegatedToPlaylistEnded, bool NextFromUserQueue) AdvanceToNextTrack(Guid? expectedPlaybackId, bool isNaturalCompletion)
     {
         Track? endedTrack = null;
         Track? nextTrack = null;
         bool playlistEmpty = false;
+        bool nextFromUserQueue = false;
         List<Track>? newPlaylist = null;
+        Guid pendingPlaybackRequestIdBeforeEnd = Guid.Empty;
+        Guid currentPlaybackIdBeforeEnd = Guid.Empty;
+        Track? lastTrackBeforeEnd = null;
 
         IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (_isShuffleEnabled)
@@ -2845,20 +3066,21 @@ public class AudioService : IAudioService
 
         lock (_lock)
         {
-            if (_stopRequested) return (null, false);
-            if (expectedPlaybackId.HasValue && _currentPlaybackId != expectedPlaybackId.Value) return (null, false);
+            if (_stopRequested) return (null, false, false);
+            if (expectedPlaybackId.HasValue && _currentPlaybackId != expectedPlaybackId.Value) return (null, false, false);
 
-            endedTrack = CheckAndPreparePlaybackEnded(forceEnded: true);
+            Track? finishingTrack = _lastPlayingTrack ?? _currentlyPlayingTrack;
+            endedTrack = CheckAndPreparePlaybackEnded(forceEnded: isNaturalCompletion);
             bool isFinalTrackEnded;
-            if (endedTrack != null && _currentlyPlayingTrack != null &&
-                string.Equals(endedTrack.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+            if (finishingTrack != null && _currentlyPlayingTrack != null &&
+                string.Equals(finishingTrack.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase))
             {
                 isFinalTrackEnded = _isCurrentlyPlayingFinalTrack;
             }
             else
             {
-                isFinalTrackEnded = endedTrack != null && _finalTrackOfQueue != null &&
-                    string.Equals(endedTrack.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
+                isFinalTrackEnded = finishingTrack != null && _finalTrackOfQueue != null &&
+                    string.Equals(finishingTrack.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
             }
 
             bool consumedFromAlbumQueue = false;
@@ -2866,6 +3088,7 @@ public class AudioService : IAudioService
             {
                 nextTrack = _userQueue[0];
                 _userQueue.RemoveAt(0);
+                nextFromUserQueue = true;
             }
             else if (_albumQueue.Count > 0)
             {
@@ -2934,10 +3157,17 @@ public class AudioService : IAudioService
                     playlistEmpty = true;
                     nextTrack = null;
                     StopInternal();
+                    ResetPlaybackDurationTrackingLocked();
                     _hasUnnotifiedOutputRelease = false;
-                    _currentlyPlayingTrack = null;
+                    // 末尾停止済みの旧再生世代に対する遅延 OnTrackEndedCore 通知を遮断するため無効化する
+                    _currentPlaybackId = Guid.Empty;
+                    // リピート OFF での末尾終了停止時は最後の楽曲を保持する（CN-PQ-012）
+                    _isCurrentlyPlayingFromUserQueue = false;
                     _finalTrackOfQueue = null;
                     _isCurrentlyPlayingFinalTrack = false;
+                    pendingPlaybackRequestIdBeforeEnd = _pendingPlaybackRequestId;
+                    currentPlaybackIdBeforeEnd = _currentPlaybackId;
+                    lastTrackBeforeEnd = _currentlyPlayingTrack;
                 }
             }
             else
@@ -2964,20 +3194,25 @@ public class AudioService : IAudioService
             bool hasNewPlaybackStarted;
             lock (_lock)
             {
-                hasNewPlaybackStarted = _playlist.Count > 0 || _currentlyPlayingTrack != null || _outputDevice != null;
+                hasNewPlaybackStarted =
+                    _playlist.Count > 0 ||
+                    _outputDevice != null ||
+                    _pendingPlaybackRequestId != pendingPlaybackRequestIdBeforeEnd ||
+                    _currentPlaybackId != currentPlaybackIdBeforeEnd ||
+                    !ReferenceEquals(_currentlyPlayingTrack, lastTrackBeforeEnd);
             }
 
             if (!hasNewPlaybackStarted)
             {
                 PlaybackStopped?.Invoke();
                 PlaybackStateChanged?.Invoke(false);
-                TrackChanged?.Invoke(null);
+                PositionChanged?.Invoke(TimeSpan.Zero);
             }
 
-            return (null, hasNewPlaybackStarted);
+            return (null, hasNewPlaybackStarted, false);
         }
 
-        return (nextTrack, false);
+        return (nextTrack, false, nextFromUserQueue);
     }
 
     /// <summary>
@@ -2985,44 +3220,16 @@ public class AudioService : IAudioService
     /// </summary>
     public async void Previous()
     {
-        Track? trackToPlay = null;
-        lock (_lock)
+        (Track? trackToPlay, _, List<Track>? changedPlaylist, bool? nextFromUserQueue) = PreparePreviousTrack();
+
+        if (changedPlaylist != null)
         {
-            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
-            {
-                if (_readAheadBuffer != null)
-                {
-                    _readAheadBuffer.Seek(TimeSpan.Zero);
-                }
-                else
-                {
-                    _audioFile.CurrentTime = TimeSpan.Zero;
-                }
-                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
-            }
-            else
-            {
-                if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 &&
-                    _currentlyPlayingTrack != null &&
-                    string.Equals(_currentlyPlayingTrack.FilePath, _originalAlbumTracks[0].FilePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
-                    trackToPlay = _originalAlbumTracks[^1];
-                    SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
-                    _isProbabilisticAlbumQueue = false;
-                    _playlist = _userQueue.Concat(_albumQueue).ToList();
-                    UpdateFinalTrackMarkerLocked(trackToPlay);
-                }
-                else if (_currentlyPlayingTrack != null)
-                {
-                    trackToPlay = _currentlyPlayingTrack;
-                }
-            }
+            PlaylistChanged?.Invoke(changedPlaylist);
         }
 
         if (trackToPlay != null)
         {
-            PlayTrackInternal(trackToPlay);
+            PlayTrackInternal(trackToPlay, recordPreviousHistory: false, isFromUserQueue: nextFromUserQueue);
         }
 
         await Task.Delay(100);
@@ -3038,41 +3245,7 @@ public class AudioService : IAudioService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        Track? trackToPlay = null;
-        bool soughtToStart = false;
-        List<Track>? changedPlaylist = null;
-        lock (_lock)
-        {
-            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
-            {
-                if (_readAheadBuffer != null)
-                {
-                    _readAheadBuffer.Seek(TimeSpan.Zero);
-                }
-                else
-                {
-                    _audioFile.CurrentTime = TimeSpan.Zero;
-                }
-                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
-                soughtToStart = true;
-            }
-            else if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 &&
-                _currentlyPlayingTrack != null &&
-                string.Equals(_currentlyPlayingTrack.FilePath, _originalAlbumTracks[0].FilePath, StringComparison.OrdinalIgnoreCase))
-            {
-                // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
-                trackToPlay = _originalAlbumTracks[^1];
-                SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
-                _isProbabilisticAlbumQueue = false;
-                _playlist = _userQueue.Concat(_albumQueue).ToList();
-                UpdateFinalTrackMarkerLocked(trackToPlay);
-                changedPlaylist = new List<Track>(_playlist);
-            }
-            else if (_currentlyPlayingTrack != null)
-            {
-                trackToPlay = _currentlyPlayingTrack;
-            }
-        }
+        (Track? trackToPlay, bool soughtToStart, List<Track>? changedPlaylist, bool? nextFromUserQueue) = PreparePreviousTrack();
 
         if (changedPlaylist != null)
         {
@@ -3086,10 +3259,170 @@ public class AudioService : IAudioService
 
         if (trackToPlay != null)
         {
-            return await PlayTrackCoreAsync(trackToPlay, cancellationToken).ConfigureAwait(false);
+            return await PlayTrackCoreAsync(trackToPlay, cancellationToken, recordPreviousHistory: false, isFromUserQueue: nextFromUserQueue).ConfigureAwait(false);
         }
 
         return false;
+    }
+
+    private (Track? TrackToPlay, bool SoughtToStart, List<Track>? ChangedPlaylist, bool? NextFromUserQueue) PreparePreviousTrack()
+    {
+        Track? trackToPlay = null;
+        bool soughtToStart = false;
+        List<Track>? changedPlaylist = null;
+        bool? nextFromUserQueue = null;
+
+        lock (_lock)
+        {
+            if (_audioFile != null && CurrentTime.TotalSeconds > PreviousSeekThresholdSeconds)
+            {
+                if (_readAheadBuffer != null)
+                {
+                    _readAheadBuffer.Seek(TimeSpan.Zero);
+                }
+                else
+                {
+                    _audioFile.CurrentTime = TimeSpan.Zero;
+                }
+                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
+                soughtToStart = true;
+            }
+            else if (_dopProvider != null && CurrentTime.TotalSeconds > PreviousSeekThresholdSeconds && _currentlyPlayingTrack != null)
+            {
+                // DoP ネイティブ出力時は再生位置 3 秒超でも先頭から再再生する
+                trackToPlay = _currentlyPlayingTrack;
+                nextFromUserQueue = _isCurrentlyPlayingFromUserQueue;
+            }
+            else if (_currentlyPlayingTrack != null)
+            {
+                Track currentTrack = _currentlyPlayingTrack;
+                if (_previousTrackHistory.Count > 0)
+                {
+                    PreviousTrackEntry previousEntry = _previousTrackHistory[^1];
+                    _previousTrackHistory.RemoveAt(_previousTrackHistory.Count - 1);
+                    Track previousTrack = previousEntry.Track;
+
+                    // 戻り前の現在曲を元のキュー先頭へ戻し、次の「次の曲」操作と整合させる
+                    if (_isCurrentlyPlayingFromUserQueue || FindTrackIndexLocked(_originalAlbumTracks, currentTrack) < 0)
+                    {
+                        _userQueue.Insert(0, currentTrack);
+                    }
+                    else
+                    {
+                        if (!_isProbabilisticAlbumQueue)
+                        {
+                            // リピート循環後等に次曲キューへ戻り先トラック・現在曲が重複残留しないよう整理してから先頭復元する
+                            RemoveTrackFromAlbumQueuesLocked(previousTrack.FilePath);
+                            RemoveTrackFromAlbumQueuesLocked(currentTrack.FilePath);
+                        }
+
+                        PrependToAlbumQueueLocked(currentTrack);
+                    }
+
+                    _playlist = _userQueue.Concat(_albumQueue).ToList();
+                    UpdateFinalTrackMarkerLocked(previousTrack);
+                    changedPlaylist = new List<Track>(_playlist);
+                    trackToPlay = previousTrack;
+                    nextFromUserQueue = previousEntry.WasFromUserQueue;
+                }
+                else if (_originalAlbumTracks.Count > 0)
+                {
+                    int currentIdx = FindTrackIndexLocked(_originalAlbumTracks, currentTrack);
+                    if (currentIdx > 0)
+                    {
+                        Track previousTrack = _originalAlbumTracks[currentIdx - 1];
+                        if (!_isShuffleEnabled)
+                        {
+                            SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Skip(currentIdx).ToList());
+                            _isProbabilisticAlbumQueue = false;
+                        }
+                        else
+                        {
+                            RemoveTrackFromAlbumQueuesLocked(previousTrack.FilePath);
+                            RemoveTrackFromAlbumQueuesLocked(currentTrack.FilePath);
+                            PrependToAlbumQueueLocked(currentTrack);
+                        }
+
+                        _playlist = _userQueue.Concat(_albumQueue).ToList();
+                        UpdateFinalTrackMarkerLocked(previousTrack);
+                        changedPlaylist = new List<Track>(_playlist);
+                        trackToPlay = previousTrack;
+                        nextFromUserQueue = false;
+                    }
+                    else if (IsRepeatEnabled && currentIdx == 0)
+                    {
+                        // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
+                        trackToPlay = _originalAlbumTracks[^1];
+                        SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
+                        _isProbabilisticAlbumQueue = false;
+                        _playlist = _userQueue.Concat(_albumQueue).ToList();
+                        UpdateFinalTrackMarkerLocked(trackToPlay);
+                        changedPlaylist = new List<Track>(_playlist);
+                        nextFromUserQueue = false;
+                    }
+                    else
+                    {
+                        trackToPlay = currentTrack;
+                        nextFromUserQueue = _isCurrentlyPlayingFromUserQueue;
+                    }
+                }
+                else
+                {
+                    trackToPlay = currentTrack;
+                    nextFromUserQueue = _isCurrentlyPlayingFromUserQueue;
+                }
+            }
+        }
+
+        return (trackToPlay, soughtToStart, changedPlaylist, nextFromUserQueue);
+    }
+
+    private void PushPreviousTrackHistoryLocked(Track track, bool wasFromUserQueue)
+    {
+        if (track == null || string.IsNullOrEmpty(track.FilePath))
+        {
+            return;
+        }
+
+        _previousTrackHistory.Add(new PreviousTrackEntry(track, wasFromUserQueue));
+        if (_previousTrackHistory.Count > MaxPreviousTrackHistorySize)
+        {
+            _previousTrackHistory.RemoveAt(0);
+        }
+    }
+
+    private void RemoveTrackFromAlbumQueuesLocked(string filePath)
+    {
+        _albumQueue.RemoveAll(t => string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        RemoveFromPendingAlbumTracksLocked(filePath);
+    }
+
+    private void PrependToAlbumQueueLocked(Track track)
+    {
+        if (_isProbabilisticAlbumQueue)
+        {
+            _albumQueue.Insert(0, track);
+            if (_albumQueue.Count > ProbabilisticLookaheadSize)
+            {
+                _albumQueue.RemoveAt(_albumQueue.Count - 1);
+            }
+            return;
+        }
+
+        List<Track> upcoming = CollectAllRemainingAlbumTracksLocked();
+        upcoming.Insert(0, track);
+        SetAlbumQueueFromSequenceLocked(upcoming);
+    }
+
+    private static int FindTrackIndexLocked(List<Track> tracks, Track target)
+    {
+        int idx = tracks.FindIndex(t => ReferenceEquals(t, target));
+        if (idx >= 0)
+        {
+            return idx;
+        }
+
+        return tracks.FindIndex(t => string.Equals(t.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -3111,6 +3444,7 @@ public class AudioService : IAudioService
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
 
             StopInternal();
+            ResetPlaybackDurationTrackingLocked();
             _hasUnnotifiedOutputRelease = false;
             _isOutputDeviceReinitializing = false;
             _reinitializingTrack = null;
@@ -3154,12 +3488,14 @@ public class AudioService : IAudioService
                     _audioFile.CurrentTime = targetTime;
                 }
                 Volatile.Read(ref _positionTracker)?.ResetPosition(targetTime.Ticks);
+                _hasSeekedCurrentTrack = true;
                 seekedTime = targetTime;
             }
             else if (_dopProvider != null)
             {
                 var targetTime = TimeSpan.FromSeconds(_dopProvider.TotalTime.TotalSeconds * Math.Clamp(percentage, 0.0, 1.0));
                 _dopProvider.CurrentTime = targetTime;
+                _hasSeekedCurrentTrack = true;
                 seekedTime = targetTime;
             }
         }
@@ -3299,6 +3635,10 @@ public class AudioService : IAudioService
                 {
                     _wasPlayingBeforeSeek = false;
                 }
+                else
+                {
+                    PausePlaybackDurationSegmentLocked();
+                }
             }
         }
     }
@@ -3313,6 +3653,7 @@ public class AudioService : IAudioService
             if (_wasPlayingBeforeSeek && _outputDevice != null)
             {
                 _outputDevice.Play();
+                StartPlaybackDurationSegmentLocked();
             }
         }
     }
@@ -3569,6 +3910,10 @@ public class AudioService : IAudioService
                     shouldReinitialize = true;
                     activeTrack = _currentlyPlayingTrack;
                     wasPlaying = state == NAudio.Wave.PlaybackState.Playing;
+                    if (wasPlaying)
+                    {
+                        PausePlaybackDurationSegmentLocked();
+                    }
                     resumePosition = CurrentTime;
                     reinitPlaybackId = Guid.NewGuid();
                     _pendingPlaybackRequestId = reinitPlaybackId;
@@ -3732,6 +4077,10 @@ public class AudioService : IAudioService
                             _hasUnnotifiedOutputRelease = false;
                             _isOutputDeviceReinitializing = false;
                             _reinitializingTrack = null;
+                            if (wasPlaying)
+                            {
+                                StartPlaybackDurationSegmentLocked();
+                            }
                             return true;
                         }
                     }

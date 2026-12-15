@@ -186,4 +186,23 @@ public sealed class AudioServiceSignalPathTests
         // Assert
         Assert.True(isBitExact);
     }
+
+    /// <summary>
+    /// AudioService.Frequencies がドメイン正本 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES（特に低域 2 バンド 31.25f / 62.5f）と完全一致し、静的配列のコピーであることを検証します。
+    /// </summary>
+    [Fact]
+    public void Frequencies_初期化時_ドメイン正本10バンド周波数と完全一致すること()
+    {
+        // Arrange
+        using var sut = new AudioService();
+
+        // Act
+        float[] frequencies = sut.Frequencies;
+
+        // Assert
+        Assert.Equal(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES, frequencies);
+        Assert.Equal(31.25f, frequencies[0]);
+        Assert.Equal(62.5f, frequencies[1]);
+        Assert.NotSame(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES, frequencies);
+    }
 }

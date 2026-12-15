@@ -31,7 +31,7 @@
   - 起動モード（`mini_player` / `normal`、省略時は設定画面の MCP 既定起動モード［既定 `mini_player`］を参照）と IPC 準備完了待機（`waitForReady`、既定 `true`、最大 10 秒）を指定して本体を起動できる。
   - セッション単位の排他調停と単一インスタンス保護により、複数クライアントからの同時起動要求でも多重起動を防止する。既に起動済みの場合は現在のウィンドウ状態（メイン画面／ミニプレイヤー）を維持したまま既存稼働応答を返す。
 - **疎通確認と稼働ステータス可視化**:
-  - 接続確認ツール `ping`（サーバー名・バージョン・通信方式・エコー・UTC 時刻）およびサーバー情報取得ツール `get_server_info`（データ保存先・登録曲数等）を提供する。なお現在の実装では、`get_server_info` の本体 IPC 接続状態フィールドは実際の接続確認を行わず固定値 `"not_configured"` を返却している。
+  - 接続確認ツール `ping`（サーバー名・バージョン・通信方式・エコー・UTC 時刻）およびサーバー情報取得ツール `get_server_info`（データ保存先・登録曲数・本体 IPC 接続状態 `wpfIpcStatus`）を提供する。`wpfIpcStatus` は Named Pipe IPC プローブにより実疎通を確認し、接続可能時は `"connected"`、未接続・未起動・疎通エラー時は `"disconnected"`（IPC プローブ未構成時のみ `"not_configured"`）を返却する。
   - デスクトップ本体側には MCP サーバーステータスダイアログを備え、IPC 待受状態・接続パイプ名（コピー可）・既定起動モード・データ保存先・最新状態更新を確認できる。
 
 ### 2.4 再生制御・キュー・音量・シークツール `[CN-MCP-005]`
@@ -51,7 +51,7 @@
 - 以下の 14 ツールを各機能領域の規則に従って提供する。
   - **イコライザー（6）**: `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`（10 バンド一括または単一バンド・バイパス・プリアンプ・リミッター）、`save_equalizer_preset`, `delete_equalizer_preset`（組み込み 9 プリセットの上書き・削除禁止。保存・削除 2 ツールは `presets.json` 永続化後、既定データディレクトリ使用中かつ本体起動中であれば Named Pipe IPC 経由で現在適用中の DSP 状態を破壊せずに WPF のプリセット一覧を自動同期し、未起動時・カスタム `--data-dir` 指定時はオフライン永続化を維持）
   - **スマートタグ・スマートミックス（5）**: `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix`（必須タグ・除外タグ・AND/OR・上限 1〜200［既定 30］・任意プレイリスト保存〔名称 1〜100 文字、自動生成名超過時は 100 文字へ切り詰め〕。`add_tags_to_tracks` / `remove_tags_from_tracks` で実際にタグ変更が発生した際および `generate_smart_mix` の `saveAsPlaylist: true` 保存時は、既定データディレクトリ使用中かつ本体起動中であれば Named Pipe IPC 経由で WPF 画面を自動同期し、未起動時・カスタム `--data-dir` 指定時はオフライン永続化を維持）
-  - **リスニング統計（3）**: `get_listening_stats`（特定曲または全体サマリ）、`get_top_played_tracks`（全体またはアルバム限定、既定 20・上限 100）、`get_library_stats`（ライブラリ構成統計＋期間別リスニング統計）
+  - **リスニング統計（3）**: `get_listening_stats`（特定曲または全体サマリ）、`get_top_played_tracks`（全体またはアルバム限定、既定 20・上限 100）、`get_library_stats`（ライブラリ構成統計＋日平均再生時間 KPI・累計再生時間降順の期間別 TOP N ランキングを含む期間別リスニング統計）
 
 ### 2.7 読み取り専用リソース・定型プロンプト・統一応答契約 `[CN-MCP-008]` `[CN-MCP-009]` `[CN-MCP-INV-002]`
 - **MCP Resources（全 4 種・`application/json`）**:

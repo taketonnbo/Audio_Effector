@@ -179,13 +179,14 @@ public sealed record FormatDistributionItemDto(
 /// </summary>
 /// <param name="HasData">対象期間内に 1 件以上の再生データが存在するかどうか。</param>
 /// <param name="TotalPlayCount">対象期間内の総再生回数。</param>
-/// <param name="DailyAveragePlayCount">対象期間内の日平均再生回数。</param>
+/// <param name="DailyAverageListeningSeconds">対象期間内の日平均再生時間（秒）。</param>
+/// <param name="DailyAverageListeningDurationString">フォーマット済み日平均再生時間文字列。</param>
 /// <param name="TotalListeningSeconds">対象期間内の累計再生時間（秒）。</param>
 /// <param name="TotalListeningDurationString">フォーマット済み累計再生時間文字列。</param>
 /// <param name="UniqueTrackCount">対象期間内に再生されたユニーク曲数。</param>
 /// <param name="UniqueArtistCount">対象期間内に再生されたユニークアーティスト数。</param>
 /// <param name="UniqueAlbumCount">対象期間内に再生されたユニークアルバム数。</param>
-/// <param name="TopArtistName">対象期間内で最も再生回数が多いトップアーティスト名（データなし時は空文字）。</param>
+/// <param name="TopArtistName">対象期間内のトップアーティスト名（累計再生時間降順 → 再生回数降順で 1 位、データなし時は空文字）。</param>
 /// <param name="TopArtistPlayCount">トップアーティストの再生回数。</param>
 /// <param name="PeakHour">最も再生回数が多いピーク時間帯（0〜23、データなし時は省略）。</param>
 /// <param name="PeakHourPlayCount">ピーク時間帯の再生回数。</param>
@@ -197,7 +198,8 @@ public sealed record FormatDistributionItemDto(
 public sealed record PeriodListeningStatsDto(
     bool HasData,
     int TotalPlayCount,
-    double DailyAveragePlayCount,
+    double DailyAverageListeningSeconds,
+    string DailyAverageListeningDurationString,
     double TotalListeningSeconds,
     string TotalListeningDurationString,
     int UniqueTrackCount,
@@ -226,7 +228,7 @@ public sealed record PeriodListeningStatsDto(
 /// <param name="TotalListeningSeconds">期間内の累計再生時間（秒）。</param>
 /// <param name="TotalListeningDurationString">フォーマット済み累計再生時間文字列。</param>
 /// <param name="LastPlayedAt">期間内の最終再生日時（未記録時は省略）。</param>
-/// <param name="RatioPercent">1 位対比の再生回数比率（0.0〜100.0）。</param>
+/// <param name="RatioPercent">1 位対比の比率（0.0〜100.0、累計再生時間基準・0 時間時は再生回数基準）。</param>
 public sealed record RankedTrackStatDto(
     int Rank,
     Guid? TrackId,
@@ -249,7 +251,7 @@ public sealed record RankedTrackStatDto(
 /// <param name="TotalListeningSeconds">期間内の累計再生時間（秒）。</param>
 /// <param name="TotalListeningDurationString">フォーマット済み累計再生時間文字列。</param>
 /// <param name="UniqueTrackCount">再生されたユニーク曲数。</param>
-/// <param name="RatioPercent">1 位対比の再生回数比率（0.0〜100.0）。</param>
+/// <param name="RatioPercent">1 位対比の比率（0.0〜100.0、累計再生時間基準・0 時間時は再生回数基準）。</param>
 public sealed record RankedArtistStatDto(
     int Rank,
     string ArtistName,
@@ -269,7 +271,7 @@ public sealed record RankedArtistStatDto(
 /// <param name="TotalListeningSeconds">期間内の累計再生時間（秒）。</param>
 /// <param name="TotalListeningDurationString">フォーマット済み累計再生時間文字列。</param>
 /// <param name="UniqueTrackCount">再生されたユニーク曲数。</param>
-/// <param name="RatioPercent">1 位対比の再生回数比率（0.0〜100.0）。</param>
+/// <param name="RatioPercent">1 位対比の比率（0.0〜100.0、累計再生時間基準・0 時間時は再生回数基準）。</param>
 public sealed record RankedAlbumStatDto(
     int Rank,
     string AlbumTitle,

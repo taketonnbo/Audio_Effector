@@ -769,15 +769,16 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(2, snapshot.TopAlbums.Count);
 
         Assert.Equal("Anthology", snapshot.TopAlbums[0].AlbumTitle);
-        Assert.Equal("Various Artists", snapshot.TopAlbums[0].ArtistName);
-        Assert.Equal(5, snapshot.TopAlbums[0].PlayCount);
-        Assert.Equal(TimeSpan.FromMinutes(17), snapshot.TopAlbums[0].TotalListeningDuration);
-        Assert.Equal(2, snapshot.TopAlbums[0].UniqueTrackCount);
+        Assert.Equal("Band X", snapshot.TopAlbums[0].ArtistName);
+        Assert.Equal(4, snapshot.TopAlbums[0].PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(20), snapshot.TopAlbums[0].TotalListeningDuration);
+        Assert.Equal(1, snapshot.TopAlbums[0].UniqueTrackCount);
 
         Assert.Equal("Anthology", snapshot.TopAlbums[1].AlbumTitle);
-        Assert.Equal("Band X", snapshot.TopAlbums[1].ArtistName);
-        Assert.Equal(4, snapshot.TopAlbums[1].PlayCount);
-        Assert.Equal(1, snapshot.TopAlbums[1].UniqueTrackCount);
+        Assert.Equal("Various Artists", snapshot.TopAlbums[1].ArtistName);
+        Assert.Equal(5, snapshot.TopAlbums[1].PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(17), snapshot.TopAlbums[1].TotalListeningDuration);
+        Assert.Equal(2, snapshot.TopAlbums[1].UniqueTrackCount);
     }
 
     /// <summary>
@@ -838,5 +839,216 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(12, thisYear.MonthlyTrends.Count);
         Assert.Equal(12, allTime.MonthlyTrends.Count);
         Assert.Single(exactOneMonth.MonthlyTrends);
+    }
+
+    /// <summary>
+    /// 経過日数 1 日・複数日・0 再生・旧 TrackStats フォールバックの各パターンで、
+    /// 日平均再生時間が経過日数（下限 1 日）で除算されて正確に算出されることを検証します（CN-STAT-004, CN-STAT-INV-001）。
+    /// </summary>
+    [Fact]
+    public void GetStats_経過日数1日と複数日と0再生とフォールバック時_日平均再生時間が正確に算出されること()
+    {
+        // Arrange（基準日: 2026/05/13 水曜）
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var trackA = new Track
+        {
+            FilePath = @"C:\music\avg_a.flac",
+            Title = "Avg Song A",
+            Artist = "Avg Artist",
+            Album = "Avg Album",
+            Duration = TimeSpan.FromMinutes(10),
+        };
+        var libraryTracks = new List<Track> { trackA };
+
+        // Case 1: 当日のみの再生（経過日数 1 日）
+        var singleDayData = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 13, 10, 0, 0)),
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 13, 15, 0, 0)),
+            ]);
+        var singleDaySut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(singleDayData), () => now);
+        LibraryStatsSnapshot singleDay = singleDaySut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Case 2: 複数日期間（今週 5/11〜5/13 の 3 日間経過、累計 20 分 → 日平均 6 分 40 秒）
+        LibraryStatsSnapshot thisWeek = singleDaySut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisWeek, LibraryTracks: libraryTracks));
+
+        // Case 3: 4 日間の任意期間（5/10〜5/14 半開区間 = 4 日間、累計 20 分 → 日平均 5 分）
+        LibraryStatsSnapshot fourDays = singleDaySut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForDateRange(new DateTime(2026, 5, 10), new DateTime(2026, 5, 14)),
+            LibraryTracks: libraryTracks));
+
+        // Case 4: 0 再生期間（4 月）
+        LibraryStatsSnapshot emptyMonth = singleDaySut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForSpecificMonth(2026, 4),
+            LibraryTracks: libraryTracks));
+
+        // Case 5: PlayEvents 0 件時の TrackStats フォールバック（5/10〜5/13 の 4 日間、累計 40 分 → 日平均 10 分）
+        var fallbackData = new ListeningStatsSnapshot(
+            [
+                new TrackListeningStat(
+                    trackA.Id,
+                    playCount: 4,
+                    totalListeningDuration: TimeSpan.FromMinutes(40),
+                    lastPlayedAt: new DateTime(2026, 5, 10, 12, 0, 0)),
+            ],
+            Array.Empty<TrackPlayRecord>());
+        var fallbackSut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(fallbackData), () => now);
+        LibraryStatsSnapshot fallback = fallbackSut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert
+        Assert.Equal(TimeSpan.FromMinutes(20), singleDay.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromMinutes(20), singleDay.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(20), thisWeek.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromTicks(TimeSpan.FromMinutes(20).Ticks / 3), thisWeek.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), fourDays.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.Zero, emptyMonth.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.Zero, emptyMonth.Summary.DailyAverageListeningDuration);
+
+        Assert.Equal(TimeSpan.FromMinutes(40), fallback.Summary.TotalListeningDuration);
+        Assert.Equal(TimeSpan.FromMinutes(10), fallback.Summary.DailyAverageListeningDuration);
+    }
+
+    /// <summary>
+    /// 曲・アーティスト・アルバムの期間別 TOP N ランキングが、原典要件 CN-STAT-005 のとおり
+    /// 累計再生時間降順 → 再生回数降順 → 最終再生日時降順（曲のみ） → 名称昇順（大文字小文字非区別）で決定論的に整列され、
+    /// 未再生曲を含まないこと（CN-STAT-INV-004）を検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_累計再生時間優先および同値タイブレーク時_曲アーティストアルバムが原典基準で決定論的に整列されること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+
+        // 1) 累計再生時間優先（10分×1回 > 1分×3回）
+        var longOnce = new Track { FilePath = @"C:\m\long.flac", Title = "Long Song", Artist = "Artist Long", Album = "Album Long", Duration = TimeSpan.FromMinutes(10) };
+        var shortMany = new Track { FilePath = @"C:\m\short.flac", Title = "Short Song", Artist = "Artist Short", Album = "Album Short", Duration = TimeSpan.FromMinutes(1) };
+
+        // 2) 累計再生時間同値（6分）で再生回数降順（3分×2回 > 6分×1回）
+        var tiePlaysHigh = new Track { FilePath = @"C:\m\tie_ph.flac", Title = "Tie Plays High", Artist = "Artist B", Album = "Same Album", AlbumArtist = "Artist B", Duration = TimeSpan.FromMinutes(3) };
+        var tiePlaysLow = new Track { FilePath = @"C:\m\tie_pl.flac", Title = "Tie Plays Low", Artist = "Artist A", Album = "Same Album", AlbumArtist = "Artist A", Duration = TimeSpan.FromMinutes(6) };
+
+        // 3) 累計再生時間・再生回数ともに同値（4分×1回）で最終再生日時降順 → 名称昇順
+        var tieLater = new Track { FilePath = @"C:\m\tie_later.flac", Title = "Zeta", Artist = "Artist Z", Album = "Album Z", Duration = TimeSpan.FromMinutes(4) };
+        var tieSameTimeAlpha = new Track { FilePath = @"C:\m\tie_alpha.flac", Title = "alpha", Artist = "artist c", Album = "album c", Duration = TimeSpan.FromMinutes(4) };
+        var tieSameTimeBeta = new Track { FilePath = @"C:\m\tie_beta.flac", Title = "Beta", Artist = "Artist D", Album = "Album D", Duration = TimeSpan.FromMinutes(4) };
+
+        // 4) 未再生曲（ランキングに含まれないこと）
+        var unplayed = new Track { FilePath = @"C:\m\unplayed.flac", Title = "Unplayed", Artist = "Ghost Artist", Album = "Ghost Album", Duration = TimeSpan.FromMinutes(20) };
+
+        var libraryTracks = new List<Track>
+        {
+            longOnce,
+            shortMany,
+            tiePlaysHigh,
+            tiePlaysLow,
+            tieLater,
+            tieSameTimeAlpha,
+            tieSameTimeBeta,
+            unplayed,
+        };
+
+        DateTime sameTimestamp = new(2026, 5, 13, 12, 0, 0);
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                // Short Song: 1分×3回 = 3分
+                TrackPlayRecord.FromTrack(shortMany, now.AddHours(-6)),
+                TrackPlayRecord.FromTrack(shortMany, now.AddHours(-5)),
+                TrackPlayRecord.FromTrack(shortMany, now.AddHours(-4)),
+                // Long Song: 10分×1回 = 10分
+                TrackPlayRecord.FromTrack(longOnce, now.AddHours(-3)),
+                // Tie Plays High: 3分×2回 = 6分
+                TrackPlayRecord.FromTrack(tiePlaysHigh, now.AddHours(-3)),
+                TrackPlayRecord.FromTrack(tiePlaysHigh, now.AddHours(-2)),
+                // Tie Plays Low: 6分×1回 = 6分
+                TrackPlayRecord.FromTrack(tiePlaysLow, now.AddHours(-1)),
+                // Tie Later: 4分×1回（新しい日時）
+                TrackPlayRecord.FromTrack(tieLater, sameTimestamp.AddMinutes(10)),
+                // Tie Same Time: 4分×1回（同一日時 → タイトル昇順: alpha < Beta）
+                TrackPlayRecord.FromTrack(tieSameTimeBeta, sameTimestamp),
+                TrackPlayRecord.FromTrack(tieSameTimeAlpha, sameTimestamp),
+            ]);
+
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert: 曲ランキング（10分 > 6分[2回] > 6分[1回] > 4分[新] > 4分[alpha] > 4分[Beta] > 3分[3回]）
+        Assert.Equal(
+            ["Long Song", "Tie Plays High", "Tie Plays Low", "Zeta", "alpha", "Beta", "Short Song"],
+            snapshot.TopTracks.Select(t => t.Title).ToArray());
+        Assert.DoesNotContain(snapshot.TopTracks, t => t.TrackId == unplayed.Id);
+
+        // Assert: アーティストランキング（10分 > 6分[2回] > 6分[1回] > 4分[名称昇順: artist c < Artist D < Artist Z] > 3分[3回]）
+        Assert.Equal(
+            ["Artist Long", "Artist B", "Artist A", "artist c", "Artist D", "Artist Z", "Artist Short"],
+            snapshot.TopArtists.Select(a => a.ArtistName).ToArray());
+        Assert.Equal("Artist Long", snapshot.Summary.TopArtistName);
+        Assert.Equal(1, snapshot.Summary.TopArtistPlayCount);
+
+        // Assert: アルバムランキング（10分 > 6分[2回] > 6分[1回] > 4分[名称昇順: album c < Album D < Album Z] > 3分[3回]）
+        Assert.Equal(
+            ["Album Long", "Same Album", "Same Album", "album c", "Album D", "Album Z", "Album Short"],
+            snapshot.TopAlbums.Select(a => a.AlbumTitle).ToArray());
+        Assert.Equal("Artist B", snapshot.TopAlbums[1].ArtistName);
+        Assert.Equal("Artist A", snapshot.TopAlbums[2].ArtistName);
+    }
+
+    /// <summary>
+    /// PlayEvents 未記録時の TrackStats フォールバック経路でも、曲・アーティスト・アルバムのすべてが
+    /// 累計再生時間降順 → 再生回数降順 → 最終再生日時降順（曲のみ） → 名称昇順で整列され、
+    /// 再生回数 0 回の項目が除外されることを検証します（CN-STAT-005, CN-STAT-INV-004）。
+    /// </summary>
+    [Fact]
+    public void GetStats_TrackStatsフォールバック経路時_曲アーティストアルバムが累計再生時間優先で決定論的に整列され0回曲を除外すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var longTrack = new Track { FilePath = @"C:\m\fb_long.flac", Title = "Fallback Long", Artist = "Artist Long", Album = "Album Long", Duration = TimeSpan.FromMinutes(10) };
+        var shortTrack = new Track { FilePath = @"C:\m\fb_short.flac", Title = "Fallback Short", Artist = "Artist Short", Album = "Album Short", Duration = TimeSpan.FromMinutes(1) };
+        var repLong = new Track { FilePath = @"C:\m\fb_rep_long.flac", Title = "Rep Long", Artist = "Artist Multi", Album = "Album Multi", Duration = TimeSpan.FromMinutes(5) };
+        var repShort = new Track { FilePath = @"C:\m\fb_rep_short.flac", Title = "Rep Short", Artist = "Artist Multi", Album = "Album Multi", Duration = TimeSpan.FromMinutes(1) };
+        var zeroPlay = new Track { FilePath = @"C:\m\fb_zero.flac", Title = "Zero Play", Artist = "Artist Zero", Album = "Album Zero", Duration = TimeSpan.FromMinutes(30) };
+
+        var libraryTracks = new List<Track> { longTrack, shortTrack, repLong, repShort, zeroPlay };
+        var legacyData = new ListeningStatsSnapshot(
+            [
+                new TrackListeningStat(shortTrack.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(3), lastPlayedAt: now.AddMinutes(-10)),
+                new TrackListeningStat(longTrack.Id, playCount: 1, totalListeningDuration: TimeSpan.FromMinutes(10), lastPlayedAt: now.AddHours(-2)),
+                // 同一アーティスト・アルバム内: repLong（5分×1回）vs repShort（1分×4回=4分）→ 合計9分・5回、代表曲は repLong
+                new TrackListeningStat(repShort.Id, playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(4), lastPlayedAt: now.AddMinutes(-5)),
+                new TrackListeningStat(repLong.Id, playCount: 1, totalListeningDuration: TimeSpan.FromMinutes(5), lastPlayedAt: now.AddHours(-1)),
+                // 再生回数 0 回（除外対象）
+                new TrackListeningStat(zeroPlay.Id, playCount: 0, totalListeningDuration: TimeSpan.Zero, lastPlayedAt: DateTime.MinValue),
+            ],
+            Array.Empty<TrackPlayRecord>());
+
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert: 0 回曲は除外
+        Assert.Equal(4, snapshot.TopTracks.Count);
+        Assert.DoesNotContain(snapshot.TopTracks, t => t.TrackId == zeroPlay.Id);
+        Assert.DoesNotContain(snapshot.TopArtists, a => a.ArtistName == "Artist Zero");
+        Assert.DoesNotContain(snapshot.TopAlbums, a => a.AlbumTitle == "Album Zero");
+
+        // Assert: 曲ランキング（10分 > 5分 > 4分 > 3分）
+        Assert.Equal(
+            ["Fallback Long", "Rep Long", "Rep Short", "Fallback Short"],
+            snapshot.TopTracks.Select(t => t.Title).ToArray());
+
+        // Assert: アーティスト・アルバムランキング（10分 > 9分 > 3分）および代表曲選定（repLong）
+        Assert.Equal(["Artist Long", "Artist Multi", "Artist Short"], snapshot.TopArtists.Select(a => a.ArtistName).ToArray());
+        Assert.Equal(repLong.Id, snapshot.TopArtists[1].RepresentativeTrackId);
+        Assert.Equal(["Album Long", "Album Multi", "Album Short"], snapshot.TopAlbums.Select(a => a.AlbumTitle).ToArray());
+        Assert.Equal(repLong.Id, snapshot.TopAlbums[1].RepresentativeTrackId);
+        Assert.Equal("Artist Long", snapshot.Summary.TopArtistName);
     }
 }
