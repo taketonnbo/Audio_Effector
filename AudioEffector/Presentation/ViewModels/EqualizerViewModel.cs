@@ -58,6 +58,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly object _spectrumLock = new();
     private readonly object _presetsSyncLock = new();
+    private readonly ExplicitRelayCommand _savePresetCommand;
+    private readonly ExplicitRelayCommand _renamePresetCommand;
     private readonly ExplicitRelayCommand _deletePresetCommand;
     private Timer? _peakMeterTimer;
     private int _timerCallbackActive;
@@ -112,7 +114,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _selectedPreset, value))
             {
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
-                NotifyDeletePresetStateChanged();
+                NotifySelectedPresetActionStatesChanged();
                 if (value != null && !_isReloadingPresets)
                 {
                     _ = ApplyPresetAsync(value);
@@ -121,6 +123,30 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
         }
     }
+
+    /// <summary>
+    /// 選択中のプリセットが上書き保存可能なカスタムプリセットかどうかを取得します
+    /// </summary>
+    public bool CanOverwriteSelectedPreset => _selectedPreset?.IsCustom == true;
+
+    /// <summary>
+    /// プリセット上書き保存ボタンのツールチップ文言を取得します
+    /// </summary>
+    public string SavePresetToolTip => CanOverwriteSelectedPreset
+        ? "現在のゲイン設定を選択中のカスタムプリセットへ上書き保存します"
+        : "デフォルトプリセットは上書きできません（NEW SAVE で新規保存してください）";
+
+    /// <summary>
+    /// 選択中のプリセットが名称変更可能なカスタムプリセットかどうかを取得します
+    /// </summary>
+    public bool CanRenameSelectedPreset => _selectedPreset?.IsCustom == true;
+
+    /// <summary>
+    /// プリセット名称変更ボタンのツールチップ文言を取得します
+    /// </summary>
+    public string RenamePresetToolTip => CanRenameSelectedPreset
+        ? "選択中のカスタムプリセットの名称を変更します"
+        : "デフォルトプリセットの名称は変更できません";
 
     /// <summary>
     /// 選択中のプリセットが削除可能なカスタムプリセットかどうかを取得します
@@ -456,9 +482,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public ICommand CopySlotCommand { get; }
 
     /// <summary>
-    /// プリセット保存コマンド
+    /// 選択中のカスタムプリセットへ現在の設定を上書き保存するコマンド
     /// </summary>
     public ICommand SavePresetCommand { get; }
+
+    /// <summary>
+    /// 現在の設定を新しいカスタムプリセットとして新規追加保存するコマンド
+    /// </summary>
+    public ICommand SaveAsNewPresetCommand { get; }
+
+    /// <summary>
+    /// 選択中のカスタムプリセットの名称を変更するコマンド
+    /// </summary>
+    public ICommand RenamePresetCommand { get; }
 
     /// <summary>
     /// 選択中のカスタムプリセット削除コマンド
@@ -678,7 +714,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             SelectedPreset = Presets.FirstOrDefault(p => !p.IsCustom && p.Name.Contains("Flat", StringComparison.OrdinalIgnoreCase));
         });
 
-        SavePresetCommand = new RelayCommand(async name => await SavePresetAsync(name as string));
+        _savePresetCommand = new ExplicitRelayCommand(async () => await OverwriteSelectedPresetAsync(), () => CanOverwriteSelectedPreset);
+        SavePresetCommand = _savePresetCommand;
+        SaveAsNewPresetCommand = new RelayCommand(async name => await SaveAsNewPresetAsync(name as string));
+        _renamePresetCommand = new ExplicitRelayCommand(async () => await RenameSelectedPresetAsync(), () => CanRenameSelectedPreset);
+        RenamePresetCommand = _renamePresetCommand;
         _deletePresetCommand = new ExplicitRelayCommand(async () => await DeleteSelectedPresetAsync(), () => CanDeleteSelectedPreset);
         DeletePresetCommand = _deletePresetCommand;
         ExportPresetCommand = new RelayCommand(async _ => await ExportPresetWithDialogAsync());
@@ -1180,7 +1220,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _selectedPreset = matched;
                 OnPropertyChanged(nameof(SelectedPreset));
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
-                NotifyDeletePresetStateChanged();
+                NotifySelectedPresetActionStatesChanged();
             }
             finally
             {
@@ -1239,11 +1279,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     internal const int PresetNameMaxLength = InputBox.DefaultMaxLength;
 
     /// <summary>
-    /// プリセット名の空文字・文字数上限・組み込みプリセットとの重複を検証し、エラーメッセージを返します（正常時は <see langword="null"/>）
+    /// プリセット名の空文字・文字数上限・組み込みプリセットおよび既存カスタムプリセットとの重複を検証し、エラーメッセージを返します（正常時は <see langword="null"/>）
     /// </summary>
     /// <param name="input">入力されたプリセット名</param>
+    /// <param name="excludePresetName">リネーム元など重複チェックから除外するプリセット名（任意）</param>
     /// <returns>エラーメッセージ。有効な場合は <see langword="null"/></returns>
-    internal string? ValidatePresetName(string? input)
+    internal string? ValidatePresetName(string? input, string? excludePresetName = null)
     {
         string trimmed = (input ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmed))
@@ -1265,47 +1306,200 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return "組み込みプリセットと同じ名前は使用できません。";
         }
 
+        bool conflictsWithCustom = Presets.Any(p =>
+            p.IsCustom
+            && !string.Equals(p.Name.Trim(), (excludePresetName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(p.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+
+        if (conflictsWithCustom)
+        {
+            return "同じ名前のカスタムプリセットが既に存在します。";
+        }
+
         return null;
     }
 
-    private async Task SavePresetAsync(string? requestedName)
+    /// <summary>
+    /// 選択中のカスタムプリセットへ現在の 10 バンドゲイン設定を上書き保存します。
+    /// </summary>
+    /// <returns>上書き保存処理の完了を表すタスク。</returns>
+    internal async Task OverwriteSelectedPresetAsync()
+    {
+        var preset = SelectedPreset;
+        if (preset == null || !preset.IsCustom)
+        {
+            return;
+        }
+
+        var updatedPreset = new EqualizerPreset(
+            preset.Id,
+            preset.Name,
+            Bands.Select((b, idx) => new FrequencyBand(
+                EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
+                Gain.FromDecibels(b.Gain))),
+            isCustom: true);
+
+        await _equalizerService.SaveCustomPresetAsync(updatedPreset);
+        RunOnUiThread(() =>
+        {
+            lock (_presetsSyncLock)
+            {
+                int index = Presets.IndexOf(preset);
+                if (index < 0)
+                {
+                    var existing = Presets.FirstOrDefault(p => p.IsCustom && (p.Id == updatedPreset.Id || string.Equals(p.Name, updatedPreset.Name, StringComparison.OrdinalIgnoreCase)));
+                    index = existing != null ? Presets.IndexOf(existing) : -1;
+                }
+
+                if (index >= 0)
+                {
+                    Presets[index] = updatedPreset;
+                }
+                else
+                {
+                    Presets.Add(updatedPreset);
+                }
+            }
+
+            _selectedPreset = updatedPreset;
+            OnPropertyChanged(nameof(SelectedPreset));
+            OnPropertyChanged(nameof(HeaderStatusToolTip));
+            NotifySelectedPresetActionStatesChanged();
+        });
+
+        _toastService?.ShowSuccess($"プリセット「{updatedPreset.Name}」を上書き保存しました");
+    }
+
+    /// <summary>
+    /// 現在の 10 バンドゲイン設定を新しいカスタムプリセットとして追加保存します。
+    /// </summary>
+    /// <param name="requestedName">指定されたプリセット名（省略時は名称入力ダイアログを表示）</param>
+    /// <returns>新規保存処理の完了を表すタスク。</returns>
+    internal async Task SaveAsNewPresetAsync(string? requestedName = null)
     {
         string? name = requestedName;
         if (string.IsNullOrWhiteSpace(name))
         {
             name = _dialogService.ShowInput(
                 message: "プリセット名を入力してください:",
-                title: "プリセットの保存",
+                title: "新規プリセットの保存",
                 defaultText: $"User Preset {DateTime.Now:MM-dd HH:mm}",
                 maxLength: PresetNameMaxLength,
-                validator: ValidatePresetName);
+                validator: input => ValidatePresetName(input));
             if (string.IsNullOrWhiteSpace(name))
             {
                 return;
             }
         }
+        else
+        {
+            string? validationError = ValidatePresetName(name);
+            if (!string.IsNullOrEmpty(validationError))
+            {
+                _dialogService.ShowMessage(validationError, "新規プリセットの保存", DialogButtons.Ok, DialogIcon.Warning);
+                return;
+            }
+        }
 
-        name = string.IsNullOrWhiteSpace(name) ? "Untitled Preset" : name.Trim();
+        string trimmedName = name.Trim();
         var customPreset = new EqualizerPreset(
-            name,
+            trimmedName,
             Bands.Select((b, idx) => new FrequencyBand(
                 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
                 Gain.FromDecibels(b.Gain))),
             isCustom: true);
 
         await _equalizerService.SaveCustomPresetAsync(customPreset);
-        var existing = Presets.FirstOrDefault(p => p.IsCustom && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (existing != null)
+        RunOnUiThread(() =>
         {
-            Presets[Presets.IndexOf(existing)] = customPreset;
+            lock (_presetsSyncLock)
+            {
+                AddOrReplacePresetInCollection(customPreset);
+            }
+
+            SelectedPreset = customPreset;
+        });
+
+        _toastService?.ShowSuccess($"プリセット「{trimmedName}」を保存しました");
+    }
+
+    /// <summary>
+    /// 選択中のカスタムプリセットの名称を名称入力ダイアログ経由で変更します。
+    /// </summary>
+    /// <param name="requestedNewName">変更後のプリセット名（省略時は名称入力ダイアログを表示）</param>
+    /// <returns>名称変更処理の完了を表すタスク。</returns>
+    internal async Task RenameSelectedPresetAsync(string? requestedNewName = null)
+    {
+        var preset = SelectedPreset;
+        if (preset == null || !preset.IsCustom)
+        {
+            return;
+        }
+
+        string? newName = requestedNewName;
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            newName = _dialogService.ShowInput(
+                message: "新しいプリセット名を入力してください:",
+                title: "プリセット名の変更",
+                defaultText: preset.Name,
+                maxLength: PresetNameMaxLength,
+                validator: input => ValidatePresetName(input, preset.Name));
+            if (string.IsNullOrWhiteSpace(newName))
+            {
+                return;
+            }
         }
         else
         {
-            Presets.Add(customPreset);
+            string? validationError = ValidatePresetName(newName, preset.Name);
+            if (!string.IsNullOrEmpty(validationError))
+            {
+                _dialogService.ShowMessage(validationError, "プリセット名の変更", DialogButtons.Ok, DialogIcon.Warning);
+                return;
+            }
         }
 
-        SelectedPreset = customPreset;
-        _toastService?.ShowSuccess($"プリセット「{name}」を保存しました");
+        Result<EqualizerPreset> renameResult = await _equalizerService.RenameCustomPresetAsync(preset.Name, newName);
+        if (!renameResult.IsSuccess || renameResult.Value == null)
+        {
+            _dialogService.ShowMessage(
+                renameResult.ErrorMessage ?? "プリセット名の変更に失敗しました。",
+                "プリセット名の変更",
+                DialogButtons.Ok,
+                DialogIcon.Warning);
+            return;
+        }
+
+        EqualizerPreset renamedPreset = renameResult.Value;
+        RunOnUiThread(() =>
+        {
+            lock (_presetsSyncLock)
+            {
+                int index = Presets.IndexOf(preset);
+                if (index < 0)
+                {
+                    var existing = Presets.FirstOrDefault(p => p.IsCustom && (p.Id == renamedPreset.Id || string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase)));
+                    index = existing != null ? Presets.IndexOf(existing) : -1;
+                }
+
+                if (index >= 0)
+                {
+                    Presets[index] = renamedPreset;
+                }
+                else
+                {
+                    Presets.Add(renamedPreset);
+                }
+            }
+
+            _selectedPreset = renamedPreset;
+            OnPropertyChanged(nameof(SelectedPreset));
+            OnPropertyChanged(nameof(HeaderStatusToolTip));
+            NotifySelectedPresetActionStatesChanged();
+        });
+
+        _toastService?.ShowSuccess($"プリセット名を「{renamedPreset.Name}」に変更しました");
     }
 
     /// <summary>
@@ -1442,7 +1636,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             _selectedPreset = first.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
-            NotifyDeletePresetStateChanged();
+            NotifySelectedPresetActionStatesChanged();
         });
         await _settingsService.UpdateSettingsAsync(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(first.Preset.Name)));
         await ApplyPresetAsync(first.Preset, first.PreampDb);
@@ -1499,7 +1693,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             _selectedPreset = parsed.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
-            NotifyDeletePresetStateChanged();
+            NotifySelectedPresetActionStatesChanged();
 
             _isApplyingPreset = true;
             try
@@ -1709,7 +1903,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     _selectedPreset = matchingPreset;
                     OnPropertyChanged(nameof(SelectedPreset));
                     OnPropertyChanged(nameof(HeaderStatusToolTip));
-                    NotifyDeletePresetStateChanged();
+                    NotifySelectedPresetActionStatesChanged();
                 }
 
                 IsCustom = domainEvent.Preset.IsCustom;
@@ -1832,10 +2026,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
     }
 
-    private void NotifyDeletePresetStateChanged()
+    private void NotifySelectedPresetActionStatesChanged()
     {
         RunOnUiThread(() =>
         {
+            OnPropertyChanged(nameof(CanOverwriteSelectedPreset));
+            OnPropertyChanged(nameof(SavePresetToolTip));
+            _savePresetCommand?.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(CanRenameSelectedPreset));
+            OnPropertyChanged(nameof(RenamePresetToolTip));
+            _renamePresetCommand?.RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(CanDeleteSelectedPreset));
             OnPropertyChanged(nameof(DeletePresetToolTip));
             _deletePresetCommand?.RaiseCanExecuteChanged();
