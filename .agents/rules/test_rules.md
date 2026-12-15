@@ -1,5 +1,5 @@
 ---
-description: 本プロジェクトにおける単体テストコード作成ルール（5テストプロジェクト1対1対称配置、名前空間規則、sut命名、テストメソッド命名規則、日本語XMLコメント付与、モック・フェイク同期方針・WPFアニメーション/非同期待機パターン・フレーク対策方針）
+description: 本プロジェクトにおけるテストコード作成ルール（5テストプロジェクト1対1対称配置、Unit/Integration Trait必須化と峻別基準、名前空間規則、sut命名、テストメソッド命名規則、日本語XMLコメント付与、モック・フェイク同期方針・WPFアニメーション/非同期待機パターン・フレーク対策方針）
 ---
 
 # テストコード作成ルール
@@ -44,6 +44,37 @@ description: 本プロジェクトにおける単体テストコード作成ル�
 2. **AAA (Arrange - Act - Assert) パターンの必須適用**:
    - 各テストメソッド内を準備（Arrange）・実行（Act）・検証（Assert）の 3 ブロックに分け、**`// Arrange`, `// Act`, `// Assert` コメントを必ず記載すること**（各フェーズの補足説明は任意）。
 3. **独立性と再現性**: テストケース間で状態を共有せず、実行順序に依存しないこと。
+
+### 2.1 単体テスト（`Unit`）と結合テスト（`Integration`）の峻別（`Trait` 必須化）
+
+全 5 テストプロジェクトの **すべてのテストクラス** には、xUnit の **`[Trait("Category", "Unit")]`** または **`[Trait("Category", "Integration")]`** のいずれかを必須付与する。
+
+- **クラス単位付与を原則** とする（1 クラス内に単体テストと結合テストが混在するやむを得ない場合のみ、クラス属性を省略して **全 `[Fact]` / `[Theory]` メソッドへ個別に** `[Trait("Category", "Unit")]` または `[Trait("Category", "Integration")]` を付与する。同一テストに対する `Category` の重複付与・`Unit`/`Integration` 以外の値指定・未付与はいずれも禁止）。
+- **判定基準（どちらか 1 つでも結合テスト条件に該当する場合は `Integration` とする）**:
+
+| 区分 | 付与属性 | 判定基準・対象範囲 | 代表例 |
+| :--- | :--- | :--- | :--- |
+| **単体テスト** | `[Trait("Category", "Unit")]` | 単一のクラス・メソッド・値オブジェクト・コンバーター・ドメインサービスを、依存先をモック／スタブ／軽量インメモリフェイクに差し替えて部品単体で検証するテスト。実ファイル I/O・実 IPC・DI フル構成・実 WPF ホスト描画を伴わない。 | `TrackTests`, `PlaylistApplicationServiceTests`, `LibraryViewModelTests`（モック注入）, `EnumToBooleanConverterTests` |
+| **結合テスト** | `[Trait("Category", "Integration")]` | 以下のいずれかを伴うテスト：<br>① **複数層・DI フル構成の結合**（`AddInfrastructureServices` / `MainViewModel` DI 経路・複数実サービス連携）<br>② **実ファイル I/O・永続化・同時アクセス**（一時ディレクトリへの JSON 読み書き、ファイルロック排他、保存先移行）<br>③ **実 IPC・MCP サーバー連携**（Named Pipe サーバー／クライアント、Stdio/HTTP MCP ホスト起動）<br>④ **ネイティブランタイム・オーディオパイプライン結合**（実 WAV/WaveBuffer/ネイティブ DLL ロード連携）<br>⑤ **実 WPF ホスト描画・XAML バインディング結合**（`Window` / `UserControl` / `Dialog` の実インスタンス化、`Show()` / `UpdateLayout()`、テーマ・リソース解決、バインディングエラー検知） | `PlaylistPersistenceIntegrationTests`, `JsonRepositoryConcurrencyAndDiTests`, `AppIpcServerTests`, `StdioMcpIntegrationTests`, `NativeRuntimeIntegrationSmokeTests`, `MainViewModelTests`, `MainWindowTests`, `*ViewTests`, `*DialogTests`, `BindingErrorDetectionTests` |
+
+- **開発時の標準実装フロー（単体テスト先行 → 結合テスト追加）**:
+  1. まず変更対象の部品（ドメイン・ユースケース・ViewModel・アダプタ等）について **`[Trait("Category", "Unit")]` の単体テストを先行追加** し、ロジックの正常系・境界系・異常系を高速に検証する。
+  2. 複数層連携・DI 登録・永続化・IPC/MCP・実 WPF 描画などの **結合点に触れる変更** がある場合は、続けて **`[Trait("Category", "Integration")]` の結合テストを追加・更新** する。
+- **結合テストシナリオ管理（`tests/integration/`）との紐づけ方針**:
+  - 結合テストシナリオの正本はリポジトリ直下の **`tests/integration/`**（`README.md`・`scenario_index.md`・`scenarios/*.md`）で管理し、シナリオ ID（`IT-<境界>-NNN`）および関連原典要件 ID（`CN-*-*`）と対応する結合テストクラスを紐づける。
+  - 結合点を追加・変更した場合は、対応する結合テストコードだけでなく `tests/integration/scenario_index.md` および `tests/integration/scenarios/*.md` のシナリオ定義もあわせて確認・更新する。
+- **フィルタ実行および静的検証コマンド例**（隔離ビルド併用、`build_rules.md` 準拠）:
+  ```powershell
+  # 隔離ビルド後に単体テストのみ高速実行
+  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Unit"
+
+  # 隔離ビルド後に結合テストのみ実行
+  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Integration"
+
+  # Trait 付与漏れ・無効値の静的検証（差分モード / 全件モード）
+  python tools/check_test_traits.py --base "<BaseBranch>" --prefer-origin-base
+  python tools/check_test_traits.py --all
+  ```
 
 ---
 
