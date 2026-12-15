@@ -3053,6 +3053,9 @@ public class AudioService : IAudioService
         bool playlistEmpty = false;
         bool nextFromUserQueue = false;
         List<Track>? newPlaylist = null;
+        Guid pendingPlaybackRequestIdBeforeEnd = Guid.Empty;
+        Guid currentPlaybackIdBeforeEnd = Guid.Empty;
+        Track? lastTrackBeforeEnd = null;
 
         IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (_isShuffleEnabled)
@@ -3156,10 +3159,13 @@ public class AudioService : IAudioService
                     StopInternal();
                     ResetPlaybackDurationTrackingLocked();
                     _hasUnnotifiedOutputRelease = false;
-                    _currentlyPlayingTrack = null;
+                    // リピート OFF での末尾終了停止時は最後の楽曲を保持する（CN-PQ-012）
                     _isCurrentlyPlayingFromUserQueue = false;
                     _finalTrackOfQueue = null;
                     _isCurrentlyPlayingFinalTrack = false;
+                    pendingPlaybackRequestIdBeforeEnd = _pendingPlaybackRequestId;
+                    currentPlaybackIdBeforeEnd = _currentPlaybackId;
+                    lastTrackBeforeEnd = _currentlyPlayingTrack;
                 }
             }
             else
@@ -3186,14 +3192,18 @@ public class AudioService : IAudioService
             bool hasNewPlaybackStarted;
             lock (_lock)
             {
-                hasNewPlaybackStarted = _playlist.Count > 0 || _currentlyPlayingTrack != null || _outputDevice != null;
+                hasNewPlaybackStarted =
+                    _playlist.Count > 0 ||
+                    _outputDevice != null ||
+                    _pendingPlaybackRequestId != pendingPlaybackRequestIdBeforeEnd ||
+                    _currentPlaybackId != currentPlaybackIdBeforeEnd ||
+                    !ReferenceEquals(_currentlyPlayingTrack, lastTrackBeforeEnd);
             }
 
             if (!hasNewPlaybackStarted)
             {
                 PlaybackStopped?.Invoke();
                 PlaybackStateChanged?.Invoke(false);
-                TrackChanged?.Invoke(null);
             }
 
             return (null, hasNewPlaybackStarted, false);
