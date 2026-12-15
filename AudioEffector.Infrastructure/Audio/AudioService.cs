@@ -32,6 +32,9 @@ public class AudioService : IAudioService
     private readonly object _lock = new();
     private readonly object _outputTransitionLock = new();
     private readonly HashSet<string> _playedTrackPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Track> _previousTrackHistory = new();
+    private const int MaxPreviousTrackHistorySize = 200;
+    private const double PreviousSeekThresholdSeconds = 3.0;
     private const int ProbabilisticLookaheadSize = 20;
     private const int RecentShuffleHistoryCapacity = 5;
 
@@ -653,6 +656,7 @@ public class AudioService : IAudioService
         {
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
             _playedTrackPaths.Clear();
+            _previousTrackHistory.Clear();
             _recentShuffledTracks.Clear();
             _lastPlayingTrack = null;
             _currentTrackReportedAsEnded = false;
@@ -1224,6 +1228,12 @@ public class AudioService : IAudioService
             bool selectedFinalTrack = _finalTrackOfQueue != null &&
                 string.Equals(track.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
 
+            if (_currentlyPlayingTrack != null &&
+                !string.Equals(_currentlyPlayingTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                PushPreviousTrackHistoryLocked(_currentlyPlayingTrack);
+            }
+
             _currentlyPlayingTrack = track;
             _userQueue.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
             _albumQueue.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -1298,12 +1308,15 @@ public class AudioService : IAudioService
         }
     }
 
-    private async void PlayTrackInternal(Track trackToPlay)
+    private async void PlayTrackInternal(Track trackToPlay, bool recordPreviousHistory = true)
     {
-        await PlayTrackCoreAsync(trackToPlay, CancellationToken.None).ConfigureAwait(false);
+        await PlayTrackCoreAsync(trackToPlay, CancellationToken.None, recordPreviousHistory).ConfigureAwait(false);
     }
 
-    private async Task<bool> PlayTrackCoreAsync(Track trackToPlay, CancellationToken cancellationToken)
+    private async Task<bool> PlayTrackCoreAsync(
+        Track trackToPlay,
+        CancellationToken cancellationToken,
+        bool recordPreviousHistory = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -1319,6 +1332,10 @@ public class AudioService : IAudioService
             {
                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                 _playedTrackPaths.Add(_currentlyPlayingTrack.FilePath);
+                if (recordPreviousHistory)
+                {
+                    PushPreviousTrackHistoryLocked(_currentlyPlayingTrack);
+                }
             }
             _currentlyPlayingTrack = trackToPlay;
             _lastPlayingTrack = trackToPlay;
@@ -1658,6 +1675,7 @@ public class AudioService : IAudioService
 
                                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                                 _playedTrackPaths.Clear();
+                                _previousTrackHistory.Clear();
                                 _recentShuffledTracks.Clear();
                                 _userQueue.Clear();
                                 _originalAlbumTracks = new List<Track>(playlistTracks);
@@ -1700,6 +1718,7 @@ public class AudioService : IAudioService
                                 {
                                     endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                                     _playedTrackPaths.Add(_currentlyPlayingTrack.FilePath);
+                                    PushPreviousTrackHistoryLocked(_currentlyPlayingTrack);
                                 }
 
                                 bool selectedFinalTrack = _finalTrackOfQueue != null &&
@@ -2985,44 +3004,16 @@ public class AudioService : IAudioService
     /// </summary>
     public async void Previous()
     {
-        Track? trackToPlay = null;
-        lock (_lock)
+        (Track? trackToPlay, _, List<Track>? changedPlaylist) = PreparePreviousTrack();
+
+        if (changedPlaylist != null)
         {
-            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
-            {
-                if (_readAheadBuffer != null)
-                {
-                    _readAheadBuffer.Seek(TimeSpan.Zero);
-                }
-                else
-                {
-                    _audioFile.CurrentTime = TimeSpan.Zero;
-                }
-                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
-            }
-            else
-            {
-                if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 &&
-                    _currentlyPlayingTrack != null &&
-                    string.Equals(_currentlyPlayingTrack.FilePath, _originalAlbumTracks[0].FilePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
-                    trackToPlay = _originalAlbumTracks[^1];
-                    SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
-                    _isProbabilisticAlbumQueue = false;
-                    _playlist = _userQueue.Concat(_albumQueue).ToList();
-                    UpdateFinalTrackMarkerLocked(trackToPlay);
-                }
-                else if (_currentlyPlayingTrack != null)
-                {
-                    trackToPlay = _currentlyPlayingTrack;
-                }
-            }
+            PlaylistChanged?.Invoke(changedPlaylist);
         }
 
         if (trackToPlay != null)
         {
-            PlayTrackInternal(trackToPlay);
+            PlayTrackInternal(trackToPlay, recordPreviousHistory: false);
         }
 
         await Task.Delay(100);
@@ -3038,41 +3029,7 @@ public class AudioService : IAudioService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        Track? trackToPlay = null;
-        bool soughtToStart = false;
-        List<Track>? changedPlaylist = null;
-        lock (_lock)
-        {
-            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
-            {
-                if (_readAheadBuffer != null)
-                {
-                    _readAheadBuffer.Seek(TimeSpan.Zero);
-                }
-                else
-                {
-                    _audioFile.CurrentTime = TimeSpan.Zero;
-                }
-                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
-                soughtToStart = true;
-            }
-            else if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 &&
-                _currentlyPlayingTrack != null &&
-                string.Equals(_currentlyPlayingTrack.FilePath, _originalAlbumTracks[0].FilePath, StringComparison.OrdinalIgnoreCase))
-            {
-                // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
-                trackToPlay = _originalAlbumTracks[^1];
-                SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
-                _isProbabilisticAlbumQueue = false;
-                _playlist = _userQueue.Concat(_albumQueue).ToList();
-                UpdateFinalTrackMarkerLocked(trackToPlay);
-                changedPlaylist = new List<Track>(_playlist);
-            }
-            else if (_currentlyPlayingTrack != null)
-            {
-                trackToPlay = _currentlyPlayingTrack;
-            }
-        }
+        (Track? trackToPlay, bool soughtToStart, List<Track>? changedPlaylist) = PreparePreviousTrack();
 
         if (changedPlaylist != null)
         {
@@ -3086,10 +3043,149 @@ public class AudioService : IAudioService
 
         if (trackToPlay != null)
         {
-            return await PlayTrackCoreAsync(trackToPlay, cancellationToken).ConfigureAwait(false);
+            return await PlayTrackCoreAsync(trackToPlay, cancellationToken, recordPreviousHistory: false).ConfigureAwait(false);
         }
 
         return false;
+    }
+
+    private (Track? TrackToPlay, bool SoughtToStart, List<Track>? ChangedPlaylist) PreparePreviousTrack()
+    {
+        Track? trackToPlay = null;
+        bool soughtToStart = false;
+        List<Track>? changedPlaylist = null;
+
+        lock (_lock)
+        {
+            if (_audioFile != null && CurrentTime.TotalSeconds > PreviousSeekThresholdSeconds)
+            {
+                if (_readAheadBuffer != null)
+                {
+                    _readAheadBuffer.Seek(TimeSpan.Zero);
+                }
+                else
+                {
+                    _audioFile.CurrentTime = TimeSpan.Zero;
+                }
+                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
+                soughtToStart = true;
+            }
+            else if (_dopProvider != null && CurrentTime.TotalSeconds > PreviousSeekThresholdSeconds && _currentlyPlayingTrack != null)
+            {
+                // DoP ネイティブ出力時は再生位置 3 秒超でも先頭から再再生する
+                trackToPlay = _currentlyPlayingTrack;
+            }
+            else if (_currentlyPlayingTrack != null)
+            {
+                Track currentTrack = _currentlyPlayingTrack;
+                if (_previousTrackHistory.Count > 0)
+                {
+                    Track previousTrack = _previousTrackHistory[^1];
+                    _previousTrackHistory.RemoveAt(_previousTrackHistory.Count - 1);
+
+                    // 戻り前の現在曲を次曲キュー先頭へ戻し、次の「次の曲」操作と整合させる
+                    if (FindTrackIndexLocked(_originalAlbumTracks, currentTrack) >= 0)
+                    {
+                        PrependToAlbumQueueLocked(currentTrack);
+                    }
+                    else
+                    {
+                        _userQueue.Insert(0, currentTrack);
+                    }
+
+                    _playlist = _userQueue.Concat(_albumQueue).ToList();
+                    UpdateFinalTrackMarkerLocked(previousTrack);
+                    changedPlaylist = new List<Track>(_playlist);
+                    trackToPlay = previousTrack;
+                }
+                else if (_originalAlbumTracks.Count > 0)
+                {
+                    int currentIdx = FindTrackIndexLocked(_originalAlbumTracks, currentTrack);
+                    if (currentIdx > 0)
+                    {
+                        Track previousTrack = _originalAlbumTracks[currentIdx - 1];
+                        if (!_isShuffleEnabled)
+                        {
+                            SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Skip(currentIdx).ToList());
+                            _isProbabilisticAlbumQueue = false;
+                        }
+                        else
+                        {
+                            _albumQueue.RemoveAll(t => string.Equals(t.FilePath, previousTrack.FilePath, StringComparison.OrdinalIgnoreCase));
+                            RemoveFromPendingAlbumTracksLocked(previousTrack.FilePath);
+                            PrependToAlbumQueueLocked(currentTrack);
+                        }
+
+                        _playlist = _userQueue.Concat(_albumQueue).ToList();
+                        UpdateFinalTrackMarkerLocked(previousTrack);
+                        changedPlaylist = new List<Track>(_playlist);
+                        trackToPlay = previousTrack;
+                    }
+                    else if (IsRepeatEnabled && currentIdx == 0)
+                    {
+                        // 先頭曲再生中でリピート有効の場合、末尾曲へ循環
+                        trackToPlay = _originalAlbumTracks[^1];
+                        SetAlbumQueueFromSequenceLocked(_originalAlbumTracks.Take(_originalAlbumTracks.Count - 1).ToList());
+                        _isProbabilisticAlbumQueue = false;
+                        _playlist = _userQueue.Concat(_albumQueue).ToList();
+                        UpdateFinalTrackMarkerLocked(trackToPlay);
+                        changedPlaylist = new List<Track>(_playlist);
+                    }
+                    else
+                    {
+                        trackToPlay = currentTrack;
+                    }
+                }
+                else
+                {
+                    trackToPlay = currentTrack;
+                }
+            }
+        }
+
+        return (trackToPlay, soughtToStart, changedPlaylist);
+    }
+
+    private void PushPreviousTrackHistoryLocked(Track track)
+    {
+        if (track == null || string.IsNullOrEmpty(track.FilePath))
+        {
+            return;
+        }
+
+        _previousTrackHistory.Add(track);
+        if (_previousTrackHistory.Count > MaxPreviousTrackHistorySize)
+        {
+            _previousTrackHistory.RemoveAt(0);
+        }
+    }
+
+    private void PrependToAlbumQueueLocked(Track track)
+    {
+        if (_isProbabilisticAlbumQueue)
+        {
+            _albumQueue.Insert(0, track);
+            if (_albumQueue.Count > ProbabilisticLookaheadSize)
+            {
+                _albumQueue.RemoveAt(_albumQueue.Count - 1);
+            }
+            return;
+        }
+
+        List<Track> upcoming = CollectAllRemainingAlbumTracksLocked();
+        upcoming.Insert(0, track);
+        SetAlbumQueueFromSequenceLocked(upcoming);
+    }
+
+    private static int FindTrackIndexLocked(List<Track> tracks, Track target)
+    {
+        int idx = tracks.FindIndex(t => ReferenceEquals(t, target));
+        if (idx >= 0)
+        {
+            return idx;
+        }
+
+        return tracks.FindIndex(t => string.Equals(t.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
