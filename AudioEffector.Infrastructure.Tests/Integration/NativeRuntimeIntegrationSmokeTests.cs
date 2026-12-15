@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
@@ -88,7 +89,7 @@ public sealed class NativeRuntimeIntegrationSmokeTests : IDisposable
         const int sampleRate = 44100;
         const int channels = 2;
         const int sampleCount = 2048;
-        float[] frequencies = [31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f];
+        float[] frequencies = [.. EqualizerPreset.STANDARD_10_BAND_FREQUENCIES];
 
         var flatSource = new SineWaveSampleProvider(sampleRate, channels, frequencyHz: 1000f, amplitude: 0.25f);
         var boostedSource = new SineWaveSampleProvider(sampleRate, channels, frequencyHz: 1000f, amplitude: 0.25f);
