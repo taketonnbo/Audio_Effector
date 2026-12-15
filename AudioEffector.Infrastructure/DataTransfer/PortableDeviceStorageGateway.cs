@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
@@ -437,6 +436,18 @@ public sealed class PortableDeviceStorageGateway : IDeviceStorageGateway
         }
 
         public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
-            => !_device.IsConnected || exception is COMException;
+            => IsMtpFatalTransferException(_device.IsConnected, exception);
+    }
+
+    /// <summary>
+    /// MTP デバイス転送・逆取り込み中に発生した例外が、全体転送を中断すべき致命的な切断エラーかどうかを判定します
+    /// </summary>
+    /// <param name="isConnected">MTP デバイスの接続状態</param>
+    /// <param name="exception">発生した例外</param>
+    /// <returns>未接続またはデバイス切断系例外（Media Foundation 起因の 0xC00Dxxxx を除く）の場合は <see langword="true"/></returns>
+    internal static bool IsMtpFatalTransferException(bool isConnected, Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return !isConnected || DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(exception);
     }
 }

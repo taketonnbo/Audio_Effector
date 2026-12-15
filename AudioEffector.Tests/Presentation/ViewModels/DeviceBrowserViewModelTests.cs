@@ -4852,4 +4852,124 @@ public sealed class DeviceBrowserViewModelTests
         Assert.Contains("アクセスが拒否されました", loadError.Message);
         Assert.DoesNotContain("Access to MTP folder denied.", loadError.Message);
     }
+
+    /// <summary>
+    /// DeviceStorageClientBridge の MTP アダプタが Media Foundation 起因の COMException（0xC00Dxxxx、直接およびネスト）を致命的エラーから除外し、
+    /// MTP 通信切断系 COMException および未接続時のみ true を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void DeviceStorageClientBridge_IsFatalTransferException_MediaFoundation起因COMExceptionを除外し切断系のみTrueを返すこと()
+    {
+        // Arrange
+        var fakeMtp = new FakeMtpDeviceClient();
+        fakeMtp.Connect();
+        var client = DeviceStorageClientBridge.WrapMtpClient(fakeMtp, new Mock<IFileSystemService>().Object);
+
+        var mfDirect = (Exception)Activator.CreateInstance(
+            typeof(System.Runtime.InteropServices.COMException),
+            "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
+            unchecked((int)0xC00D36B4))!;
+        var mfWrapped = new InvalidOperationException("Transcode failed", mfDirect);
+        var mtpDisconnect = (Exception)Activator.CreateInstance(
+            typeof(System.Runtime.InteropServices.COMException),
+            "WPD_E_DEVICE_NOT_CONNECTED",
+            unchecked((int)0x8007048F))!;
+
+        // Act & Assert: 接続中
+        Assert.False(client.IsFatalTransferException(@"\", mfDirect));
+        Assert.False(client.IsFatalTransferException(@"\", mfWrapped));
+        Assert.True(client.IsFatalTransferException(@"\", mtpDisconnect));
+
+        // Act & Assert: 未接続
+        fakeMtp.Disconnect();
+        Assert.True(client.IsFatalTransferException(@"\", mfDirect));
+    }
+
+    /// <summary>
+    /// MTP 転送中に 1 曲目の音声変換で Media Foundation 起因の COMException（0xC00Dxxxx）が発生しても、
+    /// 全体転送が中断されず 1 曲失敗として記録され 2 曲目の転送が継続されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferSelectedAsync_MTP転送でMediaFoundation起因COMException発生時_1曲失敗記録して後続曲を継続すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_BrowserMtpMf_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        string track1Path = Path.Combine(tempRoot, "01_Broken.flac");
+        string track2Path = Path.Combine(tempRoot, "02_Valid.mp3");
+        File.WriteAllText(track1Path, "broken-flac");
+        File.WriteAllText(track2Path, "valid-mp3");
+
+        var track1 = new TrackItemViewModel(new Track { Title = "Broken Track", Artist = "Artist", Album = "Album", FilePath = track1Path });
+        var track2 = new TrackItemViewModel(new Track { Title = "Valid Track", Artist = "Artist", Album = "Album", FilePath = track2Path });
+        var album = CreateAlbumItem("Album", "Artist", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
+
+        var fakeMtp = new FakeMtpDeviceClient();
+        var mfEx = (Exception)Activator.CreateInstance(
+            typeof(System.Runtime.InteropServices.COMException),
+            "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
+            unchecked((int)0xC00D36B4))!;
+
+        var mockTranscoder = new Mock<IAudioTranscodeService>();
+        mockTranscoder.Setup(t => t.NeedsTranscode(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+            .Returns<string, AudioTranscodeOptions>((p, _) => p.EndsWith(".flac", StringComparison.OrdinalIgnoreCase));
+        mockTranscoder.Setup(t => t.ResolveTargetFileName(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+            .Returns<string, AudioTranscodeOptions>((p, _) => Path.GetFileName(p));
+        mockTranscoder.Setup(t => t.PrepareForTransferAsync(track1Path, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(mfEx);
+        mockTranscoder.Setup(t => t.PrepareForTransferAsync(track2Path, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TranscodedAudioResult.Passthrough(track2Path));
+
+        var settingsService = new InMemorySettingsService();
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
+
+        TransferResultSummary? capturedSummary = null;
+
+        try
+        {
+            using var sut = CreateSut(
+                albums,
+                () => albums,
+                () => { },
+                readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+                settingsService: settingsService,
+                audioTranscodeService: mockTranscoder.Object,
+                resolveMtpClient: _ => fakeMtp,
+                showMessage: (_, _) => { },
+                confirmTransfer: _ => true,
+                showTransferResult: summary => capturedSummary = summary);
+
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "Walkman",
+                Type = MainViewModel.DeviceType.MTP,
+                RootPath = @"\",
+            };
+            await sut.CheckDeviceAlbumsAsync();
+
+            album.IsSelected = true;
+
+            // Act
+            await sut.TransferSelectedAsync();
+
+            // Assert
+            Assert.NotNull(capturedSummary);
+            Assert.False(capturedSummary!.WasAbortedByFatalError);
+            Assert.Null(capturedSummary.FatalErrorMessage);
+            Assert.Equal(1, capturedSummary.SuccessCount);
+            var failed = Assert.Single(capturedSummary.FailedItems);
+            Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, failed.ErrorReason);
+            Assert.True(fakeMtp.FileExists(@"\Artist\Album\02_Valid.mp3"));
+            Assert.False(fakeMtp.FileExists(@"\Artist\Album\01_Broken.flac"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }

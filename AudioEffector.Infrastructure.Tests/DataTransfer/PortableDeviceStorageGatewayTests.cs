@@ -224,4 +224,43 @@ public sealed class PortableDeviceStorageGatewayTests
             }
         }
     }
+
+    /// <summary>
+    /// MTP クライアントの IsFatalTransferException 判定が Media Foundation 起因の COMException（0xC00Dxxxx、直接およびネスト）を除外し、
+    /// MTP 通信切断系例外および未接続時のみ true を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void MtpClient_IsFatalTransferException_MediaFoundation起因COMExceptionを除外し切断系のみTrueを返すこと()
+    {
+        // Arrange
+        var mfDirect = (Exception)Activator.CreateInstance(
+            typeof(System.Runtime.InteropServices.COMException),
+            "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
+            unchecked((int)0xC00D36B4))!;
+        var mfWrapped = new InvalidOperationException("Transcode failed", mfDirect);
+        var mfAggregate = new AggregateException("Batch error", mfDirect);
+
+        var mtpDisconnectDirect = (Exception)Activator.CreateInstance(
+            typeof(System.Runtime.InteropServices.COMException),
+            "WPD_E_DEVICE_NOT_CONNECTED",
+            unchecked((int)0x8007048F))!;
+        var mtpDisconnectWrapped = new InvalidOperationException("MTP write failed", mtpDisconnectDirect);
+        var win32DisconnectIo = new IOException("Device disconnected", unchecked((int)0x8007048F));
+        var regularIo = new IOException("Single file I/O error");
+
+        // Act & Assert: 接続中は Media Foundation 起因の COMException（直接・ネスト）や通常 I/O 例外を致命的扱いしない
+        Assert.False(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, mfDirect));
+        Assert.False(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, mfWrapped));
+        Assert.False(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, mfAggregate));
+        Assert.False(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, regularIo));
+
+        // Act & Assert: 接続中でも MTP 切断系 COMException / Win32 切断 IOException は致命的扱い
+        Assert.True(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, mtpDisconnectDirect));
+        Assert.True(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, mtpDisconnectWrapped));
+        Assert.True(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, win32DisconnectIo));
+
+        // Act & Assert: 未接続時は Media Foundation 起因例外であっても致命的扱い
+        Assert.True(PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: false, mfDirect));
+        Assert.Throws<ArgumentNullException>(() => PortableDeviceStorageGateway.IsMtpFatalTransferException(isConnected: true, null!));
+    }
 }
