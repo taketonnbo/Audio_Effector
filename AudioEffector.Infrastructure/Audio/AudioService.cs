@@ -3159,6 +3159,8 @@ public class AudioService : IAudioService
                     StopInternal();
                     ResetPlaybackDurationTrackingLocked();
                     _hasUnnotifiedOutputRelease = false;
+                    // 末尾停止済みの旧再生世代に対する遅延 OnTrackEndedCore 通知を遮断するため無効化する
+                    _currentPlaybackId = Guid.Empty;
                     // リピート OFF での末尾終了停止時は最後の楽曲を保持する（CN-PQ-012）
                     _isCurrentlyPlayingFromUserQueue = false;
                     _finalTrackOfQueue = null;
@@ -3204,6 +3206,7 @@ public class AudioService : IAudioService
             {
                 PlaybackStopped?.Invoke();
                 PlaybackStateChanged?.Invoke(false);
+                PositionChanged?.Invoke(TimeSpan.Zero);
             }
 
             return (null, hasNewPlaybackStarted, false);
