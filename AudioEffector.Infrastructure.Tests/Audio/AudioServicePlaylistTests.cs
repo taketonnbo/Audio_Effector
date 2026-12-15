@@ -963,7 +963,7 @@ public sealed class AudioServicePlaylistTests
 
     /// <summary>
     /// Probabilistic モード有効時に先読みキューが展開され、UserQueue が最優先で維持されつつ
-    /// リピート有効時は NextAsync で先読みキューが補充されること、リピート無効時は枯渇時に停止することを検証します。
+    /// 全曲リピートが自動強制 ON となり、OFF 要求を抑止して先読みキューが逐次補充され続けることを検証します（CN-PQ-010）。
     /// </summary>
     [Fact]
     public async System.Threading.Tasks.Task Probabilisticモード_UserQueue維持とリピート有無による先読み補充および終了挙動が正しいこと()
@@ -976,11 +976,11 @@ public sealed class AudioServicePlaylistTests
 
         sut.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
         sut.IsShuffleEnabled = true;
-        sut.IsRepeatEnabled = true;
         sut.SetPlaylist(tracks, tracks[0]);
         sut.EnqueueTracks(new[] { reservedTrack }, playNext: true);
 
-        // Act & Assert: まず UserQueue が維持され、AlbumQueue は先読み展開されていること
+        // Act & Assert: 強制リピート ON、UserQueue 維持、AlbumQueue 先読み展開
+        Assert.True(sut.IsRepeatEnabled);
         Assert.Single(sut.UserQueue);
         Assert.Equal(reservedTrack.FilePath, sut.UserQueue[0].FilePath);
         Assert.Equal(tracks.Count, sut.AlbumQueue.Count);
@@ -990,12 +990,94 @@ public sealed class AudioServicePlaylistTests
         Assert.Empty(sut.UserQueue);
         Assert.Equal(tracks.Count, sut.AlbumQueue.Count);
 
-        // NextAsync 2回目: リピート ON なので AlbumQueue から消費後に自動補充され件数が維持されること
+        // NextAsync 2回目: 強制リピート ON により AlbumQueue から消費後に自動補充され件数が維持されること
         await sut.NextAsync();
         Assert.Equal(tracks.Count, sut.AlbumQueue.Count);
 
-        // リピート OFF へ切り替えて先読みキューを消費し切ると PlaylistEnded が発火すること
+        // 確率抽選＋シャッフル ON 中にリピート OFF を要求しても強制 ON が維持され、先読み消化後も PlaylistEnded にならず補充され続けること
         sut.IsRepeatEnabled = false;
+        Assert.True(sut.IsRepeatEnabled);
+        bool playlistEndedRaised = false;
+        sut.PlaylistEnded += (_, _) => playlistEndedRaised = true;
+        int initialCount = sut.AlbumQueue.Count;
+        for (int i = 0; i <= initialCount + 2; i++)
+        {
+            await sut.NextAsync();
+        }
+
+        Assert.False(playlistEndedRaised);
+        Assert.Equal(tracks.Count, sut.AlbumQueue.Count);
+    }
+
+    /// <summary>
+    /// 確率抽選モード選択時およびシャッフル ON 切替時に全曲リピートが強制 ON へ遷移して RepeatChanged が通知され、
+    /// 確率抽選＋シャッフル ON 中のリピート OFF 要求が抑止されることを検証します（CN-PQ-010）。
+    /// </summary>
+    [Fact]
+    public void Probabilisticモード_シャッフルON中切替とOFF要求抑止でリピートが強制ON維持され通知されること()
+    {
+        // Arrange 1: リピート OFF・シャッフル ON（一巡保証）→ 確率抽選へ切替
+        using var sut1 = new AudioService();
+        var repeatEvents1 = new List<bool>();
+        sut1.RepeatChanged += v => repeatEvents1.Add(v);
+        sut1.IsShuffleEnabled = true;
+        Assert.False(sut1.IsRepeatEnabled);
+
+        // Act 1
+        sut1.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+
+        // Assert 1
+        Assert.True(sut1.IsRepeatEnabled);
+        Assert.Equal([true], repeatEvents1);
+
+        // Act 1b: リピート OFF 要求は抑止されイベントも発火しないこと
+        sut1.IsRepeatEnabled = false;
+        Assert.True(sut1.IsRepeatEnabled);
+        Assert.Equal([true], repeatEvents1);
+
+        // Arrange 2: リピート OFF・確率抽選（シャッフル OFF）→ シャッフル ON へ切替
+        using var sut2 = new AudioService();
+        var repeatEvents2 = new List<bool>();
+        sut2.RepeatChanged += v => repeatEvents2.Add(v);
+        sut2.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        Assert.False(sut2.IsRepeatEnabled);
+        Assert.Empty(repeatEvents2);
+
+        // Act 2
+        sut2.IsShuffleEnabled = true;
+
+        // Assert 2
+        Assert.True(sut2.IsRepeatEnabled);
+        Assert.Equal([true], repeatEvents2);
+    }
+
+    /// <summary>
+    /// 確率抽選モードから一巡保証モードへ戻した際やシャッフル OFF へ切り替えた際は、
+    /// 従来どおりリピート ON/OFF を自由に切り替えられ、OFF 時はキュー末尾で PlaylistEnded が発火することを検証します（CN-PQ-010, CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task Probabilisticモード解除またはシャッフルOFF復帰時_リピートOFF切替とキュー終了が従来どおり動作すること()
+    {
+        // Arrange 1: 確率抽選 → 一巡保証へ戻す
+        var generator = new AudioEffector.Domain.Services.WeightedShuffleOrderGenerator(new Random(77));
+        using var sut = new AudioService(shuffleOrderGenerator: generator);
+        var tracks = CreateSampleTracks(3);
+        sut.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        sut.IsShuffleEnabled = true;
+        sut.SetPlaylist(tracks, tracks[0]);
+        Assert.True(sut.IsRepeatEnabled);
+
+        var repeatEvents = new List<bool>();
+        sut.RepeatChanged += v => repeatEvents.Add(v);
+
+        // Act 1: 一巡保証へ戻してリピート OFF
+        sut.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.FullCycle });
+        sut.IsRepeatEnabled = false;
+
+        // Assert 1
+        Assert.False(sut.IsRepeatEnabled);
+        Assert.Equal([false], repeatEvents);
+
         bool playlistEndedRaised = false;
         sut.PlaylistEnded += (_, _) => playlistEndedRaised = true;
         int remaining = sut.AlbumQueue.Count;
@@ -1006,6 +1088,18 @@ public sealed class AudioServicePlaylistTests
 
         Assert.True(playlistEndedRaised);
         Assert.Empty(sut.AlbumQueue);
+
+        // Arrange 2: 確率抽選＋シャッフル ON → シャッフル OFF へ戻す
+        sut.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        sut.IsShuffleEnabled = true;
+        Assert.True(sut.IsRepeatEnabled);
+
+        // Act 2
+        sut.IsShuffleEnabled = false;
+        sut.IsRepeatEnabled = false;
+
+        // Assert 2
+        Assert.False(sut.IsRepeatEnabled);
     }
 
     /// <summary>

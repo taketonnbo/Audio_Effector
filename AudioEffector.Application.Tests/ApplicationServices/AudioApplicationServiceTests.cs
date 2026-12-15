@@ -609,6 +609,58 @@ public sealed class AudioApplicationServiceTests
     }
 
     /// <summary>
+    /// 確率抽選シャッフル有効中に SetRepeatEnabled(false) を呼び出しても強制リピート ON（true）が維持され、
+    /// 一巡保証モード復帰またはシャッフル OFF 後は false へ切り替えられることを検証します（CN-PQ-010）。
+    /// </summary>
+    [Fact]
+    public void 確率抽選シャッフル有効中_SetRepeatEnabledでOFFが抑止され解除後は自由切替できること()
+    {
+        // Arrange (IAudioService 非委譲モード)
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sutDirect = new AudioApplicationService(mockEngine.Object, mockTrackRepo.Object, mockEventBus.Object);
+        sutDirect.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        sutDirect.SetShuffleEnabled(true);
+
+        // Act & Assert (非委譲モード)
+        Assert.True(sutDirect.IsRepeatEnabled);
+        var blockedResult = sutDirect.SetRepeatEnabled(false);
+        Assert.True(blockedResult.IsSuccess);
+        Assert.True(blockedResult.Value);
+        Assert.True(sutDirect.IsRepeatEnabled);
+
+        // 一巡保証へ戻せば OFF 切替可能
+        sutDirect.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.FullCycle });
+        var allowedAfterFullCycle = sutDirect.SetRepeatEnabled(false);
+        Assert.True(allowedAfterFullCycle.IsSuccess);
+        Assert.False(allowedAfterFullCycle.Value);
+        Assert.False(sutDirect.IsRepeatEnabled);
+
+        // Arrange (IAudioService 委譲モード)
+        var mockAudioService = new Mock<IAudioService>();
+        var currentSettings = new ShuffleSettings { Mode = ShuffleMode.Probabilistic };
+        mockAudioService.SetupProperty(a => a.IsShuffleEnabled, true);
+        mockAudioService.SetupProperty(a => a.IsRepeatEnabled, true);
+        mockAudioService.SetupGet(a => a.ShuffleSettings).Returns(() => currentSettings);
+        mockAudioService.Setup(a => a.ApplyShuffleSettings(It.IsAny<ShuffleSettings?>()))
+            .Callback<ShuffleSettings?>(s => currentSettings = s ?? ShuffleSettings.Default);
+        var sutDelegated = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object);
+
+        // Act & Assert (委譲モード)
+        var delegatedBlocked = sutDelegated.SetRepeatEnabled(false);
+        Assert.True(delegatedBlocked.IsSuccess);
+        Assert.True(delegatedBlocked.Value);
+        Assert.True(mockAudioService.Object.IsRepeatEnabled);
+
+        sutDelegated.SetShuffleEnabled(false);
+        var delegatedAllowed = sutDelegated.SetRepeatEnabled(false);
+        Assert.True(delegatedAllowed.IsSuccess);
+        Assert.False(delegatedAllowed.Value);
+        Assert.False(mockAudioService.Object.IsRepeatEnabled);
+    }
+
+    /// <summary>
     /// 予約キュー追加・削除・クリア・並び替えおよび全キュークリアが IAudioService へ正しく委譲され、不正引数時に失敗 Result を返すことを検証します。
     /// </summary>
     [Fact]

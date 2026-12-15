@@ -2361,5 +2361,54 @@ public sealed class PlayerControlViewModelTests
         _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(t => t.Count == 1 && t[0].Id == availableTrack.Id), false), Times.Once);
         Assert.Equal(2, toastService.Calls.Count);
     }
+
+    /// <summary>
+    /// 確率抽選モード＋シャッフル ON 時に IsAlbumRepeat が自動 ON へ同期され、
+    /// ToggleRepeat / IsAlbumRepeat = false / RepeatMode = 0 でも ON が維持されること、
+    /// ならびに一巡保証復帰・シャッフル OFF 後は OFF 切替できることを検証します（CN-PQ-010）。
+    /// </summary>
+    [Fact]
+    public void 確率抽選シャッフル有効中_IsAlbumRepeatが強制ON同期されOFF切替が抑止されること()
+    {
+        // Arrange
+        var currentSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings { Mode = ShuffleMode.Probabilistic };
+        _audioServiceMock.SetupProperty(a => a.IsShuffleEnabled, false);
+        _audioServiceMock.SetupProperty(a => a.IsRepeatEnabled, false);
+        _audioServiceMock.SetupGet(a => a.ShuffleSettings).Returns(() => currentSettings);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act 1: 確率抽選モードでシャッフル ON
+        sut.IsShuffleEnabled = true;
+
+        // Assert 1: 全曲リピートが自動的に ON 同期されること
+        Assert.True(sut.IsAlbumRepeat);
+        Assert.Equal(1, sut.RepeatMode);
+
+        // Act 2: ToggleRepeat / IsAlbumRepeat = false / RepeatMode = 0 を試行
+        var notified = new List<string?>();
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+        sut.ToggleRepeat();
+        sut.IsAlbumRepeat = false;
+        sut.RepeatMode = 0;
+
+        // Assert 2: ON が維持され、UI 再同期通知が発行されること
+        Assert.True(sut.IsAlbumRepeat);
+        Assert.Equal(1, sut.RepeatMode);
+        Assert.Contains(nameof(PlayerControlViewModel.IsAlbumRepeat), notified);
+        Assert.Contains(nameof(PlayerControlViewModel.RepeatMode), notified);
+
+        // Act 3: 一巡保証モードへ戻して ToggleRepeat
+        currentSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings { Mode = ShuffleMode.FullCycle };
+        sut.ToggleRepeat();
+
+        // Assert 3: 従来どおり OFF へ切り替えられること
+        Assert.False(sut.IsAlbumRepeat);
+        Assert.Equal(0, sut.RepeatMode);
+    }
 }
 

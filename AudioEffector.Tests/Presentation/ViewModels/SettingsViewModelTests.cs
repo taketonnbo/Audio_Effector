@@ -1425,6 +1425,7 @@ public class SettingsViewModelTests
         Assert.True(sut.CanResetShuffleSettings);
         Assert.True(sut.ResetShuffleSettingsCommand.CanExecute(null));
         Assert.Contains("確率抽選", sut.ShuffleModeDescription);
+        Assert.Contains("全曲リピートが自動的に有効", sut.ShuffleModeDescription);
 
         // Act（各スライダーおよびモード変更）
         sut.ShuffleArtistAffinity = -0.8;
