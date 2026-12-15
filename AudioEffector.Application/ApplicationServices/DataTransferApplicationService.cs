@@ -828,6 +828,8 @@ public class DataTransferApplicationService
 
         return Task.Run(async () =>
         {
+            EnsureTransferDestinationWithinRoot(targetDevice.Kind, request.DestinationFolder, request.DeviceRootPath);
+
             var directoryFileKeysCache = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             var failedItems = new List<TransferFailedItem>();
             int total = tracksToTransfer.Count;
@@ -859,6 +861,7 @@ public class DataTransferApplicationService
                 }
 
                 string? destPathForCleanup = null;
+                string? boundaryViolationMessage = null;
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -884,56 +887,62 @@ public class DataTransferApplicationService
                     string targetDir = Path.Combine(artistDir, album);
                     string destPath = Path.Combine(targetDir, targetFileName);
 
-                    if (CheckDeviceTrackAlreadyExists(targetDevice, request.DestinationFolder, candidateDirs, expectedFileKey, directoryFileKeysCache))
+                    if (!IsTransferTargetWithinBounds(targetDevice.Kind, artistDir, targetDir, destPath, request.DestinationFolder, request.DeviceRootPath))
+                    {
+                        boundaryViolationMessage = $"デバイスルート境界外のパスへは転送できません: {destPath}";
+                    }
+                    else if (CheckDeviceTrackAlreadyExists(targetDevice, request.DestinationFolder, candidateDirs, expectedFileKey, directoryFileKeysCache))
                     {
                         skippedCount++;
                         processed++;
                         ReportProgress(request.Progress, request.DetailProgress, processed, total, targetFileName, "スキップ中...");
                         continue;
                     }
-
-                    if (targetDevice.Kind == ConnectedDeviceKind.Mtp && !targetDevice.DirectoryExists(artistDir))
+                    else
                     {
-                        targetDevice.CreateDirectory(artistDir);
+                        if (targetDevice.Kind == ConnectedDeviceKind.Mtp && !targetDevice.DirectoryExists(artistDir))
+                        {
+                            targetDevice.CreateDirectory(artistDir);
+                        }
+
+                        if (!targetDevice.DirectoryExists(targetDir))
+                        {
+                            targetDevice.CreateDirectory(targetDir);
+                        }
+
+                        double preTrackPercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
+                        if (transcoder.NeedsTranscode(track.FilePath, effectiveTranscodeOptions))
+                        {
+                            string transcodePhase = ResolveTranscodePhaseText(track.FilePath);
+                            request.DetailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, sourceFileName, transcodePhase));
+                        }
+
+                        using var prepared = await transcoder.PrepareForTransferAsync(track.FilePath, effectiveTranscodeOptions, cancellationToken).ConfigureAwait(false);
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        request.DetailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, targetFileName, "コピー中..."));
+                        destPathForCleanup = destPath;
+                        await targetDevice.UploadFileAsync(prepared.OutputFilePath, destPath, cancellationToken).ConfigureAwait(false);
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            TryCleanupIncompleteDeviceFile(targetDevice, destPath);
+                            wasCancelled = true;
+                            break;
+                        }
+
+                        destPathForCleanup = null;
+
+                        if (!string.IsNullOrEmpty(expectedFileKey) && directoryFileKeysCache.TryGetValue(targetDir, out var cachedKeys))
+                        {
+                            cachedKeys.Add(expectedFileKey);
+                        }
+
+                        successCount++;
+                        processed++;
+                        ReportProgress(request.Progress, request.DetailProgress, processed, total, targetFileName, "コピー中...");
+
+                        await TryTransferCompanionLrcToDeviceAsync(targetDevice, track.FilePath, destPath, effectiveLrcOptions, cancellationToken).ConfigureAwait(false);
                     }
-
-                    if (!targetDevice.DirectoryExists(targetDir))
-                    {
-                        targetDevice.CreateDirectory(targetDir);
-                    }
-
-                    double preTrackPercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
-                    if (transcoder.NeedsTranscode(track.FilePath, effectiveTranscodeOptions))
-                    {
-                        string transcodePhase = ResolveTranscodePhaseText(track.FilePath);
-                        request.DetailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, sourceFileName, transcodePhase));
-                    }
-
-                    using var prepared = await transcoder.PrepareForTransferAsync(track.FilePath, effectiveTranscodeOptions, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    request.DetailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, targetFileName, "コピー中..."));
-                    destPathForCleanup = destPath;
-                    await targetDevice.UploadFileAsync(prepared.OutputFilePath, destPath, cancellationToken).ConfigureAwait(false);
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        TryCleanupIncompleteDeviceFile(targetDevice, destPath);
-                        wasCancelled = true;
-                        break;
-                    }
-
-                    destPathForCleanup = null;
-
-                    if (!string.IsNullOrEmpty(expectedFileKey) && directoryFileKeysCache.TryGetValue(targetDir, out var cachedKeys))
-                    {
-                        cachedKeys.Add(expectedFileKey);
-                    }
-
-                    successCount++;
-                    processed++;
-                    ReportProgress(request.Progress, request.DetailProgress, processed, total, targetFileName, "コピー中...");
-
-                    await TryTransferCompanionLrcToDeviceAsync(targetDevice, track.FilePath, destPath, effectiveLrcOptions, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -969,6 +978,11 @@ public class DataTransferApplicationService
                             isImport: false);
                         break;
                     }
+                }
+
+                if (boundaryViolationMessage != null)
+                {
+                    throw new InvalidOperationException(boundaryViolationMessage);
                 }
             }
 
@@ -1112,6 +1126,75 @@ public class DataTransferApplicationService
         }
 
         return paths;
+    }
+
+    private static void EnsureTransferDestinationWithinRoot(
+        ConnectedDeviceKind kind,
+        string destinationFolder,
+        string? deviceRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(destinationFolder) || ContainsParentTraversalSegment(destinationFolder))
+        {
+            throw new InvalidOperationException($"不正な転送先パスが指定されました: {destinationFolder}");
+        }
+
+        if (string.IsNullOrWhiteSpace(deviceRootPath))
+        {
+            return;
+        }
+
+        if (ContainsParentTraversalSegment(deviceRootPath)
+            || !IsPathWithinOrEqualDeviceRoot(kind, destinationFolder, deviceRootPath))
+        {
+            throw new InvalidOperationException($"デバイスルート境界外のパスへは転送できません: {destinationFolder}");
+        }
+    }
+
+    private static bool IsTransferTargetWithinBounds(
+        ConnectedDeviceKind kind,
+        string artistDir,
+        string targetDir,
+        string destPath,
+        string destinationFolder,
+        string? deviceRootPath)
+    {
+        if (!IsPathStrictlyWithinDeviceRoot(kind, artistDir, destinationFolder)
+            || !IsPathStrictlyWithinDeviceRoot(kind, targetDir, destinationFolder)
+            || !IsPathStrictlyWithinDeviceRoot(kind, destPath, destinationFolder))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(deviceRootPath)
+            && (!IsPathStrictlyWithinDeviceRoot(kind, artistDir, deviceRootPath)
+                || !IsPathStrictlyWithinDeviceRoot(kind, targetDir, deviceRootPath)
+                || !IsPathStrictlyWithinDeviceRoot(kind, destPath, deviceRootPath)))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsPathWithinOrEqualDeviceRoot(
+        ConnectedDeviceKind kind,
+        string targetPath,
+        string deviceRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath)
+            || string.IsNullOrWhiteSpace(deviceRootPath)
+            || ContainsParentTraversalSegment(targetPath)
+            || ContainsParentTraversalSegment(deviceRootPath))
+        {
+            return false;
+        }
+
+        if (kind == ConnectedDeviceKind.FileSystem)
+        {
+            return DevicePathHelper.IsPathWithinDirectory(targetPath, deviceRootPath);
+        }
+
+        return DevicePathHelper.IsDestinationWithinRootPath(targetPath, deviceRootPath);
     }
 
     private static void EnsureDeleteTargetWithinRoot(
