@@ -922,31 +922,34 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
                 LibraryTracks: libraryTracks));
 
         TopTracks.Clear();
+        long maxTrackDurationTicks = _currentSnapshot.TopTracks.Count > 0 ? _currentSnapshot.TopTracks.Max(s => s.TotalListeningDuration.Ticks) : 0L;
         int maxTrackPlays = _currentSnapshot.TopTracks.Count > 0 ? _currentSnapshot.TopTracks.Max(s => s.PlayCount) : 0;
         foreach (RankedTrackStat stat in _currentSnapshot.TopTracks)
         {
             TopTracks.Add(new LibraryStatsTrackItemViewModel(
                 stat,
-                CalculatePercent(stat.PlayCount, maxTrackPlays)));
+                CalculateRankingRatioPercent(stat.TotalListeningDuration, maxTrackDurationTicks, stat.PlayCount, maxTrackPlays)));
         }
 
         TopArtists.Clear();
+        long maxArtistDurationTicks = _currentSnapshot.TopArtists.Count > 0 ? _currentSnapshot.TopArtists.Max(s => s.TotalListeningDuration.Ticks) : 0L;
         int maxArtistPlays = _currentSnapshot.TopArtists.Count > 0 ? _currentSnapshot.TopArtists.Max(s => s.PlayCount) : 0;
         foreach (RankedArtistStat stat in _currentSnapshot.TopArtists)
         {
             TopArtists.Add(new LibraryStatsArtistItemViewModel(
                 stat,
-                CalculatePercent(stat.PlayCount, maxArtistPlays),
+                CalculateRankingRatioPercent(stat.TotalListeningDuration, maxArtistDurationTicks, stat.PlayCount, maxArtistPlays),
                 ResolveRepresentativeFilePath(stat.RepresentativeTrackId, libraryTrackMap)));
         }
 
         TopAlbums.Clear();
+        long maxAlbumDurationTicks = _currentSnapshot.TopAlbums.Count > 0 ? _currentSnapshot.TopAlbums.Max(s => s.TotalListeningDuration.Ticks) : 0L;
         int maxAlbumPlays = _currentSnapshot.TopAlbums.Count > 0 ? _currentSnapshot.TopAlbums.Max(s => s.PlayCount) : 0;
         foreach (RankedAlbumStat stat in _currentSnapshot.TopAlbums)
         {
             TopAlbums.Add(new LibraryStatsAlbumItemViewModel(
                 stat,
-                CalculatePercent(stat.PlayCount, maxAlbumPlays),
+                CalculateRankingRatioPercent(stat.TotalListeningDuration, maxAlbumDurationTicks, stat.PlayCount, maxAlbumPlays),
                 ResolveRepresentativeFilePath(stat.RepresentativeTrackId, libraryTrackMap)));
         }
 
@@ -1085,6 +1088,15 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
                 bucket.IsPeak));
         }
     }
+
+    private static double CalculateRankingRatioPercent(
+        TimeSpan duration,
+        long maxDurationTicks,
+        int playCount,
+        int maxPlayCount) =>
+        maxDurationTicks > 0
+            ? Math.Clamp(duration.Ticks * 100.0 / maxDurationTicks, 0.0, 100.0)
+            : CalculatePercent(playCount, maxPlayCount);
 
     private static double CalculatePercent(int count, int maxCount) =>
         maxCount > 0 ? Math.Clamp(count * 100.0 / maxCount, 0.0, 100.0) : 0.0;
