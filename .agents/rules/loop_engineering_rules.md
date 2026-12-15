@@ -30,9 +30,9 @@ description: AI エージェントによる自律開発ループ（ループエ�
 - **テストの改ざん禁止**:
   - 失敗したテストケースの削除、`Skip` 属性の付与、アサーション条件の弱体化・コメントアウトを行ってはなりません。
   - テストを通す目的で、仕様に反する形へプロダクションコードや既存テストの期待値を書き換えてはなりません（[test_rules.md](test_rules.md) 準拠）。
-  - 新規追加・変更したテストクラス（または混在時の全テストメソッド）には `[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` を必須付与し、`python tools/check_test_traits.py` で付与漏れ・無効値がないことを確認します。また、複数層・永続化・IPC/MCP・実 WPF 描画などの結合点を改修した場合は、単体テストに加えて結合テストおよび `tests/integration/` シナリオの要否を確認します。
+  - 新規追加・変更したテストクラス（または混在時の全テストメソッド）には `[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` を必須付与し、`python tools/check_test_traits.py --base "<BaseBranch>" --prefer-origin-base`（全件確認時は `--all`）で付与漏れ・無効値がないことを確認します。また、複数層・永続化・IPC/MCP・実 WPF 描画などの結合点を改修した場合は、単体テストに加えて結合テストおよび `tests/integration/` シナリオの要否を確認します。
 - **検証ハーネスの改ざん禁止**:
-  - タスクのスコープ外で `tools/verify_loop.ps1`、`tools/check_spec_sync.py`、`tools/check_equivalence.py`、`tools/check_license_sync.py`、`tools/check_commit_messages.py`、`tools/check_ddd_architecture.py`（および `tools/ddd_architecture_baseline.json` の上限水増し）、`tools/check_usecase_app_mapping.py`（および `tools/usecase_app_mapping_baseline.json` の無断水増し）、`tools/check_canon_guard.py`（および `-Full` 検証での `--allow-canon-edit` 等による原典保護無効化）の判定基準（警告 0 必須、Primary 仕様書チェック、ライセンス記載同期チェック、コミットメッセージ規約検証、DDD・レイヤー境界チェック、ユースケース⇔アプリケーション層対応チェック、原典無断改変検知・整合検証、エラー終了コード等）を緩和・無効化してはなりません。
+  - タスクのスコープ外で `tools/verify_loop.ps1`、`tools/check_spec_sync.py`、`tools/check_equivalence.py`、`tools/check_license_sync.py`、`tools/check_commit_messages.py`、`tools/check_ddd_architecture.py`（および `tools/ddd_architecture_baseline.json` の上限水増し）、`tools/check_usecase_app_mapping.py`（および `tools/usecase_app_mapping_baseline.json` の無断水増し）、`tools/check_canon_guard.py`（および `-Full` 検証での `--allow-canon-edit` 等による原典保護無効化）、`tools/check_test_traits.py` の判定基準（警告 0 必須、Primary 仕様書チェック、ライセンス記載同期チェック、コミットメッセージ規約検証、DDD・レイヤー境界チェック、ユースケース⇔アプリケーション層対応チェック、原典無断改変検知・整合検証、テスト Trait カテゴリ検証、エラー終了コード等）を緩和・無効化してはなりません。
 - **静的解析・コンパイラ警告の安易な抑制禁止**:
   - 根本原因を解消せず `#pragma warning disable` や `SuppressMessage` で警告を握りつぶしてはなりません（設計上やむを得ない場合は根拠を明記してレビュー対象とします）。
 
