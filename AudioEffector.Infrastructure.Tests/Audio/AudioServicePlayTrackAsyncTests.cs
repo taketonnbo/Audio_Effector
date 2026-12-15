@@ -1113,6 +1113,41 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         Assert.Equal(track2.FilePath, sut.AlbumQueue[1].FilePath);
     }
 
+    /// <summary>
+    /// 先頭曲かつリピートOFFで再生位置が3秒以下のときにPreviousAsyncを実行すると、末尾曲へ循環せず現在曲が先頭から再再生されることを検証します（CN-PLY-003）。
+    /// </summary>
+    [Fact]
+    public async Task PreviousAsync_先頭曲かつリピートOFFで再生位置3秒以下の場合_末尾曲へ循環せず現在曲が先頭から再再生される()
+    {
+        // Arrange
+        string wav1 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav2 = CreateSilentWavFile(durationSeconds: 5.0);
+        string wav3 = CreateSilentWavFile(durationSeconds: 5.0);
+        var track1 = CreateTrack(wav1, "Track 1");
+        var track2 = CreateTrack(wav2, "Track 2");
+        var track3 = CreateTrack(wav3, "Track 3");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+
+        var started = await sut.PlayPlaylistAsync([track1, track2, track3], startTrack: track1, shuffle: false, repeat: false);
+        Assert.NotNull(started);
+
+        // 再生位置を 3 秒以下（5 秒の 40% = 2.0 秒）へシーク
+        sut.SeekTo(0.4);
+        Assert.True(sut.CurrentTime.TotalSeconds > 1.0 && sut.CurrentTime.TotalSeconds <= 3.0);
+
+        // Act
+        bool moved = await sut.PreviousAsync();
+
+        // Assert - 末尾曲へ循環せず track1 が先頭から再再生され、残りキューが [track2, track3] のまま維持されること
+        Assert.True(moved);
+        Assert.Equal(track1.FilePath, sut.CurrentTrack?.FilePath);
+        Assert.True(sut.IsPlaying);
+        Assert.True(sut.CurrentTime.TotalSeconds <= 0.1);
+        Assert.Equal(2, sut.AlbumQueue.Count);
+        Assert.Equal(track2.FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(track3.FilePath, sut.AlbumQueue[1].FilePath);
+    }
+
     private sealed class CapturingOutputFactory : IAudioOutputFactory
     {
         private readonly List<NullWavePlayer> _createdPlayers = [];
