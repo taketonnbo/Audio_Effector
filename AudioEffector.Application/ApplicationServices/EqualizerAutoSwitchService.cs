@@ -122,6 +122,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         bool hasDeviceOverride,
         AudioOutputDeviceInfo? deviceOverride,
         AudioOutputDeviceInfo? defaultDeviceHint = null,
+        EqualizerPresetsCatalogChangedEvent? catalogChangeEvent = null,
         CancellationToken cancellationToken = default)
     {
         if (_disposed)
@@ -154,6 +155,12 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
             Track? track = hasTrackOverride ? trackOverride : (_audioService?.CurrentTrack ?? _lastTrack);
             AppSettings settings = await _settingsService.LoadSettingsAsync(linkedToken).ConfigureAwait(false);
+            if (catalogChangeEvent != null
+                && !IsRelevantCatalogChange(catalogChangeEvent, settings.Equalizer, _currentStatus.AppliedPresetName))
+            {
+                return _currentStatus;
+            }
+
             AudioOutputDeviceInfo? device = hasDeviceOverride
                 ? deviceOverride
                 : ResolveEffectiveOutputDevice(settings.Playback.OutputDeviceId, defaultDeviceHint);
@@ -434,12 +441,48 @@ public sealed class EqualizerAutoSwitchService : IDisposable
                 trackOverride: null,
                 hasDeviceOverride: false,
                 deviceOverride: null,
+                catalogChangeEvent: domainEvent,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
         catch (Exception)
         {
             // カタログ変更通知からの再評価失敗で呼び出し元の保存・削除・画面操作を中断させない
         }
+    }
+
+    private static bool IsRelevantCatalogChange(
+        EqualizerPresetsCatalogChangedEvent changeEvent,
+        EqualizerSettings eqSettings,
+        string? currentAppliedPresetName)
+    {
+        if (changeEvent.ChangeKind == EqualizerPresetCatalogChangeKind.Synced)
+        {
+            return true;
+        }
+
+        string? targetName = string.IsNullOrWhiteSpace(changeEvent.PresetName) ? null : changeEvent.PresetName.Trim();
+        string? previousName = string.IsNullOrWhiteSpace(changeEvent.PreviousPresetName) ? null : changeEvent.PreviousPresetName.Trim();
+        if (targetName == null && previousName == null)
+        {
+            return true;
+        }
+
+        return MatchesPresetName(currentAppliedPresetName, targetName, previousName)
+            || eqSettings.TagPresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName))
+            || eqSettings.GenrePresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName))
+            || eqSettings.DevicePresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName));
+    }
+
+    private static bool MatchesPresetName(string? candidate, string? targetName, string? previousName)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        string trimmed = candidate.Trim();
+        return (targetName != null && string.Equals(trimmed, targetName, StringComparison.OrdinalIgnoreCase))
+            || (previousName != null && string.Equals(trimmed, previousName, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

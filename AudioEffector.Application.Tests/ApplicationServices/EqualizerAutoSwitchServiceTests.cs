@@ -593,4 +593,100 @@ public sealed class EqualizerAutoSwitchServiceTests
         Assert.Equal(0, statusCountAfterDispose);
         engineMock.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    /// <summary>
+    /// 自動切替ルールからも現在適用中プリセットからも参照されていないカスタムプリセットを保存・名称変更・削除した場合、
+    /// 自動切替が再評価・強制上書きせず手動選択中の設定をそのまま維持することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task カタログ変更通知_ルール非参照カスタムプリセットの保存名称変更削除時_手動設定を上書きせず無介入であること()
+    {
+        // Arrange
+        var engineMock = new Mock<IAudioEngine>();
+        string? storedPresetsJson = null;
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync("Equalizer_CustomPresets", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => storedPresetsJson);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                string? previous = storedPresetsJson;
+                storedPresetsJson = updater(previous);
+                return !string.Equals(previous, storedPresetsJson, StringComparison.Ordinal);
+            });
+
+        var currentSettings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithGenrePresetMappings(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Jazz"] = "Rule Preset A"
+            }));
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => currentSettings);
+        settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback((Func<AppSettings, AppSettings> updater, CancellationToken _) => currentSettings = updater(currentSettings))
+            .Returns(Task.CompletedTask);
+
+        var eventBus = new InMemoryEventBus();
+        var eqService = new EqualizerApplicationService(
+            engineMock.Object,
+            settingsRepoMock.Object,
+            eventBus,
+            settingsService: settingsServiceMock.Object);
+
+        var rulePresetA = EqualizerPreset.Create10Band(
+            "Rule Preset A",
+            [1.0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1.0f],
+            isCustom: true);
+        var unrelatedPresetB = EqualizerPreset.Create10Band(
+            "Unrelated Preset B",
+            [5.0f, 4.0f, 0f, 0f, 0f, 0f, 0f, 0f, 4.0f, 5.0f],
+            isCustom: true);
+        await eqService.SaveCustomPresetAsync(rulePresetA);
+        await eqService.SaveCustomPresetAsync(unrelatedPresetB);
+
+        var track = CreateTrack(@"C:\Music\jazz.flac", "Jazz");
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TagName>());
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        using var sut = new EqualizerAutoSwitchService(
+            eqService,
+            settingsServiceMock.Object,
+            tagRepoMock.Object,
+            audioService: audioServiceMock.Object,
+            eventBus: eventBus);
+
+        // 初期評価で Rule Preset A が自動適用された後、ユーザーが手動で Unrelated Preset B を適用した状態
+        await sut.EvaluateAndApplyAsync();
+        await eqService.ApplyPresetAsync(unrelatedPresetB);
+        engineMock.Invocations.Clear();
+
+        int statusChangedCount = 0;
+        sut.StatusChanged += (_, _) => statusChangedCount++;
+
+        // Act: ルール非参照の Unrelated Preset B を上書き保存 → 名称変更 → 削除
+        var editedB = new EqualizerPreset(
+            unrelatedPresetB.Id,
+            "Unrelated Preset B",
+            EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Select((f, idx) =>
+                new FrequencyBand(f, Gain.FromDecibels(idx == 0 ? 6.0f : 0f))),
+            isCustom: true);
+        await eqService.SaveCustomPresetAsync(editedB);
+        Result<EqualizerPreset> renameResult = await eqService.RenameCustomPresetAsync("Unrelated Preset B", "Unrelated Preset B2");
+        bool deleted = await eqService.DeleteCustomPresetAsync("Unrelated Preset B2");
+
+        // Assert: 自動切替が再評価・強制上書きを行わず、手動適用中の設定が維持されていること
+        Assert.True(renameResult.IsSuccess);
+        Assert.True(deleted);
+        Assert.Equal(0, statusChangedCount);
+        Assert.Equal("Unrelated Preset B2", eqService.CurrentPreset.Name);
+        Assert.Equal(5.0f, eqService.CurrentPreset.Bands[0].Gain.Value, 3);
+        engineMock.Verify(
+            e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }
