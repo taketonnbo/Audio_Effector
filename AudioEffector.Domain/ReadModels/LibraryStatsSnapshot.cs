@@ -16,13 +16,13 @@ public sealed class LibraryStatsSnapshot
     /// <summary>KPI サマリ</summary>
     public LibraryStatsSummary Summary { get; }
 
-    /// <summary>よく聴く曲ランキング（再生回数降順）</summary>
+    /// <summary>よく聴く曲ランキング（累計再生時間降順 → 再生回数降順）</summary>
     public IReadOnlyList<RankedTrackStat> TopTracks { get; }
 
-    /// <summary>よく聴くアーティストランキング（再生回数降順）</summary>
+    /// <summary>よく聴くアーティストランキング（累計再生時間降順 → 再生回数降順）</summary>
     public IReadOnlyList<RankedArtistStat> TopArtists { get; }
 
-    /// <summary>よく聴くアルバムランキング（再生回数降順）</summary>
+    /// <summary>よく聴くアルバムランキング（累計再生時間降順 → 再生回数降順）</summary>
     public IReadOnlyList<RankedAlbumStat> TopAlbums { get; }
 
     /// <summary>日別の再生推移データ一覧</summary>

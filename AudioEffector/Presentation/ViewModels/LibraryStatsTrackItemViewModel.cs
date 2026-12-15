@@ -33,7 +33,7 @@ public sealed class LibraryStatsTrackItemViewModel
     /// <summary>累計再生時間表示文字列</summary>
     public string TotalListeningTimeDisplay { get; }
 
-    /// <summary>1 位対比の再生回数比率（0〜100）</summary>
+    /// <summary>1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</summary>
     public double RatioPercent { get; }
 
     /// <summary>元のランキング集計モデル</summary>
@@ -43,7 +43,7 @@ public sealed class LibraryStatsTrackItemViewModel
     /// <see cref="LibraryStatsTrackItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">楽曲ランキング集計モデル</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="ratioPercent">1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</param>
     public LibraryStatsTrackItemViewModel(RankedTrackStat stat, double ratioPercent = 0.0)
     {
         ArgumentNullException.ThrowIfNull(stat);
@@ -84,7 +84,7 @@ public sealed class LibraryStatsArtistItemViewModel
     /// <summary>サムネイル表示用の代表楽曲ファイルパス</summary>
     public string? RepresentativeFilePath { get; }
 
-    /// <summary>1 位対比の再生回数比率（0〜100）</summary>
+    /// <summary>1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</summary>
     public double RatioPercent { get; }
 
     /// <summary>元のランキング集計モデル</summary>
@@ -94,7 +94,7 @@ public sealed class LibraryStatsArtistItemViewModel
     /// <see cref="LibraryStatsArtistItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">アーティストランキング集計モデル</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="ratioPercent">1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</param>
     /// <param name="representativeFilePath">サムネイル表示用の代表楽曲ファイルパス</param>
     public LibraryStatsArtistItemViewModel(
         RankedArtistStat stat,
@@ -144,7 +144,7 @@ public sealed class LibraryStatsAlbumItemViewModel
     /// <summary>カバーアート表示用の代表楽曲ファイルパス</summary>
     public string? RepresentativeFilePath { get; }
 
-    /// <summary>1 位対比の再生回数比率（0〜100）</summary>
+    /// <summary>1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</summary>
     public double RatioPercent { get; }
 
     /// <summary>元のランキング集計モデル</summary>
@@ -154,7 +154,7 @@ public sealed class LibraryStatsAlbumItemViewModel
     /// <see cref="LibraryStatsAlbumItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">アルバムランキング集計モデル</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="ratioPercent">1 位対比の比率（0〜100、累計再生時間基準・0 時間時は再生回数基準）</param>
     /// <param name="representativeFilePath">カバーアート表示用の代表楽曲ファイルパス</param>
     public LibraryStatsAlbumItemViewModel(
         RankedAlbumStat stat,

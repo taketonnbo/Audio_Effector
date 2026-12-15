@@ -306,8 +306,8 @@ public sealed class LibraryStatsApplicationService
         }).ToList();
 
         var orderedTracks = normalizedStats
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalListeningDuration)
+            .OrderByDescending(x => x.TotalListeningDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenByDescending(x => x.LastPlayedAt)
             .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.TrackId.Value)
@@ -332,9 +332,11 @@ public sealed class LibraryStatsApplicationService
             .Select(g =>
             {
                 var bestTrack = g
-                    .OrderByDescending(x => x.PlayCount)
-                    .ThenByDescending(x => x.TotalListeningDuration)
+                    .OrderByDescending(x => x.TotalListeningDuration)
+                    .ThenByDescending(x => x.PlayCount)
+                    .ThenByDescending(x => x.LastPlayedAt)
                     .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => x.TrackId.Value)
                     .First();
                 return new
                 {
@@ -345,8 +347,8 @@ public sealed class LibraryStatsApplicationService
                     RepresentativeTrackId = bestTrack.TrackId,
                 };
             })
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalDuration)
+            .OrderByDescending(x => x.TotalDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -366,9 +368,11 @@ public sealed class LibraryStatsApplicationService
             .Select(g =>
             {
                 var bestTrack = g
-                    .OrderByDescending(x => x.PlayCount)
-                    .ThenByDescending(x => x.TotalListeningDuration)
+                    .OrderByDescending(x => x.TotalListeningDuration)
+                    .ThenByDescending(x => x.PlayCount)
+                    .ThenByDescending(x => x.LastPlayedAt)
                     .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => x.TrackId.Value)
                     .First();
                 return new
                 {
@@ -380,8 +384,8 @@ public sealed class LibraryStatsApplicationService
                     RepresentativeTrackId = bestTrack.TrackId,
                 };
             })
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalDuration)
+            .OrderByDescending(x => x.TotalDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenBy(x => x.AlbumTitle, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -459,8 +463,8 @@ public sealed class LibraryStatsApplicationService
                     LastPlayedAt = latest.PlayedAt,
                 };
             })
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalDuration)
+            .OrderByDescending(x => x.TotalDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenByDescending(x => x.LastPlayedAt)
             .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.TrackId.Value)
@@ -499,10 +503,12 @@ public sealed class LibraryStatsApplicationService
                     .Select(tg => new
                     {
                         TrackId = tg.Key,
+                        TotalDuration = SumDurations(tg.Select(r => r.Duration)),
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
-                    .OrderByDescending(x => x.Count)
+                    .OrderByDescending(x => x.TotalDuration)
+                    .ThenByDescending(x => x.Count)
                     .ThenByDescending(x => x.Latest)
                     .ThenBy(x => x.TrackId.Value)
                     .First();
@@ -517,8 +523,8 @@ public sealed class LibraryStatsApplicationService
                     RepresentativeTrackId = repTrack.TrackId,
                 };
             })
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalDuration)
+            .OrderByDescending(x => x.TotalDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .Take(topCount)
             .ToList();
@@ -552,10 +558,12 @@ public sealed class LibraryStatsApplicationService
                     .Select(tg => new
                     {
                         TrackId = tg.Key,
+                        TotalDuration = SumDurations(tg.Select(r => r.Duration)),
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
-                    .OrderByDescending(x => x.Count)
+                    .OrderByDescending(x => x.TotalDuration)
+                    .ThenByDescending(x => x.Count)
                     .ThenByDescending(x => x.Latest)
                     .ThenBy(x => x.TrackId.Value)
                     .First();
@@ -571,8 +579,8 @@ public sealed class LibraryStatsApplicationService
                     RepresentativeTrackId = repTrack.TrackId,
                 };
             })
-            .OrderByDescending(x => x.PlayCount)
-            .ThenByDescending(x => x.TotalDuration)
+            .OrderByDescending(x => x.TotalDuration)
+            .ThenByDescending(x => x.PlayCount)
             .ThenBy(x => x.AlbumTitle, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .Take(topCount)
