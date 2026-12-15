@@ -402,7 +402,7 @@ public class AudioService : IAudioService
     /// <summary>
     /// イコライザーの周波数帯域定義（10バンド）
     /// </summary>
-    public float[] Frequencies { get; } = { 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
+    public float[] Frequencies { get; } = [.. EqualizerPreset.STANDARD_10_BAND_FREQUENCIES];
 
     /// <summary>
     /// 現在ロード・再生対象のトラックを取得します（未選択・完全停止時は null）
