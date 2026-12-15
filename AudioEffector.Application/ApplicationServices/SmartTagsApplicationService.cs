@@ -277,9 +277,9 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// 入力中文字列に一致する既存タグのオートコンプリート候補一覧を抽出します（前方一致優先・使用件数降順）
+    /// 入力中文字列に一致する既存タグのオートコンプリート候補一覧を抽出します（非空クエリ時は前方一致優先・使用件数降順・タグ名昇順、空クエリ時は使用件数降順・タグ名昇順）
     /// </summary>
-    /// <param name="query">入力中文字列</param>
+    /// <param name="query">入力中文字列（空または空白のみの場合は全登録タグから上限件数まで抽出）</param>
     /// <param name="excludeTags">候補から除外するタグ一覧（対象曲へ付与済みのタグなど）</param>
     /// <param name="maxCount">返却する最大候補数</param>
     /// <returns>オートコンプリート候補のタグ名一覧</returns>
@@ -288,11 +288,12 @@ public sealed class SmartTagsApplicationService
         IEnumerable<string>? excludeTags = null,
         int maxCount = DefaultMaxSuggestions)
     {
-        string normalizedQuery = TagName.Normalize(query);
-        if (string.IsNullOrEmpty(normalizedQuery) || maxCount <= 0)
+        if (maxCount <= 0)
         {
             return Array.Empty<string>();
         }
+
+        string normalizedQuery = TagName.Normalize(query);
 
         var excludedSet = new HashSet<TagName>();
         if (excludeTags != null)
@@ -312,8 +313,20 @@ public sealed class SmartTagsApplicationService
             return Array.Empty<string>();
         }
 
-        return allTags
-            .Where(summary => !TagName.TryParse(summary.TagName, out TagName summaryTag) || !excludedSet.Contains(summaryTag))
+        IEnumerable<TagSummary> candidates = allTags
+            .Where(summary => !TagName.TryParse(summary.TagName, out TagName summaryTag) || !excludedSet.Contains(summaryTag));
+
+        if (string.IsNullOrEmpty(normalizedQuery))
+        {
+            return candidates
+                .OrderByDescending(summary => summary.TrackCount)
+                .ThenBy(summary => summary.TagName, StringComparer.OrdinalIgnoreCase)
+                .Take(maxCount)
+                .Select(summary => summary.TagName)
+                .ToList();
+        }
+
+        return candidates
             .Where(summary => summary.TagName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(summary => summary.TagName.StartsWith(normalizedQuery, StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(summary => summary.TrackCount)

@@ -48,7 +48,7 @@
     3. 編集スコープ切替ラジオボタン（`この曲` / `AlbumScopeLabel`）
     4. 付与済みタグチップ一覧（`WrapPanel` 折り返し、各チップに `#タグ名`＋`×` ボタン。未付与時は案内文を表示）
     5. タグ入力欄（`*`）＋`追加` ボタン（`Auto`）
-    6. オートコンプリート候補パネル（`AutocompleteSuggestionsPanel`、`HasAutocompleteSuggestions` 時のみ展開）
+    6. オートコンプリート候補パネル（`AutocompleteSuggestionsPanel`、`HasAutocompleteSuggestions` 時のみ展開。空クエリ時も既存タグがあれば上限 8 件を展開表示）
   - **下部カード（タグクラウド＆スマートミックス：4 行 `Grid` `Auto / Auto / * / Auto`）**:
     1. ヘッダー行：タイトル `タグクラウド & スマートミックス`、`[AND | OR]` セグメント切替、`クリア` ボタン
     2. ステータス行：一致曲数（`MatchedTrackCountDisplay`）＋右寄せミックス名プレビュー（`PreviewSmartMixName`）
@@ -79,7 +79,7 @@
 ## 6. インタラクション
 
 - **操作トリガー**:
-  - タグ入力欄への入力（`UpdateSourceTrigger=PropertyChanged`）で既存タグのオートコンプリート候補を即時表示し、候補クリック（`SelectSuggestionCommand`）または `Enter` キー／`追加` ボタン（`AddTagCommand`）で現在スコープ（`この曲` / `アルバム全曲`）へタグを追加する。
+  - タグ入力欄への入力（`UpdateSourceTrigger=PropertyChanged`）・空クエリ表示・スコープ切替・タグ追加／解除に連動して既存タグのオートコンプリート候補（最大 8 件、単曲スコープ時は既付与タグ除外）を即時更新・表示し、候補クリック（`SelectSuggestionCommand`）または `Enter` キー／`追加` ボタン（`AddTagCommand`）で現在スコープ（`この曲` / `アルバム全曲`）へタグを追加する。
   - 付与済みタグチップの `×` クリックで `RemoveTagCommand` を実行してタグを解除する。
   - タグクラウドチップクリック（`ToggleTagSelectionCommand`）・`AND` / `OR` 切替（`SetMatchModeCommand`）・`クリア`（`ClearSelectedTagsCommand`）で選択状態と一致曲数を即時更新する。
   - `スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
