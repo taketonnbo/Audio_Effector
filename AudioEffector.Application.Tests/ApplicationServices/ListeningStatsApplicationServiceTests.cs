@@ -412,4 +412,56 @@ public sealed class ListeningStatsApplicationServiceTests
         Assert.Empty(afterClear);
         Assert.Empty(fallbackEmpty);
     }
+
+    /// <summary>
+    /// 1 分未満楽曲の完奏による TrackPlaybackEnded 発火で累計統計・日時別イベントが正しく記録され、
+    /// 再生開始時の最近再生履歴記録（CN-STAT-002）とは独立して整合することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TrackPlaybackEnded_1分未満楽曲完奏と最近再生履歴記録_統計計上と最近再生履歴が独立して整合すること()
+    {
+        // Arrange
+        var statsRepo = new InMemoryListeningStatsRepository();
+        var recentEntries = new List<RecentTrackEntry>();
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.RecordPlayedAsync(It.IsAny<TrackId>(), It.IsAny<DateTime>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, DateTime playedAt, int? _, CancellationToken _) =>
+            {
+                recentEntries.RemoveAll(e => e.TrackId == id);
+                recentEntries.Insert(0, new RecentTrackEntry(id, playedAt));
+                return recentEntries.ToList();
+            });
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => recentEntries.ToList());
+
+        var audioMock = new Mock<IAudioService>();
+        var startedAt = new DateTime(2026, 12, 15, 9, 0, 0);
+        var completedAt = new DateTime(2026, 12, 15, 9, 0, 45);
+        using var sut = new ListeningStatsApplicationService(
+            statsRepo,
+            audioMock.Object,
+            clock: () => completedAt,
+            recentTrackRepository: recentRepoMock.Object);
+
+        var shortTrack = CreateTrack("Short Interlude", durationSeconds: 45);
+        var skippedLongTrack = CreateTrack("Skipped Long Song", durationSeconds: 240);
+
+        // Act: 両曲とも再生開始時に最近再生履歴へ記録されるが、TrackPlaybackEnded は完奏した shortTrack のみ発火
+        await sut.RecordRecentTrackAsync(shortTrack.Id, startedAt);
+        await sut.RecordRecentTrackAsync(skippedLongTrack.Id, startedAt.AddSeconds(10));
+        audioMock.Raise(a => a.TrackPlaybackEnded += null, shortTrack);
+
+        // Assert
+        TrackListeningStat? shortStat = sut.GetTrackStat(shortTrack.Id);
+        TrackListeningStat? skippedStat = sut.GetTrackStat(skippedLongTrack.Id);
+        IReadOnlyList<RecentTrackEntry> recent = await sut.GetRecentTracksAsync();
+
+        Assert.NotNull(shortStat);
+        Assert.Equal(1, shortStat!.PlayCount);
+        Assert.Equal(TimeSpan.FromSeconds(45), shortStat.TotalListeningDuration);
+        Assert.Equal(completedAt, shortStat.LastPlayedAt);
+        Assert.Null(skippedStat);
+        Assert.Single(sut.GetAllStatsSnapshot().PlayRecords);
+        Assert.Equal([skippedLongTrack.Id, shortTrack.Id], recent.Select(e => e.TrackId).ToArray());
+    }
 }
