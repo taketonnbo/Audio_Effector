@@ -203,6 +203,9 @@ internal static class DeviceStorageClientBridge
         public DeviceStorageSpace GetStorageSpace(string currentPath) => DeviceStorageSpace.Empty;
 
         public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
-            => !_mtpClient.IsConnected || exception is System.Runtime.InteropServices.COMException;
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+            return !_mtpClient.IsConnected || DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(exception);
+        }
     }
 }
