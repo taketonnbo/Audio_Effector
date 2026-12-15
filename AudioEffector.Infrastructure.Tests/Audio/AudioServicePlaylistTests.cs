@@ -1249,6 +1249,148 @@ public sealed class AudioServicePlaylistTests
         Assert.Equal(40, capturingGenerator.LastContext.PlayCounts![tracks[1].Id]);
     }
 
+    /// <summary>
+    /// リピート OFF かつ次アルバム移行なしで最終曲が末尾終了した際、
+    /// 再生状態が停止・再生キューが空となりつつ、現在再生中楽曲が最後の楽曲のまま保持され TrackChanged(null) が発火しないことを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task NextAsync_リピートOFFかつ次アルバム移行なしで末尾終了時_停止しキューが空で現在再生中楽曲が最後の楽曲のまま保持されること()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(3);
+        sut.IsRepeatEnabled = false;
+        sut.SetPlaylist(tracks, tracks[0]);
+
+        await sut.NextAsync(); // 2曲目へ
+        await sut.NextAsync(); // 3曲目（最終曲）へ
+        Assert.Equal(tracks[2].FilePath, sut.CurrentTrack?.FilePath);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Empty(sut.UserQueue);
+
+        var trackChangedEvents = new List<Track?>();
+        var playbackStateEvents = new List<bool>();
+        bool playbackStoppedRaised = false;
+        bool playlistEndedRaised = false;
+        sut.TrackChanged += t => trackChangedEvents.Add(t);
+        sut.PlaybackStateChanged += isPlaying => playbackStateEvents.Add(isPlaying);
+        sut.PlaybackStopped += () => playbackStoppedRaised = true;
+        sut.PlaylistEnded += (_, _) => playlistEndedRaised = true;
+
+        // Act: 最終曲から末尾終了へ遷移
+        var result = await sut.NextAsync();
+
+        // Assert
+        Assert.Equal(AudioEffector.Application.ApplicationServices.NextTrackResult.StoppedAtEnd, result);
+        Assert.True(playlistEndedRaised);
+        Assert.True(playbackStoppedRaised);
+        Assert.Contains(false, playbackStateEvents);
+        Assert.DoesNotContain(null, trackChangedEvents);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(tracks[2].FilePath, sut.CurrentTrack!.FilePath);
+    }
+
+    /// <summary>
+    /// リピート OFF での末尾終了時に PlaylistEnded ハンドラが単曲の次アルバムを開始した場合、
+    /// キューが空であっても新しい再生開始として検知され、停止イベントが抑止され DelegatedToPlaylistEnded が返ることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task NextAsync_リピートOFFでPlaylistEndedハンドラが単曲の次アルバムを開始した時_停止イベントを抑止しDelegatedToPlaylistEndedを返すこと()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var album1Tracks = CreateSampleTracks(2);
+        var nextAlbumSingleTrack = new Track
+        {
+            FilePath = @"C:\Music\next_album_only.mp3",
+            Title = "Next Album Single",
+            Artist = "Next Artist",
+            Album = "Next Album",
+        };
+        sut.IsRepeatEnabled = false;
+        sut.SetPlaylist(album1Tracks, album1Tracks[1]);
+
+        bool playbackStoppedRaised = false;
+        var playbackStateEvents = new List<bool>();
+        sut.PlaybackStopped += () => playbackStoppedRaised = true;
+        sut.PlaybackStateChanged += isPlaying => playbackStateEvents.Add(isPlaying);
+        sut.PlaylistEnded += (_, _) => sut.SetPlaylist([nextAlbumSingleTrack], nextAlbumSingleTrack);
+
+        // Act
+        var result = await sut.NextAsync();
+
+        // Assert
+        Assert.Equal(AudioEffector.Application.ApplicationServices.NextTrackResult.DelegatedToPlaylistEnded, result);
+        Assert.False(playbackStoppedRaised);
+        Assert.Empty(playbackStateEvents);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(nextAlbumSingleTrack.FilePath, sut.CurrentTrack!.FilePath);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+    }
+
+    /// <summary>
+    /// リピート ON 時に最終曲から次曲へ進んだ際、PlaylistEnded へ遷移せず元コレクション先頭へループ再生されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task NextAsync_リピートONで末尾到達時_元コレクション先頭へループすること()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(3);
+        sut.IsRepeatEnabled = true;
+        sut.SetPlaylist(tracks, tracks[2]); // 最終曲
+
+        bool playlistEndedRaised = false;
+        sut.PlaylistEnded += (_, _) => playlistEndedRaised = true;
+
+        // Act
+        await sut.NextAsync();
+
+        // Assert
+        Assert.False(playlistEndedRaised);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(tracks[0].FilePath, sut.CurrentTrack!.FilePath);
+        Assert.Equal(2, sut.AlbumQueue.Count);
+        Assert.Equal(tracks[1].FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(tracks[2].FilePath, sut.AlbumQueue[1].FilePath);
+    }
+
+    /// <summary>
+    /// リピート OFF での末尾終了停止後に再生（TogglePlayPause）を押した際、
+    /// 保持されている最後の楽曲が対象として安全に再再生要求されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task TogglePlayPause_リピートOFF末尾停止後に再実行時_保持された最後の楽曲が再再生対象となること()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(2);
+        sut.IsRepeatEnabled = false;
+        sut.SetPlaylist(tracks, tracks[1]); // 最終曲
+
+        var endResult = await sut.NextAsync();
+        Assert.Equal(AudioEffector.Application.ApplicationServices.NextTrackResult.StoppedAtEnd, endResult);
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+
+        Track? replayedTrack = null;
+        sut.TrackChanged += t => replayedTrack = t;
+
+        // Act: 末尾停止状態から再生ボタンを押す
+        sut.TogglePlayPause();
+
+        // Assert: 残っている最後の楽曲で再再生が開始要求されること
+        Assert.NotNull(replayedTrack);
+        Assert.Equal(tracks[1].FilePath, replayedTrack!.FilePath);
+        Assert.Equal(tracks[1].FilePath, sut.CurrentTrack?.FilePath);
+    }
+
     private sealed class ConstantPickShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
     {
         private readonly int _pickIndex;

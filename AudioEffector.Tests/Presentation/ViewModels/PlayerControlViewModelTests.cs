@@ -2410,5 +2410,44 @@ public sealed class PlayerControlViewModelTests
         Assert.False(sut.IsAlbumRepeat);
         Assert.Equal(0, sut.RepeatMode);
     }
+
+    /// <summary>
+    /// 実 AudioService 連携でリピート OFF・次アルバム移行なしの末尾終了停止が発生した際、
+    /// IsPlaying が false・各再生キューが空となりつつ CurrentTrack が最後の楽曲のまま保持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task AudioService実体連携_リピートOFF末尾終了停止時_再生状態停止かつキュー空でCurrentTrackが最後の楽曲のまま維持されること()
+    {
+        // Arrange
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(realAudioService, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            realAudioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        var t1 = new Track { FilePath = @"C:\Music\album\01.mp3", Title = "Song 1", Artist = "Artist", Album = "Album" };
+        var t2 = new Track { FilePath = @"C:\Music\album\02.mp3", Title = "Song 2", Artist = "Artist", Album = "Album" };
+        realAudioService.IsRepeatEnabled = false;
+        realAudioService.SetPlaylist([t1, t2], t1);
+
+        // 2曲目（最終曲）へ進める
+        await realAudioService.NextAsync();
+        Assert.Equal(t2.FilePath, sut.CurrentTrack?.FilePath);
+
+        // Act: 最終曲から末尾終了停止させる
+        var result = await realAudioService.NextAsync();
+
+        // Assert: 停止状態・キュー空・CurrentTrack は最後の楽曲のまま保持されること
+        Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+        Assert.False(sut.IsPlaying);
+        Assert.Empty(sut.PlayQueue);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.NotNull(sut.CurrentTrack);
+        Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+    }
 }
 

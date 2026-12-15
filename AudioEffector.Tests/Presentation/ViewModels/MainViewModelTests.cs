@@ -4160,4 +4160,93 @@ public sealed class MainViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// 実 AudioService 連携でリピート OFF かつ次アルバム自動移行が無効（または次アルバム不在）のまま末尾終了した際、
+    /// MainViewModel / PlayerControlViewModel の再生状態が停止・キューが空となりつつ CurrentTrack が最後の楽曲のまま維持されることを検証します（CN-PQ-012）。
+    /// </summary>
+    [Fact]
+    public async Task PlaylistEnded_実AudioService連携で自動移行無効または次アルバム不在時_停止かつキュー空でCurrentTrackが最後の楽曲のまま維持されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var services = new ServiceCollection();
+        var eventBus = new InMemoryEventBus();
+        var dispatcher = new ImmediateDispatcherStub();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(false)));
+
+        using var realAudioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
+        var transcodeMock = new Mock<IAudioTranscodeService>();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(dispatcher);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IAudioService>(realAudioService);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(transcodeMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+        services.AddSingleton<LibraryViewModel>();
+        services.AddSingleton<AlbumDetailViewModel>();
+        services.AddSingleton<AllSongsViewModel>();
+        services.AddSingleton<ArtistsViewModel>();
+        services.AddSingleton<RecentViewModel>();
+        services.AddSingleton<LyricsViewModel>();
+        services.AddSingleton<ListeningStatsViewModel>();
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel();
+            var t1 = new Track { FilePath = @"C:\Music\AlbumOnly\01.flac", Title = "Track 1", Album = "Album Only", Artist = "Artist 1" };
+            var t2 = new Track { FilePath = @"C:\Music\AlbumOnly\02.flac", Title = "Track 2", Album = "Album Only", Artist = "Artist 1" };
+            var album = new Album("Album Only", "Artist 1");
+            album.AddTrack(t1);
+            album.AddTrack(t2);
+
+            sut.Albums.Add(album);
+            sut.CurrentAlbum = album;
+            sut.IsAlbumRepeat = false;
+
+            realAudioService.IsRepeatEnabled = false;
+            realAudioService.SetPlaylist([t1, t2], t2); // 最終曲
+
+            // Act: 最終曲から末尾終了停止させる
+            var result = await realAudioService.NextAsync();
+
+            // Assert
+            Assert.Equal(NextTrackResult.StoppedAtEnd, result);
+            Assert.False(sut.IsPlaying);
+            Assert.NotNull(sut.PlayerControl);
+            Assert.Empty(sut.PlayerControl!.PlayQueue);
+            Assert.Empty(sut.PlayerControl.UserQueue);
+            Assert.Empty(sut.PlayerControl.AlbumQueue);
+            Assert.NotNull(sut.CurrentTrack);
+            Assert.Equal(t2.FilePath, sut.CurrentTrack!.FilePath);
+            Assert.Equal(t2.FilePath, sut.PlayerControl.CurrentTrack?.FilePath);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
 }
