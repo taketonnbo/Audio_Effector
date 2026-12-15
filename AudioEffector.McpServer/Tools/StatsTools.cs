@@ -704,7 +704,8 @@ public sealed class StatsTools
         return new PeriodListeningStatsDto(
             HasData: snapshot.HasData,
             TotalPlayCount: summary.TotalPlayCount,
-            DailyAveragePlayCount: Math.Round(summary.DailyAveragePlayCount, 2),
+            DailyAverageListeningSeconds: Math.Round(summary.DailyAverageListeningDuration.TotalSeconds, 3),
+            DailyAverageListeningDurationString: StatsDtoFormatting.FormatDuration(summary.DailyAverageListeningDuration),
             TotalListeningSeconds: Math.Round(summary.TotalListeningDuration.TotalSeconds, 3),
             TotalListeningDurationString: StatsDtoFormatting.FormatDuration(summary.TotalListeningDuration),
             UniqueTrackCount: summary.UniqueTrackCount,

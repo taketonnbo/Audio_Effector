@@ -140,8 +140,7 @@
                                            Foreground="{DynamicResource NeonCyanBrush}"
                                            Margin="0,6,0,0"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="DailyAveragePlayCountText"
-                                           Text="{Binding DailyAveragePlayCountDisplay}"
+                                <TextBlock Text="完了再生ベース集計"
                                            FontSize="11"
                                            Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                            Margin="0,4,0,0"
@@ -164,10 +163,12 @@
                                            Foreground="{DynamicResource TextForegroundBrush}"
                                            Margin="0,6,0,0"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="完了再生ベース集計"
+                                <TextBlock x:Name="DailyAverageListeningDurationText"
+                                           Text="{Binding DailyAverageListeningDurationDisplay}"
                                            FontSize="11"
                                            Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                                           Margin="0,6,0,0"/>
+                                           Margin="0,6,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
 

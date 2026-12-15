@@ -1022,4 +1022,61 @@ public sealed class LibraryStatsViewModelTests
         Assert.True(availableInAllTime);
         Assert.True(monthlySelectedInAllTime);
     }
+
+    /// <summary>
+    /// 0 再生・経過日数 1 日・複数日（今週）の各ケースで日平均再生時間表示文字列（DailyAverageListeningDurationDisplay）が
+    /// 正確にフォーマットされ、プロパティ変更通知が発行されることを検証します（CN-STAT-004）。
+    /// </summary>
+    [Fact]
+    public void DailyAverageListeningDurationDisplay_0再生と経過日数1日と複数日指定時_日平均再生時間が適切にフォーマットされること()
+    {
+        // Arrange（基準日: 2026/05/13 水曜 → 今週経過日数は 5/11〜5/13 の 3 日間）
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track track = CreateTrack("Daily Avg Song", "Avg Artist", "Avg Album", @"C:\music\daily_avg.flac", 360); // 6 分
+
+        var repo = new InMemoryListeningStatsRepository();
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [track]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        var notifiedProperties = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null)
+            {
+                notifiedProperties.Add(e.PropertyName);
+            }
+        };
+
+        // Assert 1: 0 再生時は "日平均 0分"
+        Assert.Equal("日平均 0分", sut.DailyAverageListeningDurationDisplay);
+
+        // Act 2: 当日に 1 回（6 分）再生 → 全期間では経過 1 日なので日平均 6 分 0 秒
+        listeningSvc.RecordPlaybackCompleted(track);
+        string allTimeDisplay = sut.DailyAverageListeningDurationDisplay;
+
+        // Act 3: 今週へ切替 → 5/11〜5/13 の 3 日間で累計 6 分 → 日平均 2 分 0 秒
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisWeek);
+        string thisWeekDisplay = sut.DailyAverageListeningDurationDisplay;
+
+        // Assert 2 & 3
+        Assert.Equal("日平均 6分 0秒", allTimeDisplay);
+        Assert.Equal("日平均 2分 0秒", thisWeekDisplay);
+        Assert.Contains(nameof(LibraryStatsViewModel.DailyAverageListeningDurationDisplay), notifiedProperties);
+    }
 }
