@@ -230,7 +230,53 @@ public sealed class SmartTagsApplicationServiceTests
 
         // Assert
         Assert.Equal(["Chillout", "MyChill"], suggestions);
-        Assert.Empty(emptyQuery);
+        Assert.Equal(["MyChill", "Chillout", "Chill", "Rock"], emptyQuery);
+    }
+
+    /// <summary>
+    /// 空クエリ・空白クエリ・先頭記号のみのクエリでも、使用件数降順・タグ名昇順で上限 8 件の候補を返し、
+    /// 付与済み除外および 0 件タグ非出現が守られることを検証します。
+    /// </summary>
+    [Fact]
+    public void GetAutocompleteSuggestions_空クエリおよび空白クエリ時_使用件数降順とタグ名昇順で上限8件を返し付与済みタグを除外すること()
+    {
+        // Arrange
+        var repo = new InMemoryTagRepository();
+        var sut = new SmartTagsApplicationService(repo);
+        TrackId id1 = TrackId.New();
+        TrackId id2 = TrackId.New();
+        TrackId id3 = TrackId.New();
+
+        sut.AddTagToTracks([id1, id2, id3], "Pop");
+        sut.AddTagToTracks([id1, id2], "Ambient");
+        sut.AddTagToTracks([id1, id2], "Jazz");
+        sut.AddTagToTracks([id1], "Blues");
+        sut.AddTagToTracks([id1], "Chill");
+        sut.AddTagToTracks([id1], "Drive");
+        sut.AddTagToTracks([id1], "Electro");
+        sut.AddTagToTracks([id1], "Folk");
+        sut.AddTagToTracks([id1], "House");
+        sut.AddTagToTracks([id1], "Indie");
+        sut.AddTagToTracks([id1], "RemovedTag");
+        sut.RemoveTagFromTracks([id1], "RemovedTag");
+
+        // Act
+        IReadOnlyList<string> fromEmpty = sut.GetAutocompleteSuggestions(string.Empty);
+        IReadOnlyList<string> fromNull = sut.GetAutocompleteSuggestions(null);
+        IReadOnlyList<string> fromWhitespace = sut.GetAutocompleteSuggestions("   ");
+        IReadOnlyList<string> fromHashOnly = sut.GetAutocompleteSuggestions("###");
+        IReadOnlyList<string> withExclude = sut.GetAutocompleteSuggestions(string.Empty, excludeTags: ["Pop", "chill"]);
+        IReadOnlyList<string> zeroMax = sut.GetAutocompleteSuggestions(string.Empty, maxCount: 0);
+
+        // Assert
+        string[] expectedTop8 = ["Pop", "Ambient", "Jazz", "Blues", "Chill", "Drive", "Electro", "Folk"];
+        Assert.Equal(expectedTop8, fromEmpty);
+        Assert.Equal(expectedTop8, fromNull);
+        Assert.Equal(expectedTop8, fromWhitespace);
+        Assert.Equal(expectedTop8, fromHashOnly);
+        Assert.Equal(["Ambient", "Jazz", "Blues", "Drive", "Electro", "Folk", "House", "Indie"], withExclude);
+        Assert.DoesNotContain("RemovedTag", fromEmpty);
+        Assert.Empty(zeroMax);
     }
 
     /// <summary>
