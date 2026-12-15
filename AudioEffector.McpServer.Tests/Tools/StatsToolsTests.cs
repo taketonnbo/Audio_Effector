@@ -534,6 +534,74 @@ public sealed class StatsToolsTests : IDisposable
         Assert.Equal("06:00", listening.GetProperty("dailyAverageListeningDurationString").GetString());
     }
 
+    /// <summary>
+    /// get_library_stats の期間別 TOP N ランキング（曲・アーティスト・アルバム）が累計再生時間降順で整列され、
+    /// RatioPercent が累計再生時間基準で 1 位 100%・下位単調減少となることを検証します（CN-STAT-005）。
+    /// </summary>
+    [Fact]
+    public async Task GetLibraryStatsAsync_再生回数より累計再生時間が長い項目存在時_累計再生時間降順とRatioPercentが整合すること()
+    {
+        // Arrange
+        Track shortTrack = CreateTrack(
+            "Short Song",
+            "Short Artist",
+            "Short Album",
+            Path.Combine(_tempDir, "short.flac"),
+            TimeSpan.FromMinutes(1));
+        Track longTrack = CreateTrack(
+            "Long Song",
+            "Long Artist",
+            "Long Album",
+            Path.Combine(_tempDir, "long.flac"),
+            TimeSpan.FromMinutes(10));
+        await _trackRepository.SaveRangeAsync([shortTrack, longTrack]);
+
+        // Short Song: 1分×3回 = 3分
+        _currentTime = new DateTime(2026, 5, 20, 18, 0, 0);
+        _listeningStatsService.RecordPlaybackCompleted(shortTrack);
+        _currentTime = new DateTime(2026, 5, 20, 18, 5, 0);
+        _listeningStatsService.RecordPlaybackCompleted(shortTrack);
+        _currentTime = new DateTime(2026, 5, 20, 18, 10, 0);
+        _listeningStatsService.RecordPlaybackCompleted(shortTrack);
+
+        // Long Song: 10分×1回 = 10分
+        _currentTime = new DateTime(2026, 5, 20, 19, 0, 0);
+        _listeningStatsService.RecordPlaybackCompleted(longTrack);
+
+        StatsTools sut = CreateSut();
+
+        // Act
+        CallToolResult result = await sut.GetLibraryStatsAsync(range: "all");
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        JsonElement listening = doc.RootElement.GetProperty("data").GetProperty("listening");
+        Assert.Equal("Long Artist", listening.GetProperty("topArtistName").GetString());
+        Assert.Equal(1, listening.GetProperty("topArtistPlayCount").GetInt32());
+
+        List<JsonElement> topTracks = listening.GetProperty("topTracks").EnumerateArray().ToList();
+        Assert.Equal(2, topTracks.Count);
+        Assert.Equal("Long Song", topTracks[0].GetProperty("title").GetString());
+        Assert.Equal(100.0, topTracks[0].GetProperty("ratioPercent").GetDouble());
+        Assert.Equal("Short Song", topTracks[1].GetProperty("title").GetString());
+        Assert.Equal(30.0, topTracks[1].GetProperty("ratioPercent").GetDouble());
+
+        List<JsonElement> topArtists = listening.GetProperty("topArtists").EnumerateArray().ToList();
+        Assert.Equal(2, topArtists.Count);
+        Assert.Equal("Long Artist", topArtists[0].GetProperty("artistName").GetString());
+        Assert.Equal(100.0, topArtists[0].GetProperty("ratioPercent").GetDouble());
+        Assert.Equal("Short Artist", topArtists[1].GetProperty("artistName").GetString());
+        Assert.Equal(30.0, topArtists[1].GetProperty("ratioPercent").GetDouble());
+
+        List<JsonElement> topAlbums = listening.GetProperty("topAlbums").EnumerateArray().ToList();
+        Assert.Equal(2, topAlbums.Count);
+        Assert.Equal("Long Album", topAlbums[0].GetProperty("albumTitle").GetString());
+        Assert.Equal(100.0, topAlbums[0].GetProperty("ratioPercent").GetDouble());
+        Assert.Equal("Short Album", topAlbums[1].GetProperty("albumTitle").GetString());
+        Assert.Equal(30.0, topAlbums[1].GetProperty("ratioPercent").GetDouble());
+    }
+
     private StatsTools CreateSut() =>
         new(
             _listeningStatsService,
