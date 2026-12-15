@@ -1268,4 +1268,164 @@ public sealed class DataTransferApplicationServiceTests
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    /// <summary>
+    /// MTP 通常転送中に Media Foundation 起因の COMException（0xC00Dxxxx、直接およびネスト）が音声変換で発生しても、
+    /// 全体転送を中断せず該当曲のみ失敗記録して後続曲の転送を継続することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksAsync_MTP変換でMediaFoundation起因COMException発生時_1曲失敗記録して後続曲の転送を継続すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_MtpMfContinue_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            string track1Path = Path.Combine(tempRoot, "01_BrokenDirect.flac");
+            string track2Path = Path.Combine(tempRoot, "02_BrokenNested.flac");
+            string track3Path = Path.Combine(tempRoot, "03_Valid.mp3");
+            File.WriteAllText(track1Path, "broken-flac-1");
+            File.WriteAllText(track2Path, "broken-flac-2");
+            File.WriteAllText(track3Path, "valid-mp3");
+
+            var track1 = new Track { Title = "Broken Direct", Artist = "Artist", Album = "Album", FilePath = track1Path };
+            var track2 = new Track { Title = "Broken Nested", Artist = "Artist", Album = "Album", FilePath = track2Path };
+            var track3 = new Track { Title = "Valid Song", Artist = "Artist", Album = "Album", FilePath = track3Path };
+
+            var mfDirect = (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
+                unchecked((int)0xC00D36B4))!;
+            var mfNested = new InvalidOperationException(
+                "Audio transcode failed",
+                (Exception)Activator.CreateInstance(
+                    typeof(System.Runtime.InteropServices.COMException),
+                    "MF_E_INVALIDMEDIATYPE",
+                    unchecked((int)0xC00D36B4))!);
+
+            var uploadedDestinations = new List<string>();
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockClient.Setup(c => c.FileExists(It.IsAny<string>())).Returns(false);
+            mockClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+            mockClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => uploadedDestinations.Add(dest))
+                .Returns(Task.CompletedTask);
+            mockClient.Setup(c => c.IsFatalTransferException(It.IsAny<string>(), It.IsAny<Exception>()))
+                .Returns<string, Exception>((_, ex) => !mockClient.Object.IsConnected || DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(ex));
+
+            var mockTranscoder = new Mock<IAudioTranscodeService>();
+            mockTranscoder.Setup(t => t.NeedsTranscode(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+                .Returns<string, AudioTranscodeOptions>((p, _) => p.EndsWith(".flac", StringComparison.OrdinalIgnoreCase));
+            mockTranscoder.Setup(t => t.ResolveTargetFileName(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+                .Returns<string, AudioTranscodeOptions>((p, _) => Path.GetFileName(p));
+            mockTranscoder.Setup(t => t.PrepareForTransferAsync(track1Path, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(mfDirect);
+            mockTranscoder.Setup(t => t.PrepareForTransferAsync(track2Path, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(mfNested);
+            mockTranscoder.Setup(t => t.PrepareForTransferAsync(track3Path, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(TranscodedAudioResult.Passthrough(track3Path));
+
+            var mockRepo = new Mock<IDeviceTransferGateway>();
+            var sut = new DataTransferApplicationService(mockRepo.Object, audioTranscodeService: mockTranscoder.Object);
+
+            // Act
+            var summary = await sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track1, track2, track3 },
+                    @"\Music",
+                    TranscodeOptions: new AudioTranscodeOptions { ConvertFlacToMp3 = true },
+                    TargetDevice: mockClient.Object));
+
+            // Assert
+            Assert.False(summary.WasAbortedByFatalError);
+            Assert.Null(summary.FatalErrorMessage);
+            Assert.Equal(1, summary.SuccessCount);
+            Assert.Equal(2, summary.FailedItems.Count);
+            Assert.All(summary.FailedItems, item => Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, item.ErrorReason));
+            Assert.Single(uploadedDestinations);
+            Assert.EndsWith("03_Valid.mp3", uploadedDestinations[0], StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// MTP 逆取り込み中に Media Foundation 起因の COMException（0xC00Dxxxx）が発生しても全体取り込みを中断せず後続曲を継続し、
+    /// MTP 通信切断系 COMException 発生時は安全中断することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task ImportTracksFromDeviceAsync_MTPでMediaFoundation起因COMException発生時_後続曲を継続し切断時のみ中断すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_MtpImportMf_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var album = new DeviceAlbum("Album", "Artist", @"\Music\Artist\Album");
+            var track1 = new DeviceTrack("01_MfError.m4a", "Artist", "Album", @"\Music\Artist\Album\01_MfError.m4a");
+            var track2 = new DeviceTrack("02_Valid.mp3", "Artist", "Album", @"\Music\Artist\Album\02_Valid.mp3");
+            var track3 = new DeviceTrack("03_Disconnect.mp3", "Artist", "Album", @"\Music\Artist\Album\03_Disconnect.mp3");
+            var track4 = new DeviceTrack("04_NotExecuted.mp3", "Artist", "Album", @"\Music\Artist\Album\04_NotExecuted.mp3");
+
+            var mfEx = (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
+                unchecked((int)0xC00D36B4))!;
+            var disconnectEx = (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "WPD_E_DEVICE_NOT_CONNECTED",
+                unchecked((int)0x8007048F))!;
+            var downloadedPaths = new List<string>();
+
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.FileExists(It.IsAny<string>())).Returns(true);
+            mockClient.Setup(c => c.DownloadFileAsync(track1.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(mfEx);
+            mockClient.Setup(c => c.DownloadFileAsync(track2.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => downloadedPaths.Add(dest))
+                .Returns(Task.CompletedTask);
+            mockClient.Setup(c => c.DownloadFileAsync(track3.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(disconnectEx);
+            mockClient.Setup(c => c.DownloadFileAsync(track4.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => downloadedPaths.Add(dest))
+                .Returns(Task.CompletedTask);
+            mockClient.Setup(c => c.IsFatalTransferException(It.IsAny<string>(), It.IsAny<Exception>()))
+                .Returns<string, Exception>((_, ex) => !mockClient.Object.IsConnected || DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(ex));
+
+            var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+            // Act
+            var summary = await sut.ImportTracksFromDeviceAsync(
+                mockClient.Object,
+                @"\Music",
+                new[] { (album, track1), (album, track2), (album, track3), (album, track4) },
+                tempRoot);
+
+            // Assert: 1 曲目（MF 起因 COMException）は個別エラーとして継続し 2 曲目が成功、3 曲目（切断系 COMException）で安全中断し 4 曲目は未実行
+            Assert.True(summary.WasAbortedByFatalError);
+            Assert.NotNull(summary.FatalErrorMessage);
+            Assert.Contains("取り込みを中断しました。", summary.FatalErrorMessage);
+            Assert.Equal(1, summary.SuccessCount);
+            Assert.Equal(2, summary.FailedItems.Count);
+            Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, summary.FailedItems[0].ErrorReason);
+            Assert.Equal(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, summary.FailedItems[1].ErrorReason);
+            Assert.Single(downloadedPaths);
+            mockClient.Verify(
+                c => c.DownloadFileAsync(track4.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }
