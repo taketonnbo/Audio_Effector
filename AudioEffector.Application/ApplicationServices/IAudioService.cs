@@ -461,6 +461,15 @@ public interface IAudioService : IDisposable
     }
 
     /// <summary>
+    /// 排他モードや DoP 出力の初期化失敗等により段階的自動フォールバックが発生した際に発生するイベント（通知用メッセージ）
+    /// </summary>
+    event Action<string>? OutputFallbackOccurred
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
     /// 最新の再生波形スナップショットからオンデマンドでFFT振幅を計算し、呼び出し側が事前確保したバッファへ書き込みます（オーディオスレッド非干渉・ゼロアロケーション）
     /// </summary>
     /// <param name="destination">FFT振幅値の書き込み先バッファ（長さはFFT長の半分、既定512）</param>
