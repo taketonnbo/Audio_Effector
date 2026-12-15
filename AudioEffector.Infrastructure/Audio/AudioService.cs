@@ -2689,7 +2689,6 @@ public class AudioService : IAudioService
                     {
                         if (ReferenceEquals(sender, _outputDevice))
                         {
-                            PausePlaybackDurationSegmentLocked();
                             StopInternal();
                             _hasUnnotifiedOutputRelease = false;
                         }
@@ -2704,6 +2703,8 @@ public class AudioService : IAudioService
 
     private void StopInternal()
     {
+        PausePlaybackDurationSegmentLocked();
+
         IWavePlayer? outputDevice = _outputDevice;
         Volatile.Write(ref _outputDevice, null);
         if (outputDevice != null)
