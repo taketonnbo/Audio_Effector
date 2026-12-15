@@ -808,11 +808,11 @@ public sealed class LibraryStatsViewModelTests
         sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisWeek);
         LibraryStatsChartBarViewModel saturdayTrendBar = sut.TrendBars.Single(b => b.Label == "05/16");
 
-        // Assert
+        // Assert（t1: 180秒×2回=360秒、t2: 240秒×1回=240秒 → 累計再生時間比率 240/360 = 66.67%）
         Assert.Equal(100.0, topTrack1Ratio, precision: 2);
-        Assert.Equal(50.0, topTrack2Ratio, precision: 2);
+        Assert.Equal(200.0 / 3.0, topTrack2Ratio, precision: 2);
         Assert.Equal(100.0, topArtist1Ratio, precision: 2);
-        Assert.Equal(50.0, topArtist2Ratio, precision: 2);
+        Assert.Equal(200.0 / 3.0, topArtist2Ratio, precision: 2);
         Assert.Equal(@"C:\music\a1.flac", artist1RepPath);
         Assert.Equal(@"C:\music\a1.flac", album1RepPath);
 
@@ -1078,5 +1078,70 @@ public sealed class LibraryStatsViewModelTests
         Assert.Equal("日平均 6分 0秒", allTimeDisplay);
         Assert.Equal("日平均 2分 0秒", thisWeekDisplay);
         Assert.Contains(nameof(LibraryStatsViewModel.DailyAverageListeningDurationDisplay), notifiedProperties);
+    }
+
+    /// <summary>
+    /// 再生回数は少ないが累計再生時間が長い項目が 1 位となり、曲・アーティスト・アルバム各ランキングの
+    /// ゲージ比率（RatioPercent）が第 1 キーの累計再生時間基準で 1 位 100%・下位単調減少となることを検証します（CN-STAT-005）。
+    /// </summary>
+    [Fact]
+    public void TopRankings_再生回数より累計再生時間が長い項目存在時_累計再生時間降順と1位対比比率ゲージが整合すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track longTrack = CreateTrack("Long Track", "Artist Long", "Album Long", @"C:\music\long.flac", seconds: 600); // 10 分
+        Track shortTrack = CreateTrack("Short Track", "Artist Short", "Album Short", @"C:\music\short.flac", seconds: 60); // 1 分
+
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                // Short Track: 1分×3回 = 3分
+                TrackPlayRecord.FromTrack(shortTrack, now.AddHours(-4)),
+                TrackPlayRecord.FromTrack(shortTrack, now.AddHours(-3)),
+                TrackPlayRecord.FromTrack(shortTrack, now.AddHours(-2)),
+                // Long Track: 10分×1回 = 10分
+                TrackPlayRecord.FromTrack(longTrack, now.AddHours(-1)),
+            ]);
+
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [longTrack, shortTrack]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        // Assert: 曲ランキング
+        Assert.Equal(2, sut.TopTracks.Count);
+        Assert.Equal("Long Track", sut.TopTracks[0].Title);
+        Assert.Equal(100.0, sut.TopTracks[0].RatioPercent, precision: 2);
+        Assert.Equal("Short Track", sut.TopTracks[1].Title);
+        Assert.Equal(30.0, sut.TopTracks[1].RatioPercent, precision: 2);
+
+        // Assert: アーティストランキング
+        Assert.Equal(2, sut.TopArtists.Count);
+        Assert.Equal("Artist Long", sut.TopArtists[0].ArtistName);
+        Assert.Equal(100.0, sut.TopArtists[0].RatioPercent, precision: 2);
+        Assert.Equal("Artist Short", sut.TopArtists[1].ArtistName);
+        Assert.Equal(30.0, sut.TopArtists[1].RatioPercent, precision: 2);
+
+        // Assert: アルバムランキング
+        Assert.Equal(2, sut.TopAlbums.Count);
+        Assert.Equal("Album Long", sut.TopAlbums[0].AlbumTitle);
+        Assert.Equal(100.0, sut.TopAlbums[0].RatioPercent, precision: 2);
+        Assert.Equal("Album Short", sut.TopAlbums[1].AlbumTitle);
+        Assert.Equal(30.0, sut.TopAlbums[1].RatioPercent, precision: 2);
     }
 }
