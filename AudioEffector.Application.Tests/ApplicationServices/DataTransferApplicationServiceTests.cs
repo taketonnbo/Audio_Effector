@@ -1371,11 +1371,17 @@ public sealed class DataTransferApplicationServiceTests
             var album = new DeviceAlbum("Album", "Artist", @"\Music\Artist\Album");
             var track1 = new DeviceTrack("01_MfError.m4a", "Artist", "Album", @"\Music\Artist\Album\01_MfError.m4a");
             var track2 = new DeviceTrack("02_Valid.mp3", "Artist", "Album", @"\Music\Artist\Album\02_Valid.mp3");
+            var track3 = new DeviceTrack("03_Disconnect.mp3", "Artist", "Album", @"\Music\Artist\Album\03_Disconnect.mp3");
+            var track4 = new DeviceTrack("04_NotExecuted.mp3", "Artist", "Album", @"\Music\Artist\Album\04_NotExecuted.mp3");
 
             var mfEx = (Exception)Activator.CreateInstance(
                 typeof(System.Runtime.InteropServices.COMException),
                 "MF_E_UNSUPPORTED_BYTESTREAM_TYPE",
                 unchecked((int)0xC00D36B4))!;
+            var disconnectEx = (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "WPD_E_DEVICE_NOT_CONNECTED",
+                unchecked((int)0x8007048F))!;
             var downloadedPaths = new List<string>();
 
             var mockClient = new Mock<IDeviceStorageClient>();
@@ -1387,6 +1393,11 @@ public sealed class DataTransferApplicationServiceTests
             mockClient.Setup(c => c.DownloadFileAsync(track2.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Callback<string, string, CancellationToken>((_, dest, _) => downloadedPaths.Add(dest))
                 .Returns(Task.CompletedTask);
+            mockClient.Setup(c => c.DownloadFileAsync(track3.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(disconnectEx);
+            mockClient.Setup(c => c.DownloadFileAsync(track4.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => downloadedPaths.Add(dest))
+                .Returns(Task.CompletedTask);
             mockClient.Setup(c => c.IsFatalTransferException(It.IsAny<string>(), It.IsAny<Exception>()))
                 .Returns<string, Exception>((_, ex) => !mockClient.Object.IsConnected || DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(ex));
 
@@ -1396,16 +1407,21 @@ public sealed class DataTransferApplicationServiceTests
             var summary = await sut.ImportTracksFromDeviceAsync(
                 mockClient.Object,
                 @"\Music",
-                new[] { (album, track1), (album, track2) },
+                new[] { (album, track1), (album, track2), (album, track3), (album, track4) },
                 tempRoot);
 
-            // Assert
-            Assert.False(summary.WasAbortedByFatalError);
-            Assert.Null(summary.FatalErrorMessage);
+            // Assert: 1 曲目（MF 起因 COMException）は個別エラーとして継続し 2 曲目が成功、3 曲目（切断系 COMException）で安全中断し 4 曲目は未実行
+            Assert.True(summary.WasAbortedByFatalError);
+            Assert.NotNull(summary.FatalErrorMessage);
+            Assert.Contains("取り込みを中断しました。", summary.FatalErrorMessage);
             Assert.Equal(1, summary.SuccessCount);
-            var failed = Assert.Single(summary.FailedItems);
-            Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, failed.ErrorReason);
+            Assert.Equal(2, summary.FailedItems.Count);
+            Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, summary.FailedItems[0].ErrorReason);
+            Assert.Equal(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, summary.FailedItems[1].ErrorReason);
             Assert.Single(downloadedPaths);
+            mockClient.Verify(
+                c => c.DownloadFileAsync(track4.Path, It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Never);
         }
         finally
         {
