@@ -22,7 +22,23 @@ public sealed class SmartTagsApplicationService
     /// </summary>
     public const int DefaultMaxSuggestions = 8;
 
+    /// <summary>
+    /// スマートミックス生成の最大曲数既定値。
+    /// </summary>
+    public const int DEFAULT_MAX_TRACKS = 30;
+
+    /// <summary>
+    /// スマートミックス生成の最大曲数下限値。
+    /// </summary>
+    public const int MIN_MAX_TRACKS = 1;
+
+    /// <summary>
+    /// スマートミックス生成の最大曲数上限値。
+    /// </summary>
+    public const int MAX_MAX_TRACKS = 200;
+
     private readonly ITagRepository _tagRepository;
+    private readonly PlaylistApplicationService? _playlistService;
     private readonly Func<int, int> _nextRandomInt;
 
     /// <summary>
@@ -38,8 +54,23 @@ public sealed class SmartTagsApplicationService
     public SmartTagsApplicationService(
         ITagRepository tagRepository,
         Func<int, int>? nextRandomInt = null)
+        : this(tagRepository, playlistService: null, nextRandomInt: nextRandomInt)
+    {
+    }
+
+    /// <summary>
+    /// <see cref="SmartTagsApplicationService"/> をプレイリスト保存機能付きで初期化します
+    /// </summary>
+    /// <param name="tagRepository">カスタムタグ永続化リポジトリ</param>
+    /// <param name="playlistService">スマートミックスのユーザープレイリスト保存に使用するプレイリストアプリケーションサービス（任意）</param>
+    /// <param name="nextRandomInt">シャッフル時の乱数生成関数（0 以上 maxExclusive 未満。未指定時は <see cref="Random.Shared"/> を使用）</param>
+    public SmartTagsApplicationService(
+        ITagRepository tagRepository,
+        PlaylistApplicationService? playlistService,
+        Func<int, int>? nextRandomInt = null)
     {
         _tagRepository = tagRepository ?? throw new ArgumentNullException(nameof(tagRepository));
+        _playlistService = playlistService;
         _nextRandomInt = nextRandomInt ?? (maxExclusive => Random.Shared.Next(maxExclusive));
     }
 
@@ -429,6 +460,118 @@ public sealed class SmartTagsApplicationService
         }
 
         return shuffled;
+    }
+
+    /// <summary>
+    /// 拡張条件（除外タグ・最大曲数上限・新規ユーザープレイリスト保存）を適用してスマートミックスを生成します
+    /// </summary>
+    /// <param name="request">拡張スマートミックス生成リクエスト</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>抽出楽曲一覧・一致総数・提案プレイリスト名・保存結果を含む生成結果</returns>
+    public async Task<SmartMixResult> GenerateSmartMixAsync(
+        SmartMixRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (request.MaxTracks < MIN_MAX_TRACKS || request.MaxTracks > MAX_MAX_TRACKS)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.MaxTracks,
+                $"maxTracks は {MIN_MAX_TRACKS}〜{MAX_MAX_TRACKS} の範囲で指定してください。");
+        }
+
+        string? normalizedPlaylistName = null;
+        if (request.PlaylistName is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.PlaylistName))
+            {
+                throw new ArgumentException(
+                    "playlistName に空または空白のみの文字列は指定できません（自動生成する場合は省略してください）。",
+                    nameof(request));
+            }
+
+            normalizedPlaylistName = request.PlaylistName.Trim();
+            if (normalizedPlaylistName.Length > PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH)
+            {
+                throw new ArgumentException(
+                    $"playlistName は {PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH} 文字以内で指定してください。",
+                    nameof(request));
+            }
+        }
+
+        List<string> normalizedIncludeTags = request.IncludeTags is null
+            ? new List<string>()
+            : NormalizeDistinctTags(request.IncludeTags).Select(t => t.Value).ToList();
+
+        List<string> normalizedExcludeTags = request.ExcludeTags is null
+            ? new List<string>()
+            : NormalizeDistinctTags(request.ExcludeTags).Select(t => t.Value).ToList();
+
+        IReadOnlyList<Track> candidates = GenerateShuffledMix(
+            request.LibraryTracks,
+            normalizedIncludeTags,
+            request.MatchMode);
+
+        IReadOnlyList<Track> filteredCandidates = candidates;
+        if (normalizedExcludeTags.Count > 0 && candidates.Count > 0)
+        {
+            IReadOnlyList<Track> excludedTracks = FilterTracks(
+                candidates,
+                normalizedExcludeTags,
+                TagMatchMode.Or);
+
+            if (excludedTracks.Count > 0)
+            {
+                var excludedTrackIds = new HashSet<TrackId>(excludedTracks.Select(t => t.Id));
+                filteredCandidates = candidates
+                    .Where(t => !excludedTrackIds.Contains(t.Id))
+                    .ToList();
+            }
+        }
+
+        int totalMatchedCount = filteredCandidates.Count;
+        List<Track> selectedTracks = filteredCandidates.Take(request.MaxTracks).ToList();
+        string suggestedPlaylistName = SmartTagsMixHelper.BuildSmartMixPlaylistName(
+            normalizedIncludeTags,
+            request.MatchMode);
+
+        UserPlaylist? savedPlaylist = null;
+        if (request.SaveAsPlaylist && selectedTracks.Count > 0)
+        {
+            if (_playlistService is null)
+            {
+                throw new InvalidOperationException(
+                    "スマートミックスのプレイリスト保存には PlaylistApplicationService の注入が必要です。");
+            }
+
+            string effectiveName = normalizedPlaylistName ?? suggestedPlaylistName;
+            if (effectiveName.Length > PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH)
+            {
+                effectiveName = effectiveName[..PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH].TrimEnd();
+            }
+
+            PlaylistCreationResult created = await _playlistService
+                .CreatePlaylistAsync(
+                    effectiveName,
+                    initialTrackIds: null,
+                    initialFilePaths: null,
+                    initialTracks: selectedTracks,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            savedPlaylist = created.Playlist;
+        }
+
+        return new SmartMixResult(
+            Tracks: selectedTracks,
+            TotalMatchedCount: totalMatchedCount,
+            NormalizedIncludeTags: normalizedIncludeTags,
+            NormalizedExcludeTags: normalizedExcludeTags,
+            SuggestedPlaylistName: suggestedPlaylistName,
+            SavedPlaylist: savedPlaylist);
     }
 
     private static List<TagName> NormalizeDistinctTags(IEnumerable<string> rawTags)
