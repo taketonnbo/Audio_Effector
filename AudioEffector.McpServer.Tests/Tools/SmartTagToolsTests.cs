@@ -617,6 +617,67 @@ public sealed class SmartTagToolsTests : IDisposable
         Assert.Equal(["CustomTag"], _smartTagsService.GetTagsForTrack(track.Id));
     }
 
+    /// <summary>
+    /// generate_smart_mix でプレイリスト名がトリム後 100 文字なら保存成功し、101 文字なら INVALID_PARAMETER（maxLength: 100）、自動生成名が 100 文字超の場合は 100 文字へ切り詰められることを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public async Task GenerateSmartMixAsync_プレイリスト名文字数境界_トリム後100文字は成功し101文字は拒否され自動生成名超過時は100文字へ切り詰められる()
+    {
+        // Arrange
+        Track track = CreateTrack("Boundary Mix Track", "Artist B", "Album B", @"C:\Music\boundary_mix.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        string longTag1 = new('a', 60);
+        string longTag2 = new('b', 60);
+        _smartTagsService.AddTagToTracks([track.Id], longTag1);
+        _smartTagsService.AddTagToTracks([track.Id], longTag2);
+
+        SmartTagTools sut = CreateSut();
+        string exact100 = new('M', 100);
+        string padded100 = $"  {exact100}  ";
+        string over101 = new('N', 101);
+
+        // Act
+        CallToolResult exactRes = await sut.GenerateSmartMixAsync(
+            includeTags: [longTag1],
+            saveAsPlaylist: true,
+            playlistName: padded100);
+        CallToolResult overRes = await sut.GenerateSmartMixAsync(
+            includeTags: [longTag1],
+            saveAsPlaylist: true,
+            playlistName: over101);
+        CallToolResult autoTruncatedRes = await sut.GenerateSmartMixAsync(
+            includeTags: [longTag1, longTag2],
+            saveAsPlaylist: true,
+            playlistName: null);
+
+        // Assert
+        Assert.False(exactRes.IsError ?? false);
+        using (JsonDocument doc = ParsePayload(exactRes))
+        {
+            JsonElement data = doc.RootElement.GetProperty("data");
+            Assert.True(data.GetProperty("savedAsPlaylist").GetBoolean());
+            Assert.Equal(exact100, data.GetProperty("savedPlaylistName").GetString());
+        }
+
+        Assert.True(overRes.IsError ?? false);
+        using (JsonDocument doc = ParsePayload(overRes))
+        {
+            JsonElement error = doc.RootElement.GetProperty("error");
+            Assert.Equal(McpErrorCodes.INVALID_PARAMETER, error.GetProperty("code").GetString());
+            Assert.Equal(100, error.GetProperty("details").GetProperty("maxLength").GetInt32());
+        }
+
+        Assert.False(autoTruncatedRes.IsError ?? false);
+        using (JsonDocument doc = ParsePayload(autoTruncatedRes))
+        {
+            JsonElement data = doc.RootElement.GetProperty("data");
+            Assert.True(data.GetProperty("savedAsPlaylist").GetBoolean());
+            string savedName = data.GetProperty("savedPlaylistName").GetString()!;
+            Assert.True(savedName.Length <= 100);
+            Assert.Equal(100, savedName.Length);
+        }
+    }
+
     private SmartTagTools CreateSut(
         IPlaybackControlGateway? playbackGateway = null,
         IDataDirectoryProvider? dataDirectoryProvider = null)

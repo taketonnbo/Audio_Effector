@@ -20,7 +20,7 @@ public class PlaylistApplicationService
     /// <summary>
     /// プレイリスト名の最大文字数。
     /// </summary>
-    public const int MAX_PLAYLIST_NAME_LENGTH = 200;
+    public const int MAX_PLAYLIST_NAME_LENGTH = UserPlaylist.MaxNameLength;
 
     private readonly IPlaylistRepository _playlistRepository;
     private readonly ITrackRepository _trackRepository;

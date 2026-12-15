@@ -625,8 +625,69 @@ public sealed class AudioApplicationServiceTests
         mockAudioService.Verify(a => a.MoveAlbumQueueItem(1, 0), Times.Once);
         mockAudioService.Verify(a => a.MoveAlbumQueueItemToUserQueue(0, 2), Times.Once);
         mockAudioService.Verify(a => a.ClearUserQueue(), Times.Once);
-        mockAudioService.Verify(a => a.Stop(false), Times.Once);
-        mockAudioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), null), Times.Once);
+        mockAudioService.Verify(a => a.ClearQueue(), Times.Once);
+        mockAudioService.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        mockAudioService.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
+    }
+
+    /// <summary>
+    /// IAudioService 委譲経路で ClearQueueAsync を実行した際、再生を停止せず Stopped イベントも発行せずに ClearQueue のみを委譲することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ClearQueueAsync_IAudioService委譲あり_再生停止やStoppedイベントを発火せずClearQueueのみ委譲する()
+    {
+        // Arrange
+        var playingTrack = CreateTestTrack("Playing");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns(playingTrack);
+        mockAudioService.SetupGet(a => a.IsPlaying).Returns(true);
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationServiceFactory.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var result = await sut.ClearQueueAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.Equal(PlaybackState.Playing, sut.CurrentState);
+        mockAudioService.Verify(a => a.ClearQueue(), Times.Once);
+        mockAudioService.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        mockAudioService.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
+        mockEventBus.Verify(
+            e => e.PublishAsync(It.IsAny<PlaybackStateChangedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// IAudioEngine 直接経路で ClearQueueAsync を実行した際、現在再生中楽曲と再生状態を維持したままキューのみをクリアすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ClearQueueAsync_IAudioEngine経路_現在再生中楽曲と再生状態を維持したままキューのみクリアする()
+    {
+        // Arrange
+        var track1 = CreateTestTrack("Playing");
+        var track2 = CreateTestTrack("Queued");
+        var mockEngine = new Mock<IAudioEngine>();
+        mockEngine.SetupGet(e => e.CurrentState).Returns(PlaybackState.Playing);
+        var mockRepo = new Mock<ITrackRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new AudioApplicationService(mockEngine.Object, mockRepo.Object, mockEventBus.Object);
+        await sut.PlayCollectionAsync([track1, track2]);
+        mockEventBus.Invocations.Clear();
+
+        // Act
+        var result = await sut.ClearQueueAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Empty(sut.PlaybackQueue);
+        Assert.Same(track1, sut.CurrentTrack);
+        Assert.Equal(PlaybackState.Playing, sut.CurrentState);
+        mockEngine.Verify(e => e.StopAsync(It.IsAny<CancellationToken>()), Times.Never);
+        mockEventBus.Verify(
+            e => e.PublishAsync(It.IsAny<PlaybackStateChangedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     /// <summary>

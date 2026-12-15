@@ -384,4 +384,38 @@ public sealed class JsonPlaylistRepositoryTests : IDisposable
         Assert.Equal("元のプレイリスト", fromSameInstance[0].Name);
         Assert.Equal(original.Id, Assert.Single(fromAnotherInstance).Id);
     }
+
+    /// <summary>
+    /// 過去バージョンで 100 文字超過の名称が保存されていた JSON を読み込んだ場合、例外を送出せず 100 文字以内へ正規化して復元することを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public async Task GetAllAsync_100文字超過の旧永続化データ読み込み_100文字以内に正規化されて復元されること()
+    {
+        // Arrange
+        var legacyId = Guid.NewGuid();
+        string legacyLongName = new('L', 150);
+        string json = $$"""
+            [
+              {
+                "Id": "{{legacyId}}",
+                "Name": "{{legacyLongName}}",
+                "TrackIds": [],
+                "CreatedAt": "2026-01-01T00:00:00Z",
+                "UpdatedAt": "2026-01-01T00:00:00Z"
+              }
+            ]
+            """;
+        await File.WriteAllTextAsync(_testFilePath, json);
+
+        using var sut = CreateSut();
+
+        // Act
+        var playlists = await sut.GetAllAsync();
+
+        // Assert
+        UserPlaylist restored = Assert.Single(playlists);
+        Assert.Equal(PlaylistId.From(legacyId), restored.Id);
+        Assert.Equal(UserPlaylist.MaxNameLength, restored.Name.Length);
+        Assert.Equal(new string('L', UserPlaylist.MaxNameLength), restored.Name);
+    }
 }

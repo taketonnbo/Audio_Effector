@@ -1209,16 +1209,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         ToggleMuteCommand = new RelayCommand(_ => ToggleMute());
         IncreaseVolumeCommand = new RelayCommand(_ => IncreaseVolume());
         DecreaseVolumeCommand = new RelayCommand(_ => DecreaseVolume());
-        PlayTrackCommand = new RelayCommand(o => PlayTrack(o));
-        PlayNextCommand = new RelayCommand(o => PlayNext(o));
-        EnqueueTrackCommand = new RelayCommand(o => EnqueueTrack(o));
+        PlayTrackCommand = new RelayCommand(o => PlayTrack(o), CanPlayOrEnqueueTrack);
+        PlayNextCommand = new RelayCommand(o => PlayNext(o), CanPlayOrEnqueueTrack);
+        EnqueueTrackCommand = new RelayCommand(o => EnqueueTrack(o), CanPlayOrEnqueueTrack);
         PlayFromQueueCommand = new RelayCommand(o => PlayFromQueue(o));
         ToggleMiniPlayerQueueCommand = new RelayCommand(_ => IsMiniPlayerQueueOpen = !IsMiniPlayerQueueOpen);
         CloseMiniPlayerQueueCommand = new RelayCommand(_ => IsMiniPlayerQueueOpen = false);
         RemoveFromQueueCommand = new RelayCommand(o => RemoveFromQueue(o));
         ClearQueueCommand = new RelayCommand(_ => ClearQueueWithConfirmation());
         ClearUserQueueCommand = new RelayCommand(_ => ClearUserQueue());
-        PlayLastCommand = new RelayCommand(o => EnqueueTrack(o));
+        PlayLastCommand = new RelayCommand(o => EnqueueTrack(o), CanPlayOrEnqueueTrack);
         ClearHistoryCommand = new RelayCommand(_ => ClearHistory());
         RemoveFromHistoryCommand = new RelayCommand(o => RemoveFromHistory(o));
         PlayFromHistoryCommand = new RelayCommand(o => PlayFromHistory(o));
@@ -1441,13 +1441,18 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         Volume = Math.Max(0.0f, Volume - 0.05f);
     }
 
+    private static bool CanPlayOrEnqueueTrack(object? obj)
+    {
+        return LibraryViewModel.UnwrapTrack(obj) is { IsAvailable: true };
+    }
+
     /// <summary>
     /// 指定されたトラックを再生します
     /// </summary>
     /// <param name="obj">再生対象のトラック</param>
     public void PlayTrack(object? obj)
     {
-        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not { IsAvailable: true } track) return;
 
         // 同一トラックなら再生/一時停止をトグル（キューを再構築しない）
         if (CurrentTrack != null && IsSameTrack(CurrentTrack, track))
@@ -1471,7 +1476,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">挿入対象のトラック</param>
     public void PlayNext(object? obj)
     {
-        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not { IsAvailable: true } track) return;
         _appAudioService.EnqueueTracks(new[] { track }, playNext: true);
         _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
     }
@@ -1482,7 +1487,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">追加対象のトラック</param>
     public void EnqueueTrack(object? obj)
     {
-        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not { IsAvailable: true } track) return;
         _appAudioService.EnqueueTracks(new[] { track }, playNext: false);
         _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
     }
@@ -1516,12 +1521,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         bool isCurrent = CurrentTrack != null && IsSameTrack(CurrentTrack, track);
         int oldIndex = PlayQueue.IndexOf(track);
 
-        if (PlayQueue.Count <= 1 && PlayQueue.Contains(track))
-        {
-            ClearQueue();
-            return;
-        }
-
         PlayQueue.Remove(track);
         _appAudioService.RemoveFromQueue(track);
 
@@ -1535,11 +1534,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     /// <summary>
     /// 確認ダイアログを表示し、ユーザーが承諾した場合のみ再生キューを全クリアします。
-    /// キューが空かつ再生中トラックが存在しない場合は確認ダイアログを表示せずスキップします。
+    /// キューが空の場合は再生中であっても確認ダイアログを表示せずスキップします。
     /// </summary>
     public void ClearQueueWithConfirmation()
     {
-        if (PlayQueue.Count == 0 && CurrentTrack == null)
+        if (PlayQueue.Count == 0)
         {
             return;
         }
@@ -1559,7 +1558,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// 再生キューを全クリアします
+    /// 現在再生中の楽曲を維持したまま、再生キューを全クリアします
     /// </summary>
     public void ClearQueue()
     {
@@ -1567,11 +1566,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         SyncUserQueueCore(Array.Empty<Track>());
         SyncAlbumQueueCore(Array.Empty<Track>(), 0);
         ClearPlaybackList();
-        CurrentTrack = null;
-        TotalTimeDisplay = "00:00";
-        CurrentTimeDisplay = "00:00";
-        Progress = 0.0;
-        NowPlayingImage = null;
         _ = _appAudioService.ClearQueueAsync();
     }
 

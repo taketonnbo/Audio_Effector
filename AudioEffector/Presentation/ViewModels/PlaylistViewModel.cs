@@ -534,7 +534,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         ClearPlaylistSearchCommand = new RelayCommand(_ => PlaylistSearchKeyword = string.Empty);
         TogglePlaylistSortDirectionCommand = new RelayCommand(_ => IsPlaylistSortAscending = !IsPlaylistSortAscending);
         ClearTrackSearchCommand = new RelayCommand(_ => TrackSearchKeyword = string.Empty);
-        PlayTrackFromPlaylistCommand = new RelayCommand(PlayTrackFromCurrentPlaylist);
+        PlayTrackFromPlaylistCommand = new RelayCommand(
+            PlayTrackFromCurrentPlaylist,
+            parameter => LibraryViewModel.UnwrapTrack(parameter) is { IsAvailable: true });
         ReorderTrackCommand = new RelayCommand(
             parameter =>
             {
@@ -1207,12 +1209,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private async Task PlayTrackFromCurrentPlaylistAsync(object? parameter)
     {
         var track = LibraryViewModel.UnwrapTrack(parameter);
-        if (track is null)
+        if (track is not { IsAvailable: true })
         {
             return;
         }
 
-        var tracks = PlaylistTracks.Count > 0 ? PlaylistTracks.ToList() : new List<Track> { track };
+        var tracks = PlaylistTracks.Where(t => t.IsAvailable).ToList();
         int startIndex = tracks.IndexOf(track);
         if (startIndex < 0)
         {
@@ -1403,7 +1405,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>
     /// プレイリスト名の最大文字数
     /// </summary>
-    internal const int PlaylistNameMaxLength = InputBox.DefaultMaxLength;
+    internal const int PlaylistNameMaxLength = UserPlaylist.MaxNameLength;
 
     private void CreatePlaylist(object? parameter)
     {
@@ -1689,7 +1691,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         IReadOnlyList<Track> resolvedTracks = ReferenceEquals(SelectedPlaylist, playlist) && PlaylistTracks.Count > 0
             ? PlaylistTracks.ToList()
             : await ResolveTracksAsync(playlist, CancellationToken.None);
-        var tracks = shuffle ? resolvedTracks.OrderBy(_ => Guid.NewGuid()).ToList() : resolvedTracks.ToList();
+        var availableTracks = resolvedTracks.Where(t => t.IsAvailable).ToList();
+        var tracks = shuffle ? availableTracks.OrderBy(_ => Guid.NewGuid()).ToList() : availableTracks;
         if (tracks.Count == 0)
         {
             return;

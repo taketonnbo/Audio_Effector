@@ -1654,6 +1654,71 @@ public sealed class PlaylistToolsTests
         gatewayMock.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>
+    /// create_playlist および rename_playlist でトリム後 100 文字は成功し、101 文字は INVALID_PARAMETER（maxLength: 100）で拒否されることを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public async Task CreatePlaylistAsyncとRenamePlaylistAsync_名称文字数境界_トリム後100文字は成功し101文字はINVALID_PARAMETERを返す()
+    {
+        // Arrange
+        var stored = new Dictionary<PlaylistId, UserPlaylist>();
+        var sut = CreateSut(out Mock<IPlaylistRepository> playlistRepoMock, out _, out _);
+        playlistRepoMock
+            .Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((p, _) => stored[p.Id] = p)
+            .Returns(Task.CompletedTask);
+        playlistRepoMock
+            .Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                if (!stored.TryGetValue(id, out UserPlaylist? target))
+                {
+                    return null;
+                }
+
+                update(target);
+                return target;
+            });
+
+        string exact100 = new('P', 100);
+        string padded100 = $"  {exact100}  ";
+        string renamed100 = new('Q', 100);
+        string paddedRenamed100 = $"  {renamed100}  ";
+        string over101 = new('X', 101);
+
+        // Act
+        CallToolResult createOk = await sut.CreatePlaylistAsync(name: padded100);
+        CallToolResult createOver = await sut.CreatePlaylistAsync(name: over101);
+
+        Assert.False(createOk.IsError ?? false);
+        string createdId;
+        using (JsonDocument doc = JsonDocument.Parse(GetSingleText(createOk)))
+        {
+            JsonElement playlist = doc.RootElement.GetProperty("data").GetProperty("playlist");
+            Assert.Equal(exact100, playlist.GetProperty("name").GetString());
+            createdId = playlist.GetProperty("id").GetString()!;
+        }
+
+        CallToolResult renameOk = await sut.RenamePlaylistAsync(createdId, paddedRenamed100);
+        CallToolResult renameOver = await sut.RenamePlaylistAsync(createdId, over101);
+
+        // Assert
+        Assert.False(renameOk.IsError ?? false);
+        using (JsonDocument doc = JsonDocument.Parse(GetSingleText(renameOk)))
+        {
+            Assert.Equal(renamed100, doc.RootElement.GetProperty("data").GetProperty("playlist").GetProperty("name").GetString());
+        }
+
+        foreach (CallToolResult errorRes in new[] { createOver, renameOver })
+        {
+            Assert.True(errorRes.IsError ?? false);
+            using JsonDocument doc = JsonDocument.Parse(GetSingleText(errorRes));
+            JsonElement error = doc.RootElement.GetProperty("error");
+            Assert.Equal(McpErrorCodes.INVALID_PARAMETER, error.GetProperty("code").GetString());
+            Assert.Equal(100, error.GetProperty("details").GetProperty("maxLength").GetInt32());
+        }
+    }
+
     private static PlaylistTools CreateSut(
         out Mock<IPlaylistRepository> playlistRepoMock,
         out Mock<ITrackRepository> trackRepoMock,

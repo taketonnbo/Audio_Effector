@@ -110,6 +110,12 @@ public interface IAudioService : IDisposable
     int RemainingAlbumQueueCount => AlbumQueue.Count;
 
     /// <summary>
+    /// 現在再生中の楽曲および再生状態を維持したまま、予約キューおよびアルバム残り曲キューをすべてクリアします
+    /// </summary>
+    [LogDescription("再生キューをすべてクリアします")]
+    void ClearQueue();
+
+    /// <summary>
     /// 予約キューのみを全クリアします
     /// </summary>
     [LogDescription("予約キューをクリアします")]

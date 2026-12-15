@@ -439,7 +439,7 @@ public sealed class SmartTagTools
     /// <param name="matchMode">複数 <paramref name="includeTags"/> の一致モード（<c>all</c> = AND / <c>any</c> = OR、既定値: <c>all</c>）。</param>
     /// <param name="maxTracks">返却・保存する最大楽曲数（1〜200、既定値: 30）。</param>
     /// <param name="saveAsPlaylist"><see langword="true"/> の場合、抽出された楽曲一覧をユーザープレイリストとして永続化します（一致 0 件時は未保存、既定値: <see langword="false"/>）。</param>
-    /// <param name="playlistName"><paramref name="saveAsPlaylist"/> が <see langword="true"/> のときの保存プレイリスト名（省略時は <see cref="SmartTagsMixHelper.BuildSmartMixPlaylistName"/> で自動生成）。</param>
+    /// <param name="playlistName"><paramref name="saveAsPlaylist"/> が <see langword="true"/> のときの保存プレイリスト名（省略時は <see cref="SmartTagsMixHelper.BuildSmartMixPlaylistName"/> で自動生成、1〜100 文字）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>生成されたスマートミックス楽曲一覧・提案プレイリスト名・保存プレイリスト情報を含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "generate_smart_mix")]
@@ -450,7 +450,7 @@ public sealed class SmartTagTools
         [Description("includeTags の一致モード（all: 全タグ一致 / any: いずれかのタグ一致、既定値: all）")] string matchMode = MATCH_MODE_ALL,
         [Description("返却・保存する最大楽曲数（1〜200、既定値: 30）")] int maxTracks = DEFAULT_MAX_TRACKS,
         [Description("true の場合、生成したスマートミックスをユーザープレイリストとして永続化します（一致 0 件時は保存しません、既定値: false）")] bool saveAsPlaylist = false,
-        [Description("saveAsPlaylist: true のときの保存プレイリスト名（省略時はタグ条件から自動生成、1〜200 文字）")] string? playlistName = null,
+        [Description("saveAsPlaylist: true のときの保存プレイリスト名（省略時はタグ条件から自動生成、1〜100 文字）")] string? playlistName = null,
         CancellationToken cancellationToken = default)
     {
         if (!TryNormalizeTagList(includeTags, "includeTags", required: true, out List<string> normalizedIncludeTags, out CallToolResult? includeError))
@@ -552,7 +552,7 @@ public sealed class SmartTagTools
                 string effectiveName = normalizedPlaylistName ?? suggestedPlaylistName;
                 if (effectiveName.Length > PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH)
                 {
-                    effectiveName = effectiveName[..PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH];
+                    effectiveName = effectiveName[..PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH].TrimEnd();
                 }
 
                 List<TrackId> selectedTrackIds = selectedTracks.Select(t => t.Id).ToList();

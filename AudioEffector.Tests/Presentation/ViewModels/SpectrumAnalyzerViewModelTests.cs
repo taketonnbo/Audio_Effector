@@ -763,6 +763,7 @@ public class SpectrumAnalyzerViewModelTests
             SimulatedClipCount = 0;
         }
 
+        public void ClearQueue() { }
         public void ClearUserQueue() { }
         public void MoveUserQueueItem(int fromIndex, int toIndex) { }
         public void MoveAlbumQueueItem(int fromIndex, int toIndex) { }

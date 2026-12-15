@@ -417,9 +417,22 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
             DateTime createdAt = CreatedAt == default ? fallbackTimestampUtc : CreatedAt;
             DateTime updatedAt = UpdatedAt == default ? createdAt : UpdatedAt;
 
+            // 過去バージョンで上限超過名が保存されていた場合も安全に復元できるよう切り詰めて正規化する
+            string normalizedName = string.IsNullOrWhiteSpace(Name)
+                ? "New Playlist"
+                : Name.Trim();
+            if (normalizedName.Length > UserPlaylist.MaxNameLength)
+            {
+                normalizedName = normalizedName[..UserPlaylist.MaxNameLength].TrimEnd();
+                if (string.IsNullOrEmpty(normalizedName))
+                {
+                    normalizedName = "New Playlist";
+                }
+            }
+
             return new UserPlaylist(
                 id: playlistId,
-                name: Name,
+                name: normalizedName,
                 trackIds: normalizedTrackIds,
                 createdAt: createdAt,
                 updatedAt: updatedAt);

@@ -62,9 +62,10 @@
 - **モード・補助ボタン**:
   - シャッフル（`IsShuffleEnabled`）・リピート（`IsAlbumRepeat`）：ON 時 `NeonCyanBrush`、OFF 時 `MutedTextForegroundBrush`。
   - ミュート（上部バー右端、`IsMuted`）：ミュート時は斜線スピーカー＋`MutedTextForegroundBrush`、非ミュート時は `TextForegroundBrush`。
-  - クイックアクション（右側パネル）：再生キュー開閉（`TogglePlayQueuePanelCommand`）、プレイリスト追加（`+`）、星型お気に入りトグル（`CurrentTrackItem.IsFavorite` 連動、`ToolTip="お気に入り切り替え"`）。曲送り・進行時は右側再生リストおよび再生キューの残り総曲数・再生中インジケータが連動更新される。
+  - クイックアクション（右側パネル）：再生キュー開閉（`TogglePlayQueuePanelCommand`）、プレイリスト追加（`+`）、星型お気に入りトグル（`CurrentTrackItem.IsFavorite` 連動、`ToolTip="お気に入り切り替え"`）。曲送り・進行時は右側再生リストおよび再生キューの残り総曲数・再生中インジケータが連動更新され、キュー全クリアや最終 1 曲削除を行っても現在再生中楽曲の表示および再生状態は維持される。
 
 ## 6. インタラクション
 
 - **シーク操作（`SeekSliderInteractionController`）**: 全 3 箇所のシークバー（`TopSeekSlider` / `NowPlayingSeekSlider` / `CompactSeekSlider`）でトラック直接クリックとつまみドラッグを排他制御する。ドラッグ開始で一時停止して経過時間表示のみプレビュー更新し、ドラッグ終了時に最終位置へ 1 回シークして再開する。ドラッグなしのトラッククリックは左ボタン解放時に即座にシークする。
+- **単曲再生・キュー追加ガード**: `PlayerControlViewModel` の `PlayTrackCommand` / `PlayNextCommand` / `EnqueueTrackCommand` / `PlayLastCommand` は `IsAvailable == true` の楽曲のみ実行可能とし、オフライン楽曲に対する再生およびキュー追加を `CanExecute` と実行ガードの双方で抑止する。
 - **キーボードショートカット・メディアキー**: カスタムショートカット 7 種（再生/一時停止・停止・次・前・ミュート・音量上げ/下げ `±5%`）およびハードウェアメディアキー（`Key.Media*` / Win32 `WM_APPCOMMAND`、二重発火抑止付き）に対応する（編集可能テキスト入力中は修飾なし／`Shift` のみのショートカットを抑止）。また、グローバルショートカット有効時は Win32 `WM_HOTKEY` 経由で非アクティブ／最小化状態でも操作でき、アクティブ時の二重発火を抑止する。

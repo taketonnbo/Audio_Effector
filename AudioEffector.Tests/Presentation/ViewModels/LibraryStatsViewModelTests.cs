@@ -8,6 +8,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
@@ -830,5 +831,195 @@ public sealed class LibraryStatsViewModelTests
 
         Assert.Contains("2026/05/16", saturdayTrendBar.ToolTipText);
         Assert.Equal(LibraryStatsChartBarViewModel.MaxBarHeight, saturdayTrendBar.BarHeight);
+    }
+
+    /// <summary>
+    /// コンピレーション作品（Various Artists）および共通 AlbumArtist 作品の集計結果が 1 アルバムとして集約され、
+    /// アルバム詳細遷移コマンドでライブラリ内の該当 Album へ正しく遷移できることを検証します。
+    /// </summary>
+    [Fact]
+    public void NavigateToAlbumCommand_コンピレーションおよび共通AlbumArtist作品時_1作品に集約され該当アルバムへ遷移すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var ostTrack1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\music\ost\01.flac"),
+            title: "Main Theme",
+            artist: "Composer A",
+            album: "Epic OST",
+            duration: TimeSpan.FromMinutes(3),
+            trackNumber: 1);
+        var ostTrack2 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\music\ost\02.flac"),
+            title: "Ending Theme",
+            artist: "Composer B",
+            album: "Epic OST",
+            duration: TimeSpan.FromMinutes(4),
+            trackNumber: 2);
+        var labelTrack1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\music\label\01.flac"),
+            title: "Jazz 1",
+            artist: "Player X",
+            album: "Blue Note Classics",
+            duration: TimeSpan.FromMinutes(5),
+            trackNumber: 1,
+            albumArtist: "Blue Note");
+        var labelTrack2 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\music\label\02.flac"),
+            title: "Jazz 2",
+            artist: "Player Y",
+            album: "Blue Note Classics",
+            duration: TimeSpan.FromMinutes(5),
+            trackNumber: 2,
+            albumArtist: "Blue Note");
+
+        var allTracks = new List<Track> { ostTrack1, ostTrack2, labelTrack1, labelTrack2 };
+        AlbumGroupingResolver.ResolveAndApply(allTracks);
+        var ostAlbum = new Album("Epic OST", AlbumGroupingResolver.VariousArtistsName, 2024, new List<Track> { ostTrack1, ostTrack2 }, id: ostTrack1.AlbumId);
+        var labelAlbum = new Album("Blue Note Classics", "Blue Note", 2023, new List<Track> { labelTrack1, labelTrack2 }, id: labelTrack1.AlbumId);
+
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(ostTrack1, now.AddHours(-4)),
+                TrackPlayRecord.FromTrack(ostTrack2, now.AddHours(-3)),
+                TrackPlayRecord.FromTrack(ostTrack2, now.AddHours(-2)),
+                TrackPlayRecord.FromTrack(labelTrack1, now.AddHours(-1)),
+                TrackPlayRecord.FromTrack(labelTrack2, now.AddMinutes(-30)),
+            ]);
+
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, allTracks, [ostAlbum, labelAlbum]);
+        using var ownedLibrary = libraryVm;
+        using var ownedPlaylist = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        var navigatedAlbums = new List<Album>();
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+        sut.AlbumNavigationRequested += alb => navigatedAlbums.Add(alb);
+
+        // Act
+        sut.NavigateToAlbumCommand.Execute(sut.TopAlbums[0]);
+        sut.NavigateToAlbumCommand.Execute(sut.TopAlbums[1]);
+
+        // Assert
+        Assert.Equal(2, sut.TopAlbums.Count);
+        Assert.Equal("Epic OST", sut.TopAlbums[0].AlbumTitle);
+        Assert.Equal(AlbumGroupingResolver.VariousArtistsName, sut.TopAlbums[0].ArtistName);
+        Assert.Equal(3, sut.TopAlbums[0].PlayCount);
+        Assert.Equal("Blue Note Classics", sut.TopAlbums[1].AlbumTitle);
+        Assert.Equal("Blue Note", sut.TopAlbums[1].ArtistName);
+        Assert.Equal(2, sut.TopAlbums[1].PlayCount);
+        Assert.Equal("4 アーティスト / 2 アルバム", sut.UniqueLibraryBreakdownDisplay);
+
+        Assert.Equal(2, navigatedAlbums.Count);
+        Assert.Same(ostAlbum, navigatedAlbums[0]);
+        Assert.Same(labelAlbum, navigatedAlbums[1]);
+    }
+
+    /// <summary>
+    /// 今週フィルタ選択時は月別推移が利用不可・コマンド非活性・日別固定となり、
+    /// 今月・今年・全期間へ戻した際に再び月別推移へ切り替え可能となることを検証します（CN-STAT-INV-007）。
+    /// </summary>
+    [Fact]
+    public void SelectedPeriodFilter_今週選択時_月別推移が抑止され別期間へ戻すと再び切替可能になること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track t1 = CreateTrack("Weekly Song", "Artist W", "Album W", @"C:\music\w1.mp3", 180);
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 12, 20, 0, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 13, 17, 0, 0)),
+            ]);
+
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
+        using var ownedLibrary = libraryVm;
+        using var ownedPlaylist = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        int canExecuteChangedCount = 0;
+        sut.SelectMonthlyTrendCommand.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
+
+        // Act & Assert 1: 初期状態（全期間）では月別推移が利用可能
+        Assert.True(sut.IsMonthlyTrendAvailable);
+        Assert.True(sut.SelectMonthlyTrendCommand.CanExecute(null));
+        Assert.True(sut.IsMonthlyTrendSelected);
+
+        // Act 2: 今週へ切り替え、直接セッターおよびコマンドで月別選択を試みる
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisWeek);
+        bool canExecuteInThisWeek = sut.SelectMonthlyTrendCommand.CanExecute(null);
+        sut.IsMonthlyTrendSelected = true;
+        sut.SelectMonthlyTrendCommand.Execute(null);
+
+        // Assert 2: 今週では月別推移が利用不可かつ日別推移へ固定される
+        Assert.False(sut.IsMonthlyTrendAvailable);
+        Assert.False(canExecuteInThisWeek);
+        Assert.False(sut.IsMonthlyTrendSelected);
+        Assert.True(sut.IsDailyTrendSelected);
+        Assert.Equal("日別の再生推移", sut.TrendChartTitle);
+        Assert.Equal(7, sut.TrendBars.Count);
+        Assert.True(canExecuteChangedCount >= 1);
+
+        // Act 3: 今月へ戻して月別推移へ切り替える
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisMonth);
+        bool availableInThisMonth = sut.IsMonthlyTrendAvailable;
+        bool canExecuteInThisMonth = sut.SelectMonthlyTrendCommand.CanExecute(null);
+        sut.SelectMonthlyTrendCommand.Execute(null);
+        bool monthlySelectedInThisMonth = sut.IsMonthlyTrendSelected;
+        int monthlyBarsInThisMonth = sut.TrendBars.Count;
+
+        // Act 4: 今年・全期間でも月別推移が利用可能
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisYear);
+        bool availableInThisYear = sut.IsMonthlyTrendAvailable;
+        bool monthlySelectedInThisYear = sut.IsMonthlyTrendSelected;
+
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.AllTime);
+        bool availableInAllTime = sut.IsMonthlyTrendAvailable;
+        bool monthlySelectedInAllTime = sut.IsMonthlyTrendSelected;
+
+        // Assert 3 & 4
+        Assert.True(availableInThisMonth);
+        Assert.True(canExecuteInThisMonth);
+        Assert.True(monthlySelectedInThisMonth);
+        Assert.Equal(1, monthlyBarsInThisMonth);
+        Assert.True(availableInThisYear);
+        Assert.True(monthlySelectedInThisYear);
+        Assert.True(availableInAllTime);
+        Assert.True(monthlySelectedInAllTime);
     }
 }

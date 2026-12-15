@@ -8,6 +8,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
@@ -97,8 +98,12 @@ public sealed class LibraryStatsApplicationService
             }
         }
 
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> resolvedAlbumIdentities = filteredEvents.Count > 0
+            ? ResolveAlbumIdentities(libraryTrackMap)
+            : new Dictionary<TrackId, ResolvedAlbumIdentity>();
+
         List<NormalizedPlayRecord> records = filteredEvents
-            .Select(ev => NormalizePlayEvent(ev, libraryTrackMap))
+            .Select(ev => NormalizePlayEvent(ev, libraryTrackMap, resolvedAlbumIdentities))
             .ToList();
 
         // 全期間かつ再生記録が未記録の旧データのみ存在する場合の安全なフォールバック
@@ -115,7 +120,8 @@ public sealed class LibraryStatsApplicationService
                     SupplementTrackMapFromRepository(libraryTrackMap);
                 }
 
-                return BuildFallbackSnapshotFromTrackStats(dateRange, positiveStats, libraryTrackMap, effectiveTopCount, now);
+                IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> fallbackAlbumIdentities = ResolveAlbumIdentities(libraryTrackMap);
+                return BuildFallbackSnapshotFromTrackStats(dateRange, positiveStats, libraryTrackMap, fallbackAlbumIdentities, effectiveTopCount, now);
             }
         }
 
@@ -223,9 +229,38 @@ public sealed class LibraryStatsApplicationService
         return map;
     }
 
+    private static IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> ResolveAlbumIdentities(
+        Dictionary<TrackId, Track> libraryTrackMap)
+    {
+        if (libraryTrackMap.Count == 0)
+        {
+            return new Dictionary<TrackId, ResolvedAlbumIdentity>();
+        }
+
+        return AlbumGroupingResolver.Resolve(libraryTrackMap.Values.ToList());
+    }
+
+    private static (string AlbumArtist, AlbumGroupKey AlbumKey) ResolveAlbumGrouping(
+        TrackId trackId,
+        Track? libraryTrack,
+        string album,
+        string artist,
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> resolvedAlbumIdentities)
+    {
+        if (resolvedAlbumIdentities.TryGetValue(trackId, out ResolvedAlbumIdentity identity))
+        {
+            string albumArtist = ChooseNonEmpty(identity.AlbumArtist, libraryTrack?.AlbumArtist, artist);
+            return (albumArtist, AlbumGroupKey.FromResolved(identity.AlbumId, album, albumArtist));
+        }
+
+        string fallbackAlbumArtist = ChooseNonEmpty(libraryTrack?.AlbumArtist, artist, UnknownArtistName);
+        return (fallbackAlbumArtist, AlbumGroupKey.FromFallback(album, fallbackAlbumArtist));
+    }
+
     private static NormalizedPlayRecord NormalizePlayEvent(
         TrackPlayRecord ev,
-        Dictionary<TrackId, Track> libraryTrackMap)
+        Dictionary<TrackId, Track> libraryTrackMap,
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> resolvedAlbumIdentities)
     {
         libraryTrackMap.TryGetValue(ev.TrackId, out Track? libraryTrack);
 
@@ -233,17 +268,24 @@ public sealed class LibraryStatsApplicationService
         string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
         string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
         string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
+        (string albumArtist, AlbumGroupKey albumKey) = ResolveAlbumGrouping(
+            ev.TrackId,
+            libraryTrack,
+            album,
+            artist,
+            resolvedAlbumIdentities);
         TimeSpan duration = ev.PlayedDuration > TimeSpan.Zero
             ? ev.PlayedDuration
             : (libraryTrack != null && libraryTrack.Duration > TimeSpan.Zero ? libraryTrack.Duration : TimeSpan.Zero);
 
-        return new NormalizedPlayRecord(ev.PlayedAt, ev.TrackId, filePath, title, artist, album, duration);
+        return new NormalizedPlayRecord(ev.PlayedAt, ev.TrackId, filePath, title, artist, album, albumArtist, albumKey, duration);
     }
 
     private static LibraryStatsSnapshot BuildFallbackSnapshotFromTrackStats(
         StatsDateRange dateRange,
         List<TrackListeningStat> positiveStats,
         Dictionary<TrackId, Track> libraryTrackMap,
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> resolvedAlbumIdentities,
         int topCount,
         DateTime now)
     {
@@ -254,7 +296,13 @@ public sealed class LibraryStatsApplicationService
             string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
             string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
             string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
-            return (stat.TrackId, FilePath: filePath, Title: title, Artist: artist, Album: album, stat.PlayCount, stat.TotalListeningDuration, stat.LastPlayedAt);
+            (string albumArtist, AlbumGroupKey albumKey) = ResolveAlbumGrouping(
+                stat.TrackId,
+                libraryTrack,
+                album,
+                artist,
+                resolvedAlbumIdentities);
+            return (stat.TrackId, FilePath: filePath, Title: title, Artist: artist, Album: album, AlbumArtist: albumArtist, AlbumKey: albumKey, stat.PlayCount, stat.TotalListeningDuration, stat.LastPlayedAt);
         }).ToList();
 
         var orderedTracks = normalizedStats
@@ -314,7 +362,7 @@ public sealed class LibraryStatsApplicationService
             .ToList();
 
         var albumGroups = normalizedStats
-            .GroupBy(x => new AlbumGroupKey(x.Album, x.Artist))
+            .GroupBy(x => x.AlbumKey)
             .Select(g =>
             {
                 var bestTrack = g
@@ -325,7 +373,7 @@ public sealed class LibraryStatsApplicationService
                 return new
                 {
                     AlbumTitle = bestTrack.Album,
-                    ArtistName = bestTrack.Artist,
+                    ArtistName = bestTrack.AlbumArtist,
                     PlayCount = g.Sum(x => x.PlayCount),
                     TotalDuration = SumDurations(g.Select(x => x.TotalListeningDuration)),
                     UniqueTrackCount = g.Count(),
@@ -492,7 +540,7 @@ public sealed class LibraryStatsApplicationService
         }
 
         var grouped = records
-            .GroupBy(r => new AlbumGroupKey(r.Album, r.Artist))
+            .GroupBy(r => r.AlbumKey)
             .Select(g =>
             {
                 var repTrack = g
@@ -512,7 +560,7 @@ public sealed class LibraryStatsApplicationService
                 return new
                 {
                     AlbumTitle = latest.Album,
-                    ArtistName = latest.Artist,
+                    ArtistName = latest.AlbumArtist,
                     PlayCount = g.Count(),
                     TotalDuration = SumDurations(g.Select(r => r.Duration)),
                     UniqueTrackCount = g.Select(r => r.TrackId).Distinct().Count(),
@@ -553,7 +601,7 @@ public sealed class LibraryStatsApplicationService
         TimeSpan totalDuration = SumDurations(records.Select(r => r.Duration));
         int uniqueTracks = records.Select(r => r.TrackId).Distinct().Count();
         int uniqueArtists = records.Select(r => r.Artist).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        int uniqueAlbums = records.Select(r => new AlbumGroupKey(r.Album, r.Artist)).Distinct().Count();
+        int uniqueAlbums = records.Select(r => r.AlbumKey).Distinct().Count();
 
         int elapsedDays = CalculateElapsedDays(records, dateRange, now);
         double dailyAverage = (double)totalPlays / elapsedDays;
@@ -700,6 +748,11 @@ public sealed class LibraryStatsApplicationService
         StatsDateRange dateRange,
         DateTime now)
     {
+        if (!dateRange.SupportsMonthlyTrend)
+        {
+            return new List<ListeningTrendPoint>();
+        }
+
         DateTime startMonth;
         DateTime endMonth;
 
@@ -862,29 +915,53 @@ public sealed class LibraryStatsApplicationService
         string Title,
         string Artist,
         string Album,
+        string AlbumArtist,
+        AlbumGroupKey AlbumKey,
         TimeSpan Duration);
 
     private readonly struct AlbumGroupKey : IEquatable<AlbumGroupKey>
     {
+        public AlbumId? AlbumId { get; }
+
         public string Album { get; }
 
         public string Artist { get; }
 
-        public AlbumGroupKey(string album, string artist)
+        private AlbumGroupKey(AlbumId? albumId, string album, string artist)
         {
+            AlbumId = albumId;
             Album = album ?? UnknownAlbumName;
             Artist = artist ?? UnknownArtistName;
         }
 
-        public bool Equals(AlbumGroupKey other) =>
-            string.Equals(Album, other.Album, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(Artist, other.Artist, StringComparison.OrdinalIgnoreCase);
+        public static AlbumGroupKey FromResolved(AlbumId albumId, string album, string albumArtist)
+            => new(albumId, album, albumArtist);
+
+        public static AlbumGroupKey FromFallback(string album, string artist)
+            => new(null, album, artist);
+
+        public bool Equals(AlbumGroupKey other)
+        {
+            if (AlbumId.HasValue || other.AlbumId.HasValue)
+            {
+                return AlbumId.HasValue && other.AlbumId.HasValue && AlbumId.Value == other.AlbumId.Value;
+            }
+
+            return string.Equals(Album, other.Album, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Artist, other.Artist, StringComparison.OrdinalIgnoreCase);
+        }
 
         public override bool Equals(object? obj) => obj is AlbumGroupKey other && Equals(other);
 
         public override int GetHashCode()
         {
+            if (AlbumId.HasValue)
+            {
+                return HashCode.Combine(true, AlbumId.Value);
+            }
+
             var hash = default(HashCode);
+            hash.Add(false);
             hash.Add(Album, StringComparer.OrdinalIgnoreCase);
             hash.Add(Artist, StringComparer.OrdinalIgnoreCase);
             return hash.ToHashCode();

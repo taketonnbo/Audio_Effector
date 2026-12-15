@@ -614,4 +614,142 @@ public class FavoritesViewModelTests
             Assert.Equal(["Beta", "Alpha"], sut.FilteredTracks.Select(t => t.Title).ToArray());
         });
     }
+
+    /// <summary>
+    /// お気に入り一覧にオフライン楽曲が含まれ、オフライン楽曲への単曲再生・キュー追加・プロパティ・ファイル場所参照・LRC生成が抑止され、
+    /// 一括再生／シャッフル再生時は利用可能楽曲のみ対象となり、オフライン楽曲のお気に入り解除は引き続き可能であることを検証します（CN-LIB-INV-004）。
+    /// </summary>
+    [Fact]
+    public void OfflineFavoriteTracks_一覧含有と操作ガードおよび一括再生フィルタとお気に入り解除_CN_LIB_INV_004を満たすこと()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Fav",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Offline\offline.flac"),
+            title: "Offline Fav",
+            artist: "Artist B",
+            album: "Album B",
+            duration: TimeSpan.FromSeconds(240),
+            isAvailable: false);
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        var metadataExtractorMock = new Mock<IMetadataExtractor>();
+        var audioMock = new Mock<IAudioService>();
+        var settingsMock = new Mock<ISettingsService>();
+        var fileSystemMock = new Mock<IFileSystemService>();
+        var eventBus = new InMemoryEventBus();
+
+        var storedFavorites = new List<FavoriteTrackEntry>
+        {
+            new(availableTrack.Id, DateTime.UtcNow.AddMinutes(-2)),
+            new(offlineTrack.Id, DateTime.UtcNow.AddMinutes(-1)),
+        };
+
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack, offlineTrack]);
+        trackRepoMock.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack]);
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => storedFavorites.ToList());
+        favoriteRepoMock.Setup(r => r.ContainsAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, CancellationToken _) => storedFavorites.Any(e => e.TrackId == id));
+        favoriteRepoMock.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((id, _) => storedFavorites.RemoveAll(e => e.TrackId == id))
+            .Returns(Task.CompletedTask);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        audioMock.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        fileSystemMock.Setup(fs => fs.FileExists(availableTrack.FilePath)).Returns(true);
+        fileSystemMock.Setup(fs => fs.FileExists(offlineTrack.FilePath)).Returns(true);
+
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            metadataExtractorMock.Object,
+            eventBus);
+        using var libraryVm = new LibraryViewModel(
+            libraryService,
+            audioMock.Object,
+            settingsMock.Object,
+            fileSystemService: fileSystemMock.Object);
+        availableTrack.SetFavorite(true);
+        libraryVm.Tracks.Add(availableTrack);
+
+        int propertiesCalled = 0;
+        int openLocationCalled = 0;
+        libraryVm.TrackPropertiesDialogPresenter = (_, _) => propertiesCalled++;
+        libraryVm.FileLocationOpener = _ => openLocationCalled++;
+
+        using var sut = new FavoritesViewModel(libraryVm, audioMock.Object, TimeSpan.Zero);
+        sut.IsActiveView = true;
+
+        var requestedPlaybackLists = new List<IReadOnlyList<Track>>();
+        int enqueueCount = 0;
+        int lrcCount = 0;
+        sut.PlaybackRequested += (list, _, _, _) => requestedPlaybackLists.Add(list);
+        sut.EnqueueRequested += (_, _) => enqueueCount++;
+        sut.GenerateLrcRequested += _ => lrcCount++;
+
+        // Assert 1: オフライン曲がお気に入り一覧に含まれること
+        Assert.Equal(2, sut.FilteredTracks.Count);
+        Assert.Equal([availableTrack.Id, offlineTrack.Id], sut.FilteredTracks.Select(t => t.Id).ToArray());
+
+        // Assert & Act 2: オフライン曲に対する再生・キュー追加・プロパティ・ファイル場所参照・LRC生成が抑止されること
+        Assert.False(sut.PlayTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.PlayNextCommand.CanExecute(offlineTrack));
+        Assert.False(sut.EnqueueTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.ShowTrackPropertiesCommand.CanExecute(offlineTrack));
+        Assert.False(sut.OpenFileLocationCommand.CanExecute(offlineTrack));
+        Assert.False(sut.GenerateLrcCommand.CanExecute(offlineTrack));
+
+        sut.PlayTrackCommand.Execute(offlineTrack);
+        sut.PlayNextCommand.Execute(offlineTrack);
+        sut.EnqueueTrackCommand.Execute(offlineTrack);
+        sut.ShowTrackPropertiesCommand.Execute(offlineTrack);
+        sut.OpenFileLocationCommand.Execute(offlineTrack);
+        sut.GenerateLrcCommand.Execute(offlineTrack);
+
+        Assert.Empty(requestedPlaybackLists);
+        Assert.Equal(0, enqueueCount);
+        Assert.Equal(0, propertiesCalled);
+        Assert.Equal(0, openLocationCalled);
+        Assert.Equal(0, lrcCount);
+
+        // Act & Assert 3: 一括再生・シャッフル再生では利用可能曲のみ対象となること
+        Assert.True(sut.PlayAllCommand.CanExecute(null));
+        Assert.True(sut.ShufflePlayCommand.CanExecute(null));
+        sut.PlayAllCommand.Execute(null);
+        sut.ShufflePlayCommand.Execute(null);
+
+        Assert.Equal(2, requestedPlaybackLists.Count);
+        Assert.All(requestedPlaybackLists, list =>
+        {
+            var onlyTrack = Assert.Single(list);
+            Assert.Equal(availableTrack.Id, onlyTrack.Id);
+        });
+
+        // Act & Assert 4: 利用可能曲をお気に入り解除しオフライン曲のみ残した場合、一括再生が無効化されること
+        sut.ToggleFavoriteCommand.Execute(availableTrack);
+        Assert.Single(sut.FilteredTracks);
+        Assert.Equal(offlineTrack.Id, sut.FilteredTracks[0].Id);
+        Assert.False(sut.PlayAllCommand.CanExecute(null));
+        Assert.False(sut.ShufflePlayCommand.CanExecute(null));
+
+        sut.PlayAllCommand.Execute(null);
+        sut.ShufflePlayCommand.Execute(null);
+        Assert.Equal(2, requestedPlaybackLists.Count);
+
+        // Act & Assert 5: オフライン曲のお気に入り解除は引き続き実行可能であること
+        sut.ToggleFavoriteCommand.Execute(offlineTrack);
+        Assert.Empty(sut.FilteredTracks);
+        Assert.True(sut.HasNoFavorites);
+    }
 }
