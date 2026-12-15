@@ -1534,11 +1534,12 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     /// <summary>
     /// 確認ダイアログを表示し、ユーザーが承諾した場合のみ再生キューを全クリアします。
-    /// キューが空の場合は再生中であっても確認ダイアログを表示せずスキップします。
+    /// 予約キュー・アルバム残り曲（未補充バックログを含む）がすべて空の場合は、
+    /// 現在再生中であっても確認ダイアログを表示せず無操作とします。
     /// </summary>
     public void ClearQueueWithConfirmation()
     {
-        if (PlayQueue.Count == 0)
+        if (TotalPlayQueueCount == 0)
         {
             return;
         }
@@ -1570,10 +1571,15 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// 予約キューのみを全クリアします
+    /// 予約キューのみを全クリアします。予約キューが空の場合は無操作とします。
     /// </summary>
     public void ClearUserQueue()
     {
+        if (_userQueue.Count == 0)
+        {
+            return;
+        }
+
         _appAudioService.ClearUserQueue();
         SyncUserQueueCore(Array.Empty<Track>());
     }
