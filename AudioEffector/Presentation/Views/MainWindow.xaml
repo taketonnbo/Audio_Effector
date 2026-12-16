@@ -649,20 +649,62 @@
                 <!-- Maximize / Minimize Button -->
                 <Button x:Name="AlbumViewSizeModeButton"
                         Command="{Binding ToggleAlbumViewSizeModeCommand}"
-                        Width="28" Height="28"
-                        Background="Transparent" BorderThickness="0"
-                        FocusVisualStyle="{x:Null}"
-                        Cursor="Hand"
+                        Width="32" Height="32"
+                        SnapsToDevicePixels="True"
+                        UseLayoutRounding="True"
                         ToolTipService.ShowOnDisabled="True"
                         AutomationProperties.Name="アルバム表示サイズ切り替え">
                     <Button.Style>
                         <Style TargetType="Button">
+                            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBorderBrush}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Cursor" Value="Hand"/>
                             <Setter Property="ToolTip" Value="Maximize to Full Album View"/>
                             <Setter Property="Opacity" Value="1.0"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="RootBorder"
+                                                Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="8"
+                                                SnapsToDevicePixels="True">
+                                            <Grid>
+                                                <Border x:Name="StateOverlay"
+                                                        Background="Transparent"
+                                                        CornerRadius="7"
+                                                        IsHitTestVisible="False"/>
+                                                <ContentPresenter HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"
+                                                                  RecognizesAccessKey="True"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsAlbumViewMaximized}" Value="True">
                                     <Setter Property="ToolTip" Value="Minimize to Compact View"/>
                                 </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.4"/>
                                     <Setter Property="Cursor" Value="Arrow"/>
@@ -671,20 +713,25 @@
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <Path Stretch="Uniform" Width="14" Height="14">
+                    <Path x:Name="AlbumViewSizeModeIconPath"
+                          Width="16" Height="16"
+                          Stretch="None"
+                          SnapsToDevicePixels="True"
+                          UseLayoutRounding="True"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round">
                         <Path.Style>
                             <Style TargetType="Path">
-                                <!-- Default: Maximize (Expand) -->
-                                <Setter Property="Data" Value="M5,5h5V3H3v7h2V5z M19,3h-7v2h5v5h2V3z M19,19h-5v2h7v-7h-2V19z M5,19v-5H3v7h7v-2H5z"/>
-                                <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                <!-- Default: Maximize (Expand - 16x16 symmetric outward diagonal arrows) -->
+                                <Setter Property="Data" Value="M9,3 H13 V7 M13,3 L9,7 M7,13 H3 V9 M3,13 L7,9"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsAlbumViewMaximized}" Value="True">
-                                        <!-- Minimize (Collapse) -->
-                                        <Setter Property="Data" Value="M4,9h5V4H7v3H4V9z M15,4v5h5V7h-3V4H15z M17,17h3v-2h-5v5h2V17z M7,17v3h2v-5H4v2H7z"/>
+                                        <!-- Minimize (Collapse - 16x16 symmetric inward diagonal arrows) -->
+                                        <Setter Property="Data" Value="M13,7 H9 V3 M9,7 L13,3 M3,9 H7 V13 M7,9 L3,13"/>
                                     </DataTrigger>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
-                                    </Trigger>
                                 </Style.Triggers>
                             </Style>
                         </Path.Style>
