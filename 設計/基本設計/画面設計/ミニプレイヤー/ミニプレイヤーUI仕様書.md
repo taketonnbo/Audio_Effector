@@ -14,7 +14,7 @@
 【横長デザイン (Standard): 通常 350×100px / キュー展開時 350×350px】
 +-------------------------------------------------------------------+
 | +-------+  Midnight City            [⏮] [ ⏯ ] [⏭] [☰] [⤢]        |
-| | [Art] |  M83                      (28) (34)  (28)(26)(24)       |
+| | [Art] |  M83                      (28) (34)  (28)(26)(28)       |
 | | 78x78 |                                                         |
 | +-------+                                                         |
 +-------------------------------------------------------------------+
@@ -25,7 +25,7 @@
 
 【正方形デザイン (SquareAlbumArt): 通常 220×284px / キュー展開時 220×534px】
 +---------------------------------------+
-|                                  [⤢]  | <- 上部アート領域ホバー時のみ表示
+|                                 [⤢]   | <- 上部アート領域ホバー時のみ表示 (32x32 円形枠線付)
 |        . - - - - - - - - - .          |
 |      /     (Album Art)       \        | <- 回転ON時は丸い窓(184x184px)で時計回り回転
 |     |   +-------------------+ |       |
@@ -44,9 +44,9 @@
 
 - **配置位置**: 独立フレームレスウィンドウ（`WindowStyle="None"`, `AllowsTransparency="True"`, `ResizeMode="NoResize"`, 外枠角丸 `8px`・`BorderThickness="1"`）。前回終了座標（`UiSettings.MiniPlayerLeft` / `MiniPlayerTop`）を復元し、仮想スクリーン外の場合は画面内へ補正する。`Topmost` は `UiSettings.MiniPlayerTopmostBehavior` に連動する。
 - **レイアウト構造（2 行 `Grid`：`Row 0 (Auto)` ヘッダー領域 `MiniPlayerHeaderHost`、`Row 1 (*)` 下部連結再生キュー領域 `QueueDrawerContainer`〔初期 `Collapsed`〕）**:
-  - **横長デザイン（`Standard` / 既定）**: 幅 `350px`、高さ `100px`（キュー展開時 `350px`）。`StandardLayoutGrid`（高さ `98px`）内に `78×78px` アルバムアート、曲名・アーティスト、5 操作ボタン（`⏮` `28px` / `⏯` `34px` / `⏭` `28px` / `☰` `26px` / `⤢` `24px`）を横配置。
+  - **横長デザイン（`Standard` / 既定）**: 幅 `350px`、高さ `100px`（キュー展開時 `350px`）。`StandardLayoutGrid`（高さ `98px`）内に `78×78px` アルバムアート、曲名・アーティスト、5 操作ボタン（`⏮` `28px` / `⏯` `34px` / `⏭` `28px` / `☰` `26px` / 拡大復帰 `StandardRestoreButton` `28px`〔16×16 対称ベクター `Path`〕）を横配置。
   - **正方形デザイン（`SquareAlbumArt`）**: 幅 `220px`、高さ `284px`（キュー展開時 `534px`）。`SquareLayoutGrid`（`218×282px`）を 2 行構成：
-    - `Row 0 (218px)` 上部アート領域（`SquareArtAreaGrid`）：回転 ON 時は直径 `184×184px` の円形クリップ窓、回転 OFF 時は全面静止表示、前面にホバー時のみ表示される非回転オーバーレイ層（右上 `⤢`＋中央カプセル `⏮` / `▶・⏸` / `⏭`）。
+    - `Row 0 (218px)` 上部アート領域（`SquareArtAreaGrid`）：回転 ON 時は直径 `184×184px` の円形クリップ窓、回転 OFF 時は全面静止表示、前面にホバー時のみ表示される非回転オーバーレイ層（右上拡大復帰 `SquareRestoreButton` `32×32px`〔`CornerRadius="16"` 円形・1px 枠線付、16×16 対称ベクター `Path`〕＋中央カプセル `⏮` / `▶・⏸` / `⏭`）。
     - `Row 1 (64px)` 下部情報＆シークドック（`SquareInfoDockGrid`）：曲名・アルバム名（フォールバック付）・シークバーと経過／総時間。
   - **下部連結キュー領域（`QueueDrawerContainer`）**: サブヘッダー（`再生キュー ({TotalPlayQueueCount})`・全クリア・格納 `▲`）および `MiniQueueListBox`（各行：再生・曲名/アーティスト・削除 `×`）。
 
@@ -56,18 +56,19 @@
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ウィンドウ背景・下部ドック背景・シークバーサム枠線）、`BorderBrush`（外枠・ドック境界線・円形窓枠線・シークバートラック）
   - `ControlBackgroundHighlightBrush`（アート未設定時プレースホルダ背景〔非ホバー用途〕）
-  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`IconButtonStyle`・`QueueActionButtonStyle`・連結キュー行 `QueueItemBorder` 内 `StateOverlay` のホバー・押下重ね掛け）
-  - `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush`（正方形アート上のホバー操作カプセル・復帰ボタン背景／前景／枠線）
-  - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（再生ボタン強調・展開中キューアイコン・シークバー進捗およびサム）
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`IconButtonStyle`・`QueueActionButtonStyle`・`SquareOverlayRestoreButtonStyle`・連結キュー行 `QueueItemBorder` 内 `StateOverlay` のホバー・押下重ね掛け）
+  - `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush`（正方形アート上のホバー操作カプセル・拡大復帰ボタン `SquareRestoreButton` の背景／前景／1px 枠線）
+  - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（再生ボタン強調・展開中キューアイコン・シークバー進捗およびサム、`StandardRestoreButton` ホバー時アイコン強調〔`NeonCyanBrush`〕、`SquareRestoreButton` ホバー時枠線・アイコン強調〔`AlwaysNeonCyanBrush`〕）
   - `TextForegroundBrush`（曲名・通常アイコン）、`SecondaryTextForegroundBrush`（アーティスト・アルバム名）、`MutedTextForegroundBrush`（経過／総時間・フォールバック `♫`）
   - `DangerBrush`（右クリックメニュー「削除」）
-- **ローカルスタイル**: `IconButtonStyle`、`QueueActionButtonStyle`、`SquareOverlayIconButtonStyle`、`MiniPlayerSeekSliderStyle`（トラック高 `3px`, サム通常 `6px` / ホバー・ドラッグ時 `10px`）。
+- **ローカルスタイル**: `IconButtonStyle`、`QueueActionButtonStyle`、`SquareOverlayIconButtonStyle`、`SquareOverlayRestoreButtonStyle`、`MiniPlayerSeekSliderStyle`（トラック高 `3px`, サム通常 `6px` / ホバー・ドラッグ時 `10px`）。
 
 ## 5. 構成要素と状態表現
 
 - **アートワーク**: `MiniPlayerAlbumArtImage` を表示し、未設定・未再生時は背面フォールバック `♫` を維持する。
 - **テキスト表示**: 横長では曲名（`14pt / Bold`）・アーティスト（`12pt`）が `MiniPlayerInfoArea` ホバー連動、正方形では曲名（`12.5pt / Bold`）・アルバム名（`11pt`, `AlbumDisplayFallbackConverter` 経由）が `SquareInfoDockGrid` ホバー連動の `MarqueeTextBlock` となる。
 - **正方形オーバーレイ層（`SquareOverlayControlsLayer`）**: `SquareArtAreaGrid.IsMouseOver == true` のときのみ `Visible`（通常時 `Collapsed`）。全オーバーレイボタンは `Focusable="False"` としフォーカス残留による表示固定を防止する。
+- **拡大（元に戻す）ボタン（`SquareRestoreButton` / `StandardRestoreButton`）**: 両モード共通で `16×16` 整数グリッド完全対称の対角 2 方向拡大矢印ベクター `Path`（`Stretch="None"`, `SnapsToDevicePixels="True"`, `UseLayoutRounding="True"`）を使用する。スクエアモードは `32×32px` の円形枠線付きサーフェス（`OverlaySurfaceBrush` 背景 + `OverlayBorderBrush` 1px 枠線 + `StateOverlay`、ホバー時は `AlwaysNeonCyanBrush` で枠線とアイコンを強調）、標準横長モードは `28×28px`（`IconButtonStyle`、通常 `TextForegroundBrush`、ホバー時は `NeonCyanBrush` でアイコンを強調）とする。
 - **キュー開閉トグル・キュー行状態**: 横長ヘッダーの `☰` ボタンは `IsMiniPlayerQueueOpen == true` で `NeonCyanBrush` へ強調し、ツールチップを「再生キューを表示」／「再生キューを閉じる」へ切り替える。操作ボタン（`IconButtonStyle` / `QueueActionButtonStyle`）および連結キュー行（`QueueItemBorder`）は不透明サーフェス上に `StateOverlay`（`StateHoverOverlayBrush` / `StatePressedOverlayBrush`）を重ね掛けする。
 
 ## 6. インタラクション
