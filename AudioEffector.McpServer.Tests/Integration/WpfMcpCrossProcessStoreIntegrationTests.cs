@@ -17,8 +17,8 @@ namespace AudioEffector.McpServer.Tests.Integration;
 
 /// <summary>
 /// 同一データディレクトリを共有する 2 系統の独立 DI コンテナ（デスクトップ本体側 <c>AddInfrastructureServices</c> と
-/// MCP サーバー側 <c>AddAudioEffectorMcpCore</c>）間で、プレイリスト・お気に入り・スマートタグ・EQ カスタムプリセットを
-/// 交互・並行に更新しても破損やキャッシュ陳腐化なく最新状態が相互観測できることを検証する結合テスト（IT-PERSIST-008）。
+/// MCP サーバー側 <c>AddAudioEffectorMcpCore</c>）間で、楽曲・お気に入り・プレイリスト・スマートタグを
+/// 交互に更新しても破損やキャッシュ陳腐化なく最新状態が相互観測できることを検証する結合テスト（IT-PERSIST-008）。
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class WpfMcpCrossProcessStoreIntegrationTests : IDisposable

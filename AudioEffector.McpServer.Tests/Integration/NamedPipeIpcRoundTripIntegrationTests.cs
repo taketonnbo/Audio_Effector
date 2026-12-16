@@ -144,35 +144,38 @@ public sealed class NamedPipeIpcRoundTripIntegrationTests : IDisposable
             connectTimeout: TimeSpan.FromMilliseconds(500),
             logger: NullLogger<IpcPlaybackControlGateway>.Instance);
 
-        // Act & Assert 1: 再生状態取得
+        // Act
         PlaybackControlResult<PlaybackStateResponse> stateResult = await sut.GetPlaybackStateAsync();
+        PlaybackControlResult<VolumeActionResponse> volumeResult = await sut.SetVolumeAsync(volume: 0.8f, delta: null);
+        float volumeAfterSet = currentVolume;
+        PlaybackControlResult<SeekPlaybackResponse> seekResult = await sut.SeekPlaybackAsync(positionSeconds: 90.0, percentage: null, offsetSeconds: null);
+        TimeSpan positionAfterSeek = currentPosition;
+        PlaybackControlResult<PlaybackActionResponse> pauseResult = await sut.PausePlaybackAsync();
+        bool pausedAfterPause = isPaused;
+        PlaybackControlResult<PlaybackActionResponse> resumeResult = await sut.ResumePlaybackAsync();
+        bool playingAfterResume = isPlaying;
+        bool pausedAfterResume = isPaused;
+        PlaybackControlResult<VolumeActionResponse> invalidVolumeResult = await sut.SetVolumeAsync(volume: 1.5f, delta: null);
+
+        // Assert
         Assert.True(stateResult.IsSuccess, stateResult.ErrorMessage);
         Assert.NotNull(stateResult.Value);
         Assert.Equal("playing", stateResult.Value.PlaybackState);
         Assert.Equal("RoundTripTrack", stateResult.Value.Track?.Title);
 
-        // Act & Assert 2: 音量変更（0.8）
-        PlaybackControlResult<VolumeActionResponse> volumeResult = await sut.SetVolumeAsync(volume: 0.8f, delta: null);
         Assert.True(volumeResult.IsSuccess, volumeResult.ErrorMessage);
-        Assert.Equal(0.8f, currentVolume, precision: 2);
+        Assert.Equal(0.8f, volumeAfterSet, precision: 2);
 
-        // Act & Assert 3: 再生位置シーク（90 秒）
-        PlaybackControlResult<SeekPlaybackResponse> seekResult = await sut.SeekPlaybackAsync(positionSeconds: 90.0, percentage: null, offsetSeconds: null);
         Assert.True(seekResult.IsSuccess, seekResult.ErrorMessage);
-        Assert.Equal(90.0, currentPosition.TotalSeconds, precision: 1);
+        Assert.Equal(90.0, positionAfterSeek.TotalSeconds, precision: 1);
 
-        // Act & Assert 4: 一時停止 → 再開
-        PlaybackControlResult<PlaybackActionResponse> pauseResult = await sut.PausePlaybackAsync();
         Assert.True(pauseResult.IsSuccess, pauseResult.ErrorMessage);
-        Assert.True(isPaused);
+        Assert.True(pausedAfterPause);
 
-        PlaybackControlResult<PlaybackActionResponse> resumeResult = await sut.ResumePlaybackAsync();
         Assert.True(resumeResult.IsSuccess, resumeResult.ErrorMessage);
-        Assert.True(isPlaying);
-        Assert.False(isPaused);
+        Assert.True(playingAfterResume);
+        Assert.False(pausedAfterResume);
 
-        // Act & Assert 5: 範囲外音量（1.5）は構造化エラーで拒否される
-        PlaybackControlResult<VolumeActionResponse> invalidVolumeResult = await sut.SetVolumeAsync(volume: 1.5f, delta: null);
         Assert.False(invalidVolumeResult.IsSuccess);
         Assert.False(string.IsNullOrWhiteSpace(invalidVolumeResult.ErrorCode));
     }
