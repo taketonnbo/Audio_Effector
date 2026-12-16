@@ -270,6 +270,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private Track? _currentTrack;
         private bool _isPlaying;
+        private bool _isPlaybackLoading;
         private string _currentTimeDisplay = "00:00";
         private BitmapImage? _nowPlayingImage;
         private BitmapImage? _miniPlayerAlbumArtImage;
@@ -2511,6 +2512,23 @@ namespace AudioEffector.Presentation.ViewModels
                 if (PlayerControl != null)
                 {
                     PlayerControl.IsPlaying = value;
+                }
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// 現在再生準備中（楽曲ロード・出力デバイス初期化中）かどうかを示す値を取得または設定します
+        /// </summary>
+        public bool IsPlaybackLoading
+        {
+            get => PlayerControl?.IsPlaybackLoading ?? _isPlaybackLoading;
+            set
+            {
+                _isPlaybackLoading = value;
+                if (PlayerControl != null)
+                {
+                    PlayerControl.IsPlaybackLoading = value;
                 }
                 OnPropertyChanged();
             }

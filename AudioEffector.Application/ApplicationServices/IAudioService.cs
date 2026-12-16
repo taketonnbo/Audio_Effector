@@ -32,6 +32,15 @@ public interface IAudioService : IDisposable
     event Action<bool> PlaybackStateChanged;
 
     /// <summary>
+    /// 再生準備中（楽曲ロード・出力デバイス初期化中）状態が変更された際に発生するイベント
+    /// </summary>
+    event Action<bool>? PlaybackLoadingStateChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
     /// 再生が停止した際に発生するイベント
     /// </summary>
     event Action PlaybackStopped;
@@ -159,6 +168,11 @@ public interface IAudioService : IDisposable
     /// 現在一時停止中かどうか
     /// </summary>
     bool IsPaused { get; }
+
+    /// <summary>
+    /// 現在再生準備中（楽曲ロード・出力デバイス初期化中）かどうか
+    /// </summary>
+    bool IsPlaybackLoading => false;
 
     /// <summary>
     /// シャッフル再生が有効かどうか
