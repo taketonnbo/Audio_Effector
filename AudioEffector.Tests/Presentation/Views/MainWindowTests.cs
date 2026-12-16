@@ -1935,8 +1935,9 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
-    /// MainWindow.xaml の MainContentPaneGrid における Column 1 区切り線と右パネル開閉ハンドル（RightPanelToggleButton）が、
-    /// レイアウト幅を占有しないオーバーレイ配置および状態別カプセル形状・既存カラートークンで仕様通り定義されていることを検証します。
+    /// MainWindow.xaml の MainContentPaneGrid における Column 1 区切り線と右パネル開閉ノッチタブ（RightPanelToggleButton）が、
+    /// レイアウト幅を占有しないオーバーレイ配置・開閉方向連動ノッチ形状（閉時左飛び出し／開時右飛び出し）・
+    /// ホバー拡幅アニメーション・グリップライン・既存カラートークンで仕様通り定義されていることを検証します（Issue #1086）。
     /// </summary>
     [Fact]
     public void MainWindowXaml_右側パネル開閉ハンドル定義_オーバーレイ配置と状態別スタイルが仕様通り定義されていること()
@@ -1969,6 +1970,12 @@ public sealed class MainWindowTests
         var stateOverlay = Enumerable.Single(
             toggleStyle.Descendants(wpfn + "Border"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "StateOverlay", StringComparison.Ordinal));
+        var topGripLine = Enumerable.Single(
+            toggleStyle.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "TopGripLine", StringComparison.Ordinal));
+        var bottomGripLine = Enumerable.Single(
+            toggleStyle.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "BottomGripLine", StringComparison.Ordinal));
         var iconPath = Enumerable.Single(
             toggleStyle.Descendants(wpfn + "Path"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "IconPath", StringComparison.Ordinal));
@@ -1978,75 +1985,132 @@ public sealed class MainWindowTests
         Assert.Equal("1", (string?)separatorBorder.Attribute("Width"));
         Assert.Equal("{DynamicResource ControlBackgroundBrush}", (string?)separatorBorder.Attribute("Background"));
 
-        // Assert: 開閉ハンドル基本属性（スタイル上書きを妨げるローカル属性がないこと）
+        // Assert: 開閉ノッチタブ基本属性（スタイル上書きを妨げるローカル属性がないこと・色直書きなし）
         Assert.Equal("{Binding IsRightPanelOpen, Mode=TwoWay}", (string?)toggleButton.Attribute("IsChecked"));
         Assert.Equal("10", (string?)toggleButton.Attribute("Panel.ZIndex"));
-        Assert.Equal("16", (string?)toggleButton.Attribute("Width"));
-        Assert.Equal("48", (string?)toggleButton.Attribute("Height"));
+        Assert.Equal("24", (string?)toggleButton.Attribute("Width"));
+        Assert.Equal("68", (string?)toggleButton.Attribute("Height"));
+        Assert.Equal("True", (string?)toggleButton.Attribute("SnapsToDevicePixels"));
+        Assert.Equal("True", (string?)toggleButton.Attribute("UseLayoutRounding"));
         Assert.Equal("Toggle Right Panel", (string?)toggleButton.Attribute("ToolTip"));
-        Assert.Equal("{DynamicResource ControlBackgroundBrush}", (string?)toggleButton.Attribute("Background"));
-        Assert.Equal("{DynamicResource BorderBrush}", (string?)toggleButton.Attribute("BorderBrush"));
         Assert.Null(toggleButton.Attribute("HorizontalAlignment"));
         Assert.Null(toggleButton.Attribute("Margin"));
+        Assert.Null(toggleButton.Attribute("Background"));
+        Assert.Null(toggleButton.Attribute("BorderBrush"));
         Assert.Null(toggleButton.Attribute("BorderThickness"));
+        Assert.DoesNotContain("#", toggleButton.ToString(), StringComparison.Ordinal);
 
-        // Assert: 閉時既定 Setter（右端密着半カプセル）
+        // Assert: 閉時既定 Setter（右端仕切りから左側へ飛び出すミニマル・ノッチタブ）
         Assert.Contains(
             toggleStyle.Elements(wpfn + "Setter"),
             s => (string?)s.Attribute("Property") == "HorizontalAlignment" && (string?)s.Attribute("Value") == "Right");
         Assert.Contains(
             toggleStyle.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("Property") == "Margin" && (string?)s.Attribute("Value") == "-16,0,0,0");
+            s => (string?)s.Attribute("Property") == "Margin" && (string?)s.Attribute("Value") == "-24,0,0,0");
+        Assert.Contains(
+            toggleStyle.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("Property") == "Background" && (string?)s.Attribute("Value") == "{DynamicResource SurfacePanelBrush}");
+        Assert.Contains(
+            toggleStyle.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("Property") == "BorderBrush" && (string?)s.Attribute("Value") == "{DynamicResource SurfacePanelBorderBrush}");
         Assert.Contains(
             toggleStyle.Elements(wpfn + "Setter"),
             s => (string?)s.Attribute("Property") == "BorderThickness" && (string?)s.Attribute("Value") == "1,1,0,1");
-        Assert.Equal("8,0,0,8", (string?)handleBorder.Attribute("CornerRadius"));
+        Assert.Contains(
+            toggleStyle.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("Property") == "Foreground" && (string?)s.Attribute("Value") == "{DynamicResource SecondaryTextForegroundBrush}");
+        Assert.Equal("18", (string?)handleBorder.Attribute("Width"));
+        Assert.Equal("Right", (string?)handleBorder.Attribute("HorizontalAlignment"));
+        Assert.Equal("12,0,0,12", (string?)handleBorder.Attribute("CornerRadius"));
         Assert.Equal("True", (string?)handleBorder.Attribute("SnapsToDevicePixels"));
-        Assert.Equal("7,0,0,7", (string?)stateOverlay.Attribute("CornerRadius"));
+        Assert.Equal("11,0,0,11", (string?)stateOverlay.Attribute("CornerRadius"));
         Assert.Equal("False", (string?)stateOverlay.Attribute("IsHitTestVisible"));
-        Assert.Equal("{DynamicResource NeonCyanBrush}", (string?)iconPath.Attribute("Stroke"));
+        Assert.Equal("{DynamicResource MutedTextForegroundBrush}", (string?)topGripLine.Attribute("Background"));
+        Assert.Equal("{DynamicResource MutedTextForegroundBrush}", (string?)bottomGripLine.Attribute("Background"));
+        Assert.Equal("{TemplateBinding Foreground}", (string?)iconPath.Attribute("Stroke"));
+        Assert.Equal("M6,2 L2,6 L6,10", (string?)iconPath.Attribute("Data"));
 
-        // Assert: 開時 Trigger（中央境界カプセル）
+        // Assert: Style.Triggers（開時右飛び出し配置・ホバー時 NeonCyanBrush 枠線＆シェブロン強調・フォーカス枠）
+        var styleTriggers = toggleStyle.Element(wpfn + "Style.Triggers")!.Elements(wpfn + "Trigger").ToList();
         var styleOpenTrigger = Enumerable.Single(
-            toggleStyle.Elements(wpfn + "Style.Triggers").Elements(wpfn + "Trigger"),
+            styleTriggers,
             t => (string?)t.Attribute("Property") == "IsChecked" && (string?)t.Attribute("Value") == "True");
         Assert.Contains(
             styleOpenTrigger.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("Property") == "HorizontalAlignment" && (string?)s.Attribute("Value") == "Center");
+            s => (string?)s.Attribute("Property") == "HorizontalAlignment" && (string?)s.Attribute("Value") == "Left");
         Assert.Contains(
             styleOpenTrigger.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("Property") == "Margin" && (string?)s.Attribute("Value") == "-8,0,-8,0");
+            s => (string?)s.Attribute("Property") == "Margin" && (string?)s.Attribute("Value") == "1,0,-24,0");
         Assert.Contains(
             styleOpenTrigger.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("Property") == "BorderThickness" && (string?)s.Attribute("Value") == "1");
+            s => (string?)s.Attribute("Property") == "BorderThickness" && (string?)s.Attribute("Value") == "0,1,1,1");
 
+        var styleHoverTrigger = Enumerable.Single(
+            styleTriggers,
+            t => (string?)t.Attribute("Property") == "IsMouseOver" && (string?)t.Attribute("Value") == "True");
+        Assert.Contains(
+            styleHoverTrigger.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("Property") == "BorderBrush" && (string?)s.Attribute("Value") == "{DynamicResource NeonCyanBrush}");
+        Assert.Contains(
+            styleHoverTrigger.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("Property") == "Foreground" && (string?)s.Attribute("Value") == "{DynamicResource NeonCyanBrush}");
+
+        // Assert: ControlTemplate.Triggers（開時右飛び出し角丸＆右向きシェブロン・ホバー拡幅 18→24px・StateOverlay 分離）
         var templateTriggers = toggleStyle.Descendants(wpfn + "ControlTemplate.Triggers").Single().Elements(wpfn + "Trigger").ToList();
         var templateOpenTrigger = Enumerable.Single(
             templateTriggers,
             t => (string?)t.Attribute("Property") == "IsChecked" && (string?)t.Attribute("Value") == "True");
         Assert.Contains(
             templateOpenTrigger.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("TargetName") == "HandleBorder" && (string?)s.Attribute("Property") == "CornerRadius" && (string?)s.Attribute("Value") == "8");
+            s => (string?)s.Attribute("TargetName") == "HandleBorder" && (string?)s.Attribute("Property") == "HorizontalAlignment" && (string?)s.Attribute("Value") == "Left");
         Assert.Contains(
             templateOpenTrigger.Elements(wpfn + "Setter"),
-            s => (string?)s.Attribute("TargetName") == "StateOverlay" && (string?)s.Attribute("Property") == "CornerRadius" && (string?)s.Attribute("Value") == "7");
+            s => (string?)s.Attribute("TargetName") == "HandleBorder" && (string?)s.Attribute("Property") == "CornerRadius" && (string?)s.Attribute("Value") == "0,12,12,0");
         Assert.Contains(
+            templateOpenTrigger.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("TargetName") == "StateOverlay" && (string?)s.Attribute("Property") == "CornerRadius" && (string?)s.Attribute("Value") == "0,11,11,0");
+        Assert.Contains(
+            templateOpenTrigger.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("TargetName") == "IconPath" && (string?)s.Attribute("Property") == "Data" && (string?)s.Attribute("Value") == "M2,2 L6,6 L2,10");
+
+        var templateHoverTrigger = Enumerable.Single(
             templateTriggers,
-            t => (string?)t.Attribute("Property") == "IsMouseOver"
-                && t.Elements(wpfn + "Setter").Any(s => (string?)s.Attribute("TargetName") == "StateOverlay" && (string?)s.Attribute("Value") == "{DynamicResource StateHoverOverlayBrush}"));
+            t => (string?)t.Attribute("Property") == "IsMouseOver" && (string?)t.Attribute("Value") == "True");
+        Assert.Contains(
+            templateHoverTrigger.Elements(wpfn + "Setter"),
+            s => (string?)s.Attribute("TargetName") == "StateOverlay" && (string?)s.Attribute("Value") == "{DynamicResource StateHoverOverlayBrush}");
+        Assert.Contains(
+            templateHoverTrigger.Descendants(wpfn + "DoubleAnimation"),
+            a => (string?)a.Attribute("Storyboard.TargetName") == "HandleBorder"
+                && (string?)a.Attribute("Storyboard.TargetProperty") == "Width"
+                && (string?)a.Attribute("To") == "24");
+        Assert.Contains(
+            templateHoverTrigger.Descendants(wpfn + "DoubleAnimation"),
+            a => (string?)a.Attribute("Storyboard.TargetName") == "HandleBorder"
+                && (string?)a.Attribute("Storyboard.TargetProperty") == "Width"
+                && (string?)a.Attribute("To") == "18");
+
         Assert.Contains(
             templateTriggers,
             t => (string?)t.Attribute("Property") == "IsPressed"
                 && t.Elements(wpfn + "Setter").Any(s => (string?)s.Attribute("TargetName") == "StateOverlay" && (string?)s.Attribute("Value") == "{DynamicResource StatePressedOverlayBrush}"));
+
+        // HandleBorder.Background を ControlTemplate.Triggers で無条件上書きしていないこと
+        Assert.DoesNotContain(
+            templateTriggers.Descendants(wpfn + "Setter"),
+            s => (string?)s.Attribute("TargetName") == "HandleBorder" && (string?)s.Attribute("Property") == "Background");
     }
 
     /// <summary>
-    /// WPF STA 環境で MainWindow.xaml の Column 1 区切り線および RightPanelToggleButton の実スタイルを計測・配置し、
-    /// 右パネル閉時は Column 1 幅 0px・左ペイン右端密着・半カプセル型右端オーバーレイ、
-    /// 右パネル開時は Column 1 幅 1px・中央境界線中心オーバーレイ・全カプセル型へ切り替わることを検証します。
+    /// Dark / Light 両テーマの WPF STA 環境で MainWindow.xaml の Column 1 区切り線および RightPanelToggleButton の実スタイルを計測・配置し、
+    /// 右パネル閉時は Column 1 幅 0px・左ペイン右端密着・ウィンドウ右端から左側へ飛び出すノッチタブ（18x68px）、
+    /// 右パネル開時は Column 1 幅 1px・中央セパレーターから右側へ飛び出すノッチタブ（18x68px）へ切り替わり、
+    /// サーフェスブラシ・シェブロン・クリップ範囲が破綻しないことを検証します（Issue #1086）。
     /// </summary>
-    [Fact]
-    public void MainWindow_右側パネル開閉時レイアウト_Column1幅と開閉ハンドルのオーバーレイ配置および形状が状態に応じて切り替わること()
+    [Theory]
+    [InlineData("AudioEffector/Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("AudioEffector/Presentation/Themes/LightTheme.xaml")]
+    public void MainWindow_右側パネル開閉時レイアウト_Column1幅と開閉ハンドルのオーバーレイ配置および形状が状態に応じて切り替わること(string themeRelativePath)
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -2054,6 +2118,8 @@ public sealed class MainWindowTests
             string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
             Assert.NotNull(repoRoot);
             string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            string themePath = Path.Combine(repoRoot!, themeRelativePath.Replace('/', Path.DirectorySeparatorChar));
+            var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themePath));
             var doc = XDocument.Load(mainWindowXamlPath);
             XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
             XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -2079,6 +2145,7 @@ public sealed class MainWindowTests
                 ClipToBounds = true,
                 DataContext = dataContext,
             };
+            hostGrid.Resources.MergedDictionaries.Add(themeDict);
             var leftCol = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 };
             var centerCol = new ColumnDefinition { Width = GridLength.Auto };
             var rightCol = new ColumnDefinition { Width = new GridLength(0, GridUnitType.Star) };
@@ -2102,18 +2169,31 @@ public sealed class MainWindowTests
 
             var closedHandleBorder = (Border)toggleButton.Template.FindName("HandleBorder", toggleButton);
             var closedStateOverlay = (Border)toggleButton.Template.FindName("StateOverlay", toggleButton);
-            Point closedToggleTopLeft = toggleButton.TranslatePoint(new Point(0, 0), hostGrid);
+            var closedTopGrip = (Border)toggleButton.Template.FindName("TopGripLine", toggleButton);
+            var closedBottomGrip = (Border)toggleButton.Template.FindName("BottomGripLine", toggleButton);
+            var closedIconPath = (System.Windows.Shapes.Path)toggleButton.Template.FindName("IconPath", toggleButton);
+            Point closedHandleTopLeft = closedHandleBorder.TranslatePoint(new Point(0, 0), hostGrid);
 
-            // Assert 1: 閉時は Column 1 幅 0px、左ペイン幅 1000px、開閉ハンドルは右端吸着（X=984..1000）半カプセル
+            // Assert 1: 閉時は Column 1 幅 0px、左ペイン幅 1000px、ノッチタブは右端から左側へ飛び出す（X=982..1000）
             Assert.Equal(Visibility.Collapsed, separatorBorder.Visibility);
             Assert.Equal(0.0, centerCol.ActualWidth, precision: 3);
             Assert.Equal(1000.0, leftCol.ActualWidth, precision: 3);
-            Assert.Equal(16.0, toggleButton.ActualWidth, precision: 3);
-            Assert.Equal(48.0, toggleButton.ActualHeight, precision: 3);
-            Assert.Equal(984.0, closedToggleTopLeft.X, precision: 3);
+            Assert.Equal(18.0, closedHandleBorder.ActualWidth, precision: 3);
+            Assert.Equal(68.0, closedHandleBorder.ActualHeight, precision: 3);
+            Assert.Equal(982.0, closedHandleTopLeft.X, precision: 3);
+            Assert.Equal(1000.0, closedHandleTopLeft.X + closedHandleBorder.ActualWidth, precision: 3);
+            Assert.Equal(HorizontalAlignment.Right, toggleButton.HorizontalAlignment);
+            Assert.Equal(HorizontalAlignment.Right, closedHandleBorder.HorizontalAlignment);
             Assert.Equal(new Thickness(1, 1, 0, 1), toggleButton.BorderThickness);
-            Assert.Equal(new CornerRadius(8, 0, 0, 8), closedHandleBorder.CornerRadius);
-            Assert.Equal(new CornerRadius(7, 0, 0, 7), closedStateOverlay.CornerRadius);
+            Assert.Equal(new CornerRadius(12, 0, 0, 12), closedHandleBorder.CornerRadius);
+            Assert.Equal(new CornerRadius(11, 0, 0, 11), closedStateOverlay.CornerRadius);
+            Assert.False(closedStateOverlay.IsHitTestVisible);
+            Assert.Same(themeDict["SurfacePanelBrush"], toggleButton.Background);
+            Assert.Same(themeDict["SurfacePanelBorderBrush"], toggleButton.BorderBrush);
+            Assert.Same(themeDict["SecondaryTextForegroundBrush"], toggleButton.Foreground);
+            Assert.Same(themeDict["MutedTextForegroundBrush"], closedTopGrip.Background);
+            Assert.Same(themeDict["MutedTextForegroundBrush"], closedBottomGrip.Background);
+            string closedChevronGeometry = closedIconPath.Data.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             // Act 2: 右パネル開時（IsRightPanelOpen = true）
             dataContext.IsRightPanelOpen = true;
@@ -2124,18 +2204,24 @@ public sealed class MainWindowTests
 
             var openHandleBorder = (Border)toggleButton.Template.FindName("HandleBorder", toggleButton);
             var openStateOverlay = (Border)toggleButton.Template.FindName("StateOverlay", toggleButton);
-            Point openToggleTopLeft = toggleButton.TranslatePoint(new Point(0, 0), hostGrid);
-            double separatorCenterX = leftCol.ActualWidth + (centerCol.ActualWidth / 2.0);
-            double toggleCenterX = openToggleTopLeft.X + (toggleButton.ActualWidth / 2.0);
+            var openIconPath = (System.Windows.Shapes.Path)toggleButton.Template.FindName("IconPath", toggleButton);
+            Point openHandleTopLeft = openHandleBorder.TranslatePoint(new Point(0, 0), hostGrid);
+            double separatorRightX = leftCol.ActualWidth + centerCol.ActualWidth;
 
-            // Assert 2: 開時は Column 1 幅 1px、左右合計+1px=1000px、開閉ハンドルは中央境界線中心の全カプセル
+            // Assert 2: 開時は Column 1 幅 1px、左右合計+1px=1000px、ノッチタブは中央セパレーター右端から右側へ飛び出す
             Assert.Equal(Visibility.Visible, separatorBorder.Visibility);
             Assert.Equal(1.0, centerCol.ActualWidth, precision: 3);
             Assert.Equal(1000.0, leftCol.ActualWidth + centerCol.ActualWidth + rightCol.ActualWidth, precision: 3);
-            Assert.InRange(Math.Abs(toggleCenterX - separatorCenterX), 0.0, 0.5);
-            Assert.Equal(new Thickness(1), toggleButton.BorderThickness);
-            Assert.Equal(new CornerRadius(8), openHandleBorder.CornerRadius);
-            Assert.Equal(new CornerRadius(7), openStateOverlay.CornerRadius);
+            Assert.Equal(18.0, openHandleBorder.ActualWidth, precision: 3);
+            Assert.Equal(68.0, openHandleBorder.ActualHeight, precision: 3);
+            Assert.InRange(Math.Abs(openHandleTopLeft.X - separatorRightX), 0.0, 0.5);
+            Assert.True(openHandleTopLeft.X + openHandleBorder.ActualWidth <= hostGrid.Width);
+            Assert.Equal(HorizontalAlignment.Left, toggleButton.HorizontalAlignment);
+            Assert.Equal(HorizontalAlignment.Left, openHandleBorder.HorizontalAlignment);
+            Assert.Equal(new Thickness(0, 1, 1, 1), toggleButton.BorderThickness);
+            Assert.Equal(new CornerRadius(0, 12, 12, 0), openHandleBorder.CornerRadius);
+            Assert.Equal(new CornerRadius(0, 11, 11, 0), openStateOverlay.CornerRadius);
+            Assert.NotEqual(closedChevronGeometry, openIconPath.Data.ToString(System.Globalization.CultureInfo.InvariantCulture));
         });
     }
 
