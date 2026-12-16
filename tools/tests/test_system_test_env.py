@@ -470,7 +470,198 @@ class SystemTestEnvTests(unittest.TestCase):
             )
             self.assertEqual(rc2, 0)
             self.assertTrue(res2["locked"])
+            self.assertFalse(res2["lock_corrupted"])
             self.assertEqual(res2["lock_data"]["run_id"], "20261216_120600")
+
+    def test_破損ロックまたは空JSONロック残存時にStatusが安全応答しRestoreで完全復旧できること(self) -> None:
+        # Arrange & Act & Assert: 不正 JSON / 0 バイト / プロパティ欠損空 JSON ({}) の全パターンを検証
+        for label, corrupt_content, use_explicit_backup_dir in [
+            ("broken_json", "{broken json", True),
+            ("zero_byte", "", False),
+            ("empty_object", "{}", False),
+        ]:
+            with self.subTest(pattern=label):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp)
+                    app_data = tmp_path / "AppData"
+                    state_root = tmp_path / "State"
+                    prod_dir = app_data / "AudioEffector"
+                    prod_dir.mkdir(parents=True)
+                    (prod_dir / "user_state.json").write_text(f'{{"case":"{label}"}}', encoding="utf-8")
+                    before_snap = _snapshot_tree(prod_dir)
+
+                    rc_setup, res_setup, err_setup = _run_env_script(
+                        "-Action", "Setup",
+                        "-RunId", f"20261216_corrupt_{label}",
+                        "-AppDataRoot", str(app_data),
+                        "-StateRoot", str(state_root),
+                        "-SkipProcessCheck",
+                        "-SkipLaunch",
+                    )
+                    self.assertEqual(rc_setup, 0, msg=f"{res_setup} {err_setup}")
+
+                    # ロックファイルを破損状態へ上書き & AppData も汚染
+                    lock_path = Path(res_setup["lock_file"])
+                    lock_path.write_text(corrupt_content, encoding="utf-8")
+                    (prod_dir / "polluted.tmp").write_text("dirty", encoding="utf-8")
+
+                    # Status がクラッシュせず応答すること
+                    rc_status, res_status, err_status = _run_env_script(
+                        "-Action", "Status",
+                        "-AppDataRoot", str(app_data),
+                        "-StateRoot", str(state_root),
+                    )
+                    self.assertEqual(rc_status, 0, msg=f"{res_status} {err_status}")
+                    self.assertTrue(res_status["ok"])
+                    self.assertTrue(res_status["locked"])
+                    if label in ("broken_json", "zero_byte"):
+                        self.assertTrue(res_status["lock_corrupted"])
+
+                    # Restore で完全復旧しロックが解除されること
+                    restore_args = [
+                        "-Action", "Restore",
+                        "-AppDataRoot", str(app_data),
+                        "-StateRoot", str(state_root),
+                        "-SkipProcessCheck",
+                    ]
+                    if use_explicit_backup_dir:
+                        restore_args.extend(["-BackupDir", res_setup["backup_dir"]])
+
+                    rc_res, res_res, err_res = _run_env_script(*restore_args)
+                    self.assertEqual(rc_res, 0, msg=f"{res_res} {err_res}")
+                    self.assertTrue(res_res["ok"])
+                    self.assertTrue(res_res["lock_released"])
+                    self.assertFalse(lock_path.exists())
+                    self.assertEqual(_snapshot_tree(prod_dir), before_snap)
+
+    def test_同一ビルドでの2回連続Runで過去Runのbinding_errorsとexe配下ログが次回errors_summaryへ混入しないこと(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            app_data = tmp_path / "AppData"
+            state_root = tmp_path / "State"
+            fake_exe_dir = tmp_path / "SharedBuild"
+            fake_exe_dir.mkdir(parents=True)
+            fake_exe = fake_exe_dir / "AudioEffector.exe"
+            fake_exe.write_bytes(b"MZ")
+
+            # Run 1: Setup → exe_dir にエラーログ出力 → Teardown
+            rc1_s, res1_s, err1_s = _run_env_script(
+                "-Action", "Setup",
+                "-RunId", "20261216_run1",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-ExePath", str(fake_exe),
+                "-SkipProcessCheck",
+                "-SkipLaunch",
+            )
+            self.assertEqual(rc1_s, 0, msg=f"{res1_s} {err1_s}")
+
+            (fake_exe_dir / "binding_errors.log").write_text(
+                "=== DataBinding Error Trace Started: 2026-12-16 12:10:00 ===\n"
+                "[2026-12-16 12:10:01.000] [Error] Run1OldBindingError\n"
+                "=== DataBinding Error Trace Stopped: 2026-12-16 12:10:02 ===\n",
+                encoding="utf-8",
+            )
+            (fake_exe_dir / "logs").mkdir(parents=True)
+            (fake_exe_dir / "logs" / "app.log").write_text(
+                "2026-12-16 12:10:01.0000 | ERROR | AudioEffector.App | Run1OldNLogError\n",
+                encoding="utf-8",
+            )
+
+            rc1_t, res1_t, err1_t = _run_env_script(
+                "-Action", "Teardown",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-SkipProcessCheck",
+            )
+            self.assertEqual(rc1_t, 0, msg=f"{res1_t} {err1_t}")
+            self.assertEqual(res1_t["log_summary"]["binding_error_count"], 1)
+            self.assertEqual(res1_t["log_summary"]["nlog_error_count"], 1)
+            self.assertFalse((fake_exe_dir / "binding_errors.log").exists())
+
+            # 万が一 Setup 前に過去ログが残っていたケースも同時に検証
+            (fake_exe_dir / "binding_errors.log").write_text(
+                "[2026-12-16 12:10:50.000] [Error] StaleBeforeRun2\n",
+                encoding="utf-8",
+            )
+
+            # Act: Run 2（エラーなしの正常実行）
+            rc2_s, res2_s, err2_s = _run_env_script(
+                "-Action", "Setup",
+                "-RunId", "20261216_run2",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-ExePath", str(fake_exe),
+                "-SkipProcessCheck",
+                "-SkipLaunch",
+            )
+            self.assertEqual(rc2_s, 0, msg=f"{res2_s} {err2_s}")
+            self.assertFalse((fake_exe_dir / "binding_errors.log").exists())
+
+            rc2_t, res2_t, err2_t = _run_env_script(
+                "-Action", "Teardown",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-SkipProcessCheck",
+            )
+
+            # Assert: Run 2 には過去 Run のエラーが一切混入していないこと
+            self.assertEqual(rc2_t, 0, msg=f"{res2_t} {err2_t}")
+            self.assertEqual(res2_t["log_summary"]["binding_error_count"], 0)
+            self.assertEqual(res2_t["log_summary"]["nlog_error_count"], 0)
+            summary2 = Path(res2_t["log_summary"]["errors_summary_file"]).read_text(encoding="utf-8")
+            self.assertNotIn("Run1OldBindingError", summary2)
+            self.assertNotIn("StaleBeforeRun2", summary2)
+            self.assertNotIn("Run1OldNLogError", summary2)
+
+    def test_RunIdに無効文字やパストラバーサルが含まれる場合Setupが拒否されること(self) -> None:
+        # Arrange & Act & Assert
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            app_data = tmp_path / "AppData"
+            state_root = tmp_path / "State"
+            for bad_id in ["../escape", "sub\\dir", "sub/dir", "bad:id", ".."]:
+                with self.subTest(run_id=bad_id):
+                    rc, res, _ = _run_env_script(
+                        "-Action", "Setup",
+                        "-RunId", bad_id,
+                        "-AppDataRoot", str(app_data),
+                        "-StateRoot", str(state_root),
+                        "-SkipProcessCheck",
+                        "-SkipLaunch",
+                    )
+                    self.assertNotEqual(rc, 0)
+                    self.assertFalse(res["ok"])
+                    self.assertEqual(res.get("error_code"), "INVALID_RUN_ID")
+
+    def test_BuildConfigurationと異なる構成のexeしか存在しない場合フォールバック誤起動せずEXE_NOT_FOUNDになること(self) -> None:
+        # Arrange: Debug ビルドの exe のみ配置された擬似リポジトリ
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_repo = tmp_path / "FakeRepo"
+            debug_exe = fake_repo / ".agent_build" / "bin" / "AudioEffector" / "debug" / "AudioEffector.exe"
+            debug_exe.parent.mkdir(parents=True)
+            debug_exe.write_bytes(b"MZ")
+
+            app_data = tmp_path / "AppData"
+            state_root = tmp_path / "State"
+
+            # Act: Release を指定して Setup（-SkipLaunch なし）
+            rc, res, _ = _run_env_script(
+                "-Action", "Setup",
+                "-RunId", "20261216_release_check",
+                "-RepoRoot", str(fake_repo),
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-BuildConfiguration", "Release",
+                "-SkipProcessCheck",
+            )
+
+            # Assert: debug exe にフォールバックせず EXE_NOT_FOUND で安全停止すること
+            self.assertNotEqual(rc, 0)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res.get("error_code"), "EXE_NOT_FOUND")
 
 
 if __name__ == "__main__":
