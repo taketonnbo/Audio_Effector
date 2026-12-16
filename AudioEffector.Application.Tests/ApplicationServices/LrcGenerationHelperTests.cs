@@ -13,6 +13,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="LrcGenerationHelper"/> のパス解決・存在確認・フォーマット整形を検証する単体テストです
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LrcGenerationHelperTests
 {
     /// <summary>

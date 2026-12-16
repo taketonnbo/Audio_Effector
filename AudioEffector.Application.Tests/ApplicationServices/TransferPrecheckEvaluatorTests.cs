@@ -12,6 +12,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="TransferPrecheckEvaluator"/> の容量不足判定および形式変換内訳集計を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TransferPrecheckEvaluatorTests
 {
     /// <summary>

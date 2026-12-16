@@ -11,6 +11,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <summary>
 /// InMemoryEventBusのイベント発行、複数購読、購読解除、および例外保護を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class InMemoryEventBusTests
 {
     private sealed record TestSampleEvent(string Message) : IApplicationEvent
