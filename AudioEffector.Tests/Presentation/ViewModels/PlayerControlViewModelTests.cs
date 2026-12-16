@@ -2627,5 +2627,58 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(ToastType.Warning, toastService.Notifications[0].Type);
         Assert.Equal(message, toastService.Notifications[0].Message);
     }
+
+    /// <summary>
+    /// AudioService の PlaybackLoadingStateChanged イベント発火時、IsPlaybackLoading が更新され PropertyChanged および PlaybackLoadingStateChanged が通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AudioServiceイベント_PlaybackLoadingStateChanged発火時_IsPlaybackLoadingが更新され通知される()
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var notifiedProperties = new List<string?>();
+        var loadingEvents = new List<bool>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+        sut.PlaybackLoadingStateChanged += isLoading => loadingEvents.Add(isLoading);
+
+        // Act
+        _audioServiceMock.Raise(a => a.PlaybackLoadingStateChanged += null, true);
+        bool afterTrue = sut.IsPlaybackLoading;
+        _audioServiceMock.Raise(a => a.PlaybackLoadingStateChanged += null, false);
+        bool afterFalse = sut.IsPlaybackLoading;
+
+        // Assert
+        Assert.True(afterTrue);
+        Assert.False(afterFalse);
+        Assert.Equal([true, false], loadingEvents);
+        Assert.Equal(2, notifiedProperties.Count(p => p == nameof(PlayerControlViewModel.IsPlaybackLoading)));
+    }
+
+    /// <summary>
+    /// PlayerControlViewModel の Dispose 後は PlaybackLoadingStateChanged の購読が解除され、
+    /// 後続イベントで IsPlaybackLoading が更新されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void Dispose_呼び出し後_PlaybackLoadingStateChangedが発火してもIsPlaybackLoadingが更新されない()
+    {
+        // Arrange
+        var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act
+        sut.Dispose();
+        _audioServiceMock.Raise(a => a.PlaybackLoadingStateChanged += null, true);
+
+        // Assert
+        Assert.False(sut.IsPlaybackLoading);
+    }
 }
 

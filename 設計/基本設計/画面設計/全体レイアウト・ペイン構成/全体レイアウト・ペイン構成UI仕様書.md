@@ -80,6 +80,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（右パネル開閉ハンドル、`AlbumViewSizeModeButton`、`ZenModeExitButton`、`ToastCloseButton`、パンくずバーのセグメント／シェブロンボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `SuccessBrush` / `WarningBrush` / `DangerBrush`（トースト通知種別アクセント）
 - **共通コントロールスタイル・リソース**:
+  - `PlayPauseButtonStyle`（上部コンパクトプレイヤー・右側拡大 Player Pod・右側コンパクトの再生／一時停止ボタン）
   - `UnderlineTabButtonStyle`（右側下部 3 タブバー `歌詞` / `ダッシュボード` / `タグ`）
   - `FormatBadgeBorderStyle`（音質ラベルバッジ）
   - `NeonSliderStyle`（上部コンパクトプレイヤー・右側最大化／コンパクトシークバー）

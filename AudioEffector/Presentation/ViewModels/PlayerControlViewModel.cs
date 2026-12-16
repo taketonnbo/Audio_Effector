@@ -75,6 +75,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     // 状態フィールド
     private Track? _currentTrack;
     private bool _isPlaying;
+    private bool _isPlaybackLoading;
     private double _progress;
     private float _volume = 0.5f;
     private bool _isMuted;
@@ -114,6 +115,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// 再生状態（再生中/一時停止・停止）が変更された際に発生するイベント
     /// </summary>
     public event Action<bool>? PlaybackStateChanged;
+
+    /// <summary>
+    /// 再生準備中（楽曲ロード・出力デバイス初期化中）状態が変更された際に発生するイベント
+    /// </summary>
+    public event Action<bool>? PlaybackLoadingStateChanged;
 
     /// <summary>
     /// 外部ビュー（プレイリストやお気に入りなど）での再生要求を受け取るアクション
@@ -166,6 +172,21 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             {
                 SpectrumAnalyzer.SetPlayingState(value);
                 PlaybackStateChanged?.Invoke(value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 再生準備中（楽曲ロード・出力デバイス初期化中）フラグ
+    /// </summary>
+    public bool IsPlaybackLoading
+    {
+        get => _isPlaybackLoading;
+        set
+        {
+            if (SetProperty(ref _isPlaybackLoading, value))
+            {
+                PlaybackLoadingStateChanged?.Invoke(value);
             }
         }
     }
@@ -1265,6 +1286,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         _audioService.TrackChanged += OnAudioServiceTrackChanged;
         _audioService.PlaybackStateChanged += OnAudioServicePlaybackStateChanged;
+        _audioService.PlaybackLoadingStateChanged += OnAudioServicePlaybackLoadingStateChanged;
         _audioService.PlaylistChanged += OnAudioServicePlaylistChanged;
         _audioService.VolumeChanged += OnAudioServiceVolumeChanged;
         _audioService.MutedChanged += OnAudioServiceMutedChanged;
@@ -1294,6 +1316,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         _isMuted = _audioService.IsMuted;
+        _isPlaybackLoading = _audioService.IsPlaybackLoading;
 
         // 定期タイマーの初期化（500ms）
         _timer = new DispatcherTimer
@@ -1903,6 +1926,24 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         });
     }
 
+    private void OnAudioServicePlaybackLoadingStateChanged(bool isLoading)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            IsPlaybackLoading = isLoading;
+        });
+    }
+
     private void OnAudioServicePlaylistChanged(List<Track> playlist)
     {
         RunOnUiThread(() =>
@@ -2331,6 +2372,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         _audioService.TrackChanged -= OnAudioServiceTrackChanged;
         _audioService.PlaybackStateChanged -= OnAudioServicePlaybackStateChanged;
+        _audioService.PlaybackLoadingStateChanged -= OnAudioServicePlaybackLoadingStateChanged;
         _audioService.PlaylistChanged -= OnAudioServicePlaylistChanged;
         _audioService.VolumeChanged -= OnAudioServiceVolumeChanged;
         _audioService.MutedChanged -= OnAudioServiceMutedChanged;

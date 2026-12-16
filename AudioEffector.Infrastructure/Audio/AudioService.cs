@@ -99,6 +99,8 @@ public class AudioService : IAudioService
     private bool _wasPlayingBeforeSeek;
     private Guid _currentPlaybackId;
     private Guid _pendingPlaybackRequestId;
+    private Guid? _activeLoadingPlaybackId;
+    private bool _isPlaybackLoading;
     private bool _hasUnnotifiedOutputRelease;
 
     private int _sampleRate = 44100;
@@ -346,6 +348,11 @@ public class AudioService : IAudioService
     public event Action<bool>? PlaybackStateChanged;
 
     /// <summary>
+    /// 再生準備中（楽曲ロード・出力デバイス初期化中）状態が変更された際に発生するイベント
+    /// </summary>
+    public event Action<bool>? PlaybackLoadingStateChanged;
+
+    /// <summary>
     /// 再生が停止した際に発生するイベント
     /// </summary>
     public event Action? PlaybackStopped;
@@ -450,6 +457,11 @@ public class AudioService : IAudioService
             }
         }
     }
+
+    /// <summary>
+    /// 現在再生準備中（楽曲ロード・出力デバイス初期化中）かどうかを取得します
+    /// </summary>
+    public bool IsPlaybackLoading => Volatile.Read(ref _isPlaybackLoading);
 
     /// <summary>
     /// シャッフル再生が有効かどうかを取得または設定します
@@ -1497,10 +1509,12 @@ public class AudioService : IAudioService
 
         Guid thisPlaybackId = Guid.NewGuid();
         Track? endedTrack = null;
+        bool notifyLoadingStarted;
         lock (_lock)
         {
             _pendingPlaybackRequestId = thisPlaybackId;
             _currentPlaybackId = thisPlaybackId;
+            notifyLoadingStarted = BeginPlaybackLoadingLocked(thisPlaybackId);
             _isOutputDeviceReinitializing = false;
             _reinitializingTrack = null;
             if (_currentlyPlayingTrack != null && !string.Equals(_currentlyPlayingTrack.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase))
@@ -1522,22 +1536,30 @@ public class AudioService : IAudioService
             ResetPlaybackDurationTrackingLocked();
         }
 
-        if (endedTrack != null)
+        bool started;
+        try
         {
-            TrackPlaybackEnded?.Invoke(endedTrack);
-        }
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
 
-        TrackChanged?.Invoke(trackToPlay);
+            if (endedTrack != null)
+            {
+                TrackPlaybackEnded?.Invoke(endedTrack);
+            }
 
-        int targetSampleRate;
-        int targetBufferSizeMs;
-        lock (_lock)
-        {
-            targetSampleRate = _sampleRate;
-            targetBufferSizeMs = _bufferSizeMs;
-        }
+            TrackChanged?.Invoke(trackToPlay);
 
-        bool started = await Task.Run(() =>
+            int targetSampleRate;
+            int targetBufferSizeMs;
+            lock (_lock)
+            {
+                targetSampleRate = _sampleRate;
+                targetBufferSizeMs = _bufferSizeMs;
+            }
+
+            started = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
             IWavePlayer? preparedOutputDevice = null;
@@ -1664,7 +1686,12 @@ public class AudioService : IAudioService
             {
                 DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile, prepared?.DoPProvider);
             }
-        }).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndPlaybackLoadingAndNotify(thisPlaybackId);
+        }
 
         bool isCurrentPlayback;
         bool isCurrentAndPlaying;
@@ -1717,10 +1744,12 @@ public class AudioService : IAudioService
         Guid thisPlaybackId = Guid.NewGuid();
         int targetSampleRate;
         int targetBufferSizeMs;
+        bool notifyLoadingStarted;
         lock (_lock)
         {
             // 準備中の最新要求 ID のみを更新し、実際に再生中の _currentPlaybackId は切り替え確定まで維持する
             _pendingPlaybackRequestId = thisPlaybackId;
+            notifyLoadingStarted = BeginPlaybackLoadingLocked(thisPlaybackId);
             targetSampleRate = _sampleRate;
             targetBufferSizeMs = _bufferSizeMs;
         }
@@ -1730,7 +1759,15 @@ public class AudioService : IAudioService
         bool? changedShuffle = null;
         bool? changedRepeat = null;
 
-        bool committed = await Task.Run(() =>
+        bool committed;
+        try
+        {
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
+
+            committed = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
             IWavePlayer? preparedOutputDevice = null;
@@ -1964,7 +2001,12 @@ public class AudioService : IAudioService
             {
                 DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile, prepared?.DoPProvider);
             }
-        }).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndPlaybackLoadingAndNotify(thisPlaybackId);
+        }
 
         if (committed)
         {
@@ -2771,6 +2813,54 @@ public class AudioService : IAudioService
         }
     }
 
+    private bool BeginPlaybackLoadingLocked(Guid playbackId)
+    {
+        _activeLoadingPlaybackId = playbackId;
+        bool changed = !_isPlaybackLoading;
+        Volatile.Write(ref _isPlaybackLoading, true);
+        return changed;
+    }
+
+    private bool EndPlaybackLoadingLocked(Guid playbackId)
+    {
+        if (_activeLoadingPlaybackId != playbackId)
+        {
+            return false;
+        }
+
+        _activeLoadingPlaybackId = null;
+        bool changed = _isPlaybackLoading;
+        Volatile.Write(ref _isPlaybackLoading, false);
+        return changed;
+    }
+
+    private bool ClearPlaybackLoadingLocked()
+    {
+        _activeLoadingPlaybackId = null;
+        bool changed = _isPlaybackLoading;
+        Volatile.Write(ref _isPlaybackLoading, false);
+        return changed;
+    }
+
+    private void EndPlaybackLoadingAndNotify(Guid playbackId)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            changed = EndPlaybackLoadingLocked(playbackId);
+        }
+
+        if (changed)
+        {
+            NotifyPlaybackLoadingChanged(false);
+        }
+    }
+
+    private void NotifyPlaybackLoadingChanged(bool isLoading)
+    {
+        PlaybackLoadingStateChanged?.Invoke(isLoading);
+    }
+
     private bool IsCurrentPlaybackInvalidatedOrCancelled(Guid playbackId, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -3477,6 +3567,7 @@ public class AudioService : IAudioService
     public void Stop(bool internalStop = false)
     {
         bool playlistEmpty = false;
+        bool notifyLoadingEnded = false;
         Track? endedTrack = null;
         lock (_lock)
         {
@@ -3485,6 +3576,7 @@ public class AudioService : IAudioService
             // 準備中の非同期再生要求および現在の再生 ID を無効化する
             _pendingPlaybackRequestId = Guid.NewGuid();
             _currentPlaybackId = Guid.Empty;
+            notifyLoadingEnded = ClearPlaybackLoadingLocked();
 
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
 
@@ -3497,6 +3589,11 @@ public class AudioService : IAudioService
             _isCurrentlyPlayingFinalTrack = false;
             _stopRequested = false;
             playlistEmpty = (_playlist.Count == 0);
+        }
+
+        if (notifyLoadingEnded)
+        {
+            NotifyPlaybackLoadingChanged(false);
         }
 
         if (endedTrack != null)
@@ -3990,14 +4087,35 @@ public class AudioService : IAudioService
             return true;
         }
 
-        return await ReinitializeOutputDeviceCoreAsync(
-            activeTrack,
-            resumePosition,
-            wasPlaying,
-            reinitPlaybackId,
-            targetSampleRate,
-            targetBufferSizeMs,
-            cancellationToken).ConfigureAwait(false);
+        bool notifyLoadingStarted = false;
+        lock (_lock)
+        {
+            if (_currentPlaybackId == reinitPlaybackId)
+            {
+                notifyLoadingStarted = BeginPlaybackLoadingLocked(reinitPlaybackId);
+            }
+        }
+
+        try
+        {
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
+
+            return await ReinitializeOutputDeviceCoreAsync(
+                activeTrack,
+                resumePosition,
+                wasPlaying,
+                reinitPlaybackId,
+                targetSampleRate,
+                targetBufferSizeMs,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndPlaybackLoadingAndNotify(reinitPlaybackId);
+        }
     }
 
     private async Task<bool> ReinitializeOutputDeviceCoreAsync(
