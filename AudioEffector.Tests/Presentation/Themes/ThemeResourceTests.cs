@@ -3653,6 +3653,178 @@ public class ThemeResourceTests
         });
     }
 
+    /// <summary>
+    /// NeonVerticalSliderStyle が下側（DecreaseRepeatButton）アクティブ塗り・上側（IncreaseRepeatButton）透過、
+    /// 幅 6px インセットトラック、および精密フェーダーノブ（22×12px・角丸 4px・中央インジケーターバー・ホバー／ドラッグ強調）を
+    /// 色直書きなしで定義していることを検証します（Issue #1088）。
+    /// </summary>
+    [Fact]
+    public void NeonVerticalSliderStyle_縦スライダー構造確認_下側アクティブ塗りと精密フェーダーノブおよび色直書き禁止を満たすこと()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+        XDocument doc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+
+        // Act
+        XElement sut = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "NeonVerticalSliderStyle", StringComparison.Ordinal));
+
+        XElement trackBackground = sut.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "TrackBackground", StringComparison.Ordinal));
+        XElement decreaseContainer = sut.Descendants().Single(e => e.Name.LocalName == "Track.DecreaseRepeatButton");
+        XElement increaseContainer = sut.Descendants().Single(e => e.Name.LocalName == "Track.IncreaseRepeatButton");
+        XElement decreaseButton = decreaseContainer.Descendants().Single(e => e.Name.LocalName == "RepeatButton");
+        XElement increaseButton = increaseContainer.Descendants().Single(e => e.Name.LocalName == "RepeatButton");
+        XElement thumb = sut.Descendants().Single(e =>
+            e.Name.LocalName == "Thumb" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "SliderThumb", StringComparison.Ordinal));
+        XElement thumbBorder = thumb.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ThumbBorder", StringComparison.Ordinal));
+        XElement thumbIndicator = thumb.Descendants().Single(e =>
+            e.Name.LocalName == "Rectangle" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ThumbIndicator", StringComparison.Ordinal));
+
+        // Assert: トラック溝（幅 6px・角丸 3px・インセット枠線）
+        Assert.Equal("6", trackBackground.Attribute("Width")?.Value);
+        Assert.Equal("3", trackBackground.Attribute("CornerRadius")?.Value);
+        Assert.Equal("{DynamicResource ControlBackgroundHighlightBrush}", trackBackground.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource BorderBrush}", trackBackground.Attribute("BorderBrush")?.Value);
+        Assert.Equal("1", trackBackground.Attribute("BorderThickness")?.Value);
+
+        // Assert: 上下配色（下側 Decrease がアクティブシアン塗り、上側 Increase が Transparent）
+        Assert.Equal("{DynamicResource NeonCyanBrush}", decreaseButton.Attribute("Background")?.Value);
+        Assert.Equal("Transparent", increaseButton.Attribute("Background")?.Value);
+
+        // Assert: 精密フェーダーノブ（22×12px・角丸 4px・中央シアンインジケーターバー・ホバー／ドラッグ強調）
+        Assert.Equal("22", thumb.Attribute("Width")?.Value);
+        Assert.Equal("12", thumb.Attribute("Height")?.Value);
+        Assert.Equal("{DynamicResource SliderThumbBrush}", thumb.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource NeonCyanBrush}", thumb.Attribute("BorderBrush")?.Value);
+        Assert.Equal("4", thumbBorder.Attribute("CornerRadius")?.Value);
+        Assert.Equal("{DynamicResource NeonCyanBrush}", thumbIndicator.Attribute("Fill")?.Value);
+        Assert.Contains(thumb.Descendants(), e =>
+            e.Name.LocalName == "Trigger" &&
+            string.Equals(e.Attribute("Property")?.Value, "IsMouseOver", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+        Assert.Contains(thumb.Descendants(), e =>
+            e.Name.LocalName == "Trigger" &&
+            string.Equals(e.Attribute("Property")?.Value, "IsDragging", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+
+        // Assert: 色直書き（HEX カラーコード）が含まれないこと
+        Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}\b", sut.ToString());
+    }
+
+    /// <summary>
+    /// DarkTheme / LightTheme 両テーマで NeonVerticalSliderStyle を実 WPF テンプレート適用した際、
+    /// DecreaseRepeatButton がアクティブ色（NeonCyanBrush）、IncreaseRepeatButton が Transparent、
+    /// Thumb が精密フェーダーノブとして正常に解決されることを検証します（Issue #1088）。
+    /// </summary>
+    /// <param name="themeRelativePath">検証対象テーマ XAML の相対パス</param>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void NeonVerticalSliderStyle_実WPFテンプレート適用時_両テーマで下側アクティブ塗りと上側透過が解決されること(string themeRelativePath)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = new ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themeRelativePath}", UriKind.Absolute)
+            };
+            var commonDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml", UriKind.Absolute)
+            };
+            var merged = new ResourceDictionary();
+            merged.MergedDictionaries.Add(themeDict);
+            merged.MergedDictionaries.Add(commonDict);
+
+            var expectedAccent = Assert.IsType<SolidColorBrush>(themeDict["NeonCyanBrush"]).Color;
+            var sut = new System.Windows.Controls.Slider
+            {
+                Resources = merged,
+                Style = Assert.IsType<Style>(commonDict["NeonVerticalSliderStyle"]),
+                Minimum = -10,
+                Maximum = 10,
+                Value = 0,
+                MinHeight = 230
+            };
+
+            // Act
+            bool applied = sut.ApplyTemplate();
+            var track = Assert.IsType<System.Windows.Controls.Primitives.Track>(sut.Template.FindName("PART_Track", sut));
+            bool thumbApplied = track.Thumb.ApplyTemplate();
+            var thumbBorder = Assert.IsType<System.Windows.Controls.Border>(track.Thumb.Template.FindName("ThumbBorder", track.Thumb));
+            var thumbIndicator = Assert.IsType<System.Windows.Shapes.Rectangle>(track.Thumb.Template.FindName("ThumbIndicator", track.Thumb));
+
+            // Assert
+            Assert.True(applied);
+            Assert.True(thumbApplied);
+            Assert.Equal(expectedAccent, Assert.IsType<SolidColorBrush>(track.DecreaseRepeatButton.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(track.IncreaseRepeatButton.Background).Color);
+            Assert.Equal(22, track.Thumb.Width);
+            Assert.Equal(12, track.Thumb.Height);
+            Assert.Equal(new CornerRadius(4), thumbBorder.CornerRadius);
+            Assert.Equal(expectedAccent, Assert.IsType<SolidColorBrush>(thumbIndicator.Fill).Color);
+        });
+    }
+
+    /// <summary>
+    /// EqualizerView.xaml でローカルの NeonVolumeSliderStyle が撤去され、PREAMP・10 バンド・VOL の全縦スライダーが
+    /// NeonVerticalSliderStyle を参照していること、および 0 dB 基準ガイドライン・左端 dB スケール・等幅 dB 表示を備えることを検証します（Issue #1088）。
+    /// </summary>
+    [Fact]
+    public void EqualizerView_縦スライダー統一および0dBガイドライン確認_全縦スライダーがNeonVerticalSliderStyleを参照しガイドラインと等幅dB表示を備えること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string equalizerPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "EqualizerView.xaml");
+        string equalizerXaml = File.ReadAllText(equalizerPath);
+        XDocument sut = XDocument.Parse(equalizerXaml);
+
+        // Act
+        HashSet<string> localKeys = ExtractDefinedResourceKeys(equalizerXaml);
+        List<XElement> sliders = sut.Descendants().Where(e => e.Name.LocalName == "Slider").ToList();
+        XElement guideLine = sut.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ZeroDbGuideLine", StringComparison.Ordinal));
+        XElement scaleLabels = sut.Descendants().Single(e =>
+            e.Name.LocalName == "Grid" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "BandScaleLabels", StringComparison.Ordinal));
+        XElement gainTextBlock = sut.Descendants().Single(e =>
+            e.Name.LocalName == "TextBlock" &&
+            string.Equals(e.Attribute("Text")?.Value, "{Binding GainText}", StringComparison.Ordinal));
+
+        // Assert: ローカル NeonVolumeSliderStyle 撤去・全 3 縦スライダーが NeonVerticalSliderStyle を DynamicResource 参照
+        Assert.DoesNotContain("NeonVolumeSliderStyle", localKeys);
+        Assert.DoesNotContain("NeonVolumeSliderStyle", equalizerXaml, StringComparison.Ordinal);
+        Assert.Equal(3, sliders.Count);
+        Assert.All(sliders, slider =>
+            Assert.Equal("{DynamicResource NeonVerticalSliderStyle}", slider.Attribute("Style")?.Value));
+
+        // Assert: 0 dB 基準ガイドラインと左端 dB スケール（+10 / 0 / -10）
+        Assert.Equal("1", guideLine.Attribute("Height")?.Value);
+        Assert.Equal("Center", guideLine.Attribute("VerticalAlignment")?.Value);
+        Assert.Equal("{DynamicResource SecondaryTextForegroundBrush}", guideLine.Attribute("Background")?.Value);
+        string scaleText = scaleLabels.ToString();
+        Assert.Contains("Text=\"+10\"", scaleText, StringComparison.Ordinal);
+        Assert.Contains("Text=\"0\"", scaleText, StringComparison.Ordinal);
+        Assert.Contains("Text=\"-10\"", scaleText, StringComparison.Ordinal);
+
+        // Assert: 各バンド dB 数値表示が等幅（Consolas）かつ非 0dB アクセント色・0.0 時 SecondaryTextForegroundBrush
+        Assert.Equal("Consolas", gainTextBlock.Attribute("FontFamily")?.Value);
+        string gainTextXml = gainTextBlock.ToString();
+        Assert.Contains("{DynamicResource NeonCyanBrush}", gainTextXml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource SecondaryTextForegroundBrush}", gainTextXml, StringComparison.Ordinal);
+        Assert.Contains("Value=\"0.0\"", gainTextXml, StringComparison.Ordinal);
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
