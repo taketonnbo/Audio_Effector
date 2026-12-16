@@ -764,7 +764,7 @@
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
-                        Margin="0,12,15,0"
+                        Margin="0,5,15,0"
                         Panel.ZIndex="100">
                 <!-- Maximize / Minimize Button -->
                 <Button x:Name="AlbumViewSizeModeButton"

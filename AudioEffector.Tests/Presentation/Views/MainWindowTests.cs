@@ -2255,12 +2255,15 @@ public sealed class MainWindowTests
         var iconPath = sizeModeButton.Descendants(wpfn + "Path").Single(
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "AlbumViewSizeModeIconPath", StringComparison.Ordinal));
 
-        // Assert: ボタン基本属性・スナップ設定
+        // Assert: ボタン基本属性・スナップ設定・最大化ビュー上端(42px)との非重なり配置
         Assert.Equal("32", (string?)sizeModeButton.Attribute("Width"));
         Assert.Equal("32", (string?)sizeModeButton.Attribute("Height"));
         Assert.Equal("True", (string?)sizeModeButton.Attribute("SnapsToDevicePixels"));
         Assert.Equal("True", (string?)sizeModeButton.Attribute("UseLayoutRounding"));
         Assert.Equal("True", (string?)sizeModeButton.Attribute("ToolTipService.ShowOnDisabled"));
+        var sizeModeContainer = sizeModeButton.Parent;
+        Assert.NotNull(sizeModeContainer);
+        Assert.Equal("0,5,15,0", (string?)sizeModeContainer!.Attribute("Margin"));
 
         // Assert: Style デフォルトセッター（サーフェストークン・通常アイコン色）
         static string? GetStyleSetterValue(XElement style, XNamespace ns, string property) =>
