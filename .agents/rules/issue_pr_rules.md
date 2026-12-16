@@ -1,5 +1,5 @@
 ---
-description: 本プロジェクトにおけるIssueおよびPull Request (PR) 作成基準、5セクション必須フォーマット、ラベル運用、EpicサブIssue紐づけ、PR作成前セルフレビュー観点、レビュー重要度基準、およびgh CLI文字化け防止規約
+description: 本プロジェクトにおけるIssueおよびPull Request (PR) 作成基準、5セクション必須フォーマット、ラベル運用、EpicサブIssue紐づけ、PR作成前セルフレビュー観点、レビュー重要度基準、gh CLI文字化け防止規約、およびシステムテスト由来のバグ管理・備考トリアージ・回帰確認運用
 ---
 
 # IssueおよびPull Request (PR) 作成ルール
@@ -157,3 +157,39 @@ Windows PowerShell 環境で `gh issue create` / `gh issue edit` / `gh pr create
    - 日本語を含む本文はコマンド引数（`--body "..."`）へ直接渡さず、UTF-8 で一時ファイルへ出力したうえで `--body-file` 経由で渡してください。
 3. **使用後の確実な削除**:
    - 作成した一時ファイルは `gh` コマンド実行後に必ず削除し、リポジトリや `git status` へ残留させないでください。
+
+---
+
+## 4. システムテスト由来のバグ管理・備考トリアージ・回帰確認運用
+
+Windows-MCP と AI エージェントを用いた実画面システムテスト（正本: [system_test_rules.md](system_test_rules.md) および [tests/system/README.md](../../tests/system/README.md)）で検出された不具合（`FAIL`）および実行中の気づき・備考（`observations` / `notes`）は、以下の手順に従って GitHub Issue / Epic 上で一貫管理します。
+
+### 4.1 システムテストサイクルごとの親 Epic 運用
+1. **テストサイクル親 Epic の作成**:
+   - リリース前検証や特定機能群の回帰確認など、システムテストの実施サイクルごとに 1 件の親 Epic Issue（タイトル例: `[Epic] システムテスト実施（<サイクル名>）`、`epic` ラベル付与）を作成します。
+2. **バグ Issue の起票と 5 セクション準拠**:
+   - `report.md` で検出された `FAIL` および後述のトリアージでバグ起票対象と判定された項目は、[.github/ISSUE_TEMPLATE/bug_report.yml](../../.github/ISSUE_TEMPLATE/bug_report.yml)（CLI 起票時は [generate-detailed-issue](../skills/generate-detailed-issue/SKILL.md) を用い、セクション 1.2 の 5 セクション構成に準拠）を使用してバグ Issue を起票します。
+   - 関連シナリオ ID（例: `ST-PL-001`）、関連原典 ID（例: `CN-PL-001`）、重要度（セクション 2.4 の 4 段階基準）、再現手順・発生頻度、実行環境（OS / 解像度・DPI / 音声出力デバイス / ビルド種別・コミット SHA）、エビデンス（スクリーンショット PNG・NLog / `BindingError` 抜粋）を漏れなく記載します。
+   - ラベルはセクション 1.3 に従い、`bug` に加えて **領域ラベル（`area:*`）1 つ以上** と **フェーズラベル（`phase:*`）1 つ** を付与します。
+   - エージェントが独断で無差別起票せず、`report.md` の内容を確認・トリアージしたうえで起票します（[system_test_rules.md](system_test_rules.md) Section 4.3 準拠）。
+3. **GitHub Sub-issues による親 Epic への紐づけ（必須）**:
+   - 起票したすべてのバグ Issue は、セクション 1.4 に従い **必ず当該テストサイクルの親 Epic へ GitHub Sub-issues として紐づけ**、未修正バグの残件数・重要度別進捗を一元追跡します。
+
+### 4.2 `report.md`「気づいた点・備考（Observations / Notes）」のトリアージ基準
+`report.md` セクション 4 に横断集計された `observations` / `notes`（`PASS` シナリオ由来の観察事項および `run_observations` を含む）は、以下の 4 分類に基づいてトリアージします。
+
+| 分類 | 対応する `suggested_action` | 判定基準 | アクション |
+| :--- | :---: | :--- | :--- |
+| **① バグ Issue 化** | `file_bug` | 機能不具合、クラッシュ、想定外の NLog `ERROR` / XAML `BindingError`、明確な原典要件・不変条件違反 | [.github/ISSUE_TEMPLATE/bug_report.yml](../../.github/ISSUE_TEMPLATE/bug_report.yml) で `bug` Issue を起票し、セクション 2.4 の基準で重要度を判定したうえでテストサイクル親 Epic へ GitHub Sub-issues 紐づけする。 |
+| **② 機能改善 Issue 化** | `ux_improvement` | 仕様違反ではないが、UI/UX の違和感・ちらつき・操作性向上・体感パフォーマンス改善・テスト基盤改善として対応価値がある事項 | `enhancement` ラベルで機能改善 Issue（`[機能改善]` / `[UI改修]` / `[パフォーマンス改善]` 等）を起票し、適切な領域・フェーズラベルを付与してバックログ化する。 |
+| **③ 原典 RFC / 仕様確認** | `spec_check` | 原典（`設計/原典/`）の記載が曖昧・未定義、または実装・ユーザー期待との解釈差が確認された事項 | 確定済み原典は人間のみ編集可（[cldd_rules.md](cldd_rules.md)）のため、必要に応じて [distill-canon](../skills/distill-canon/SKILL.md) による改定提案（RFC / `設計/原典_draft/`）または `[検討・仕様策定]` Issue を作成し、仕様確定後に実装・シナリオへ反映する。 |
+| **④ 記録のみクローズ** | `note_only` | 一過性の環境事象、既知の軽微事項、または現時点で追加対応不要と判断した事項 | GitHub Issue は起票せず、当該実行の `report.md`（ローカル実行ログ）への記録をもってトリアージ完了（記録のみクローズ）とする。 |
+
+### 4.3 バグ修正 PR マージ後の回帰確認・クローズフロー
+1. **修正 PR マージと再実行の分離**:
+   - バグ修正 PR のマージ直後をもってシステムテスト上の不具合解消とはみなさず、**マージ後の最新ビルドで該当するシステムテストシナリオ（`ST-<AREA>-NNN`）を再実行し、`PASS`（NLog `ERROR` / XAML `BindingError` が 0 件、かつ関連シナリオにデグレがないこと）を確認して初めて回帰確認完了**とします。
+2. **Issue クローズおよび Reopen の扱い**:
+   - **Epic 統合ブランチ等へマージされた場合（Issue が Open 維持）**: 該当シナリオの再実行 `PASS` を確認したうえで、確認結果（Run ID・再実行シナリオ ID・PASS 確認日時）を Issue コメントへ記録し、Issue をクローズします。
+   - **デフォルトブランチ（`develop`）へマージされ `Closes #<Issue番号>` で自動クローズされた場合**: 該当シナリオの再実行 `PASS` を確認したうえで、回帰確認結果コメントを同 Issue へ追記します。万一再実行で `FAIL` となった場合は、同 Issue を Reopen する（または新規バグ Issue を起票して親 Epic へ Sub-issues 紐づけする）。
+3. **テストサイクル親 Epic のクローズ**:
+   - 親 Epic 配下に紐づく全バグ Issue の回帰確認・クローズが完了し、当該テストサイクルの終了基準を満たした時点で親 Epic をクローズします。
