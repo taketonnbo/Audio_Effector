@@ -1,0 +1,163 @@
+name: バグ報告 (システムテスト / 不具合レポート)
+description: システムテストで検出された不具合やアプリ動作のバグを報告します（issue_pr_rules.md 5セクション構成準拠）
+title: "[バグ修正] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### バグ報告テンプレート（`issue_pr_rules.md` 5 セクション構成準拠）
+        システムテストで検出された `FAIL` や、アプリ実行中に確認された不具合を報告するためのフォームです。
+        - **ラベル運用**: 作成後（またはトリアージ時）に **領域ラベル**（`area:backend` / `area:frontend` / `area:ui-design` / `area:spec` から 1 つ以上）と **フェーズラベル**（`phase:0-beta` 等 1 つ）を付与してください。
+        - **親 Epic 紐づけ**: システムテストサイクルの親 Epic がある場合は、GitHub Sub-issues で親 Epic へ紐づけてください（`.agents/rules/issue_pr_rules.md` Section 1.4 / Section 4.1 参照）。
+
+  - type: input
+    id: scenario_id
+    attributes:
+      label: 関連シナリオ ID (System Test Scenario ID)
+      description: システムテスト由来の場合、対象シナリオ ID を記載してください（例：ST-PL-001）。手動操作での発見など該当なしの場合は空欄可。
+      placeholder: "例: ST-PL-001"
+    validations:
+      required: false
+
+  - type: input
+    id: canon_ids
+    attributes:
+      label: 関連原典 ID (Canon Requirement ID)
+      description: 該当する確定済み原典の 3 桁要件 ID または不変条件 ID をカンマ区切りで記載してください（例：CN-PL-001, CN-APP-INV-003）。
+      placeholder: "例: CN-PL-001, CN-APP-INV-003"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 重要度 (Severity)
+      description: "`.agents/rules/issue_pr_rules.md` Section 2.4 の 4 段階基準に従って選択してください。"
+      options:
+        - Critical（クラッシュ・データ破損・UIフリーズ・状態破綻・セキュリティ問題）
+        - High（重大な機能欠損・デッドロック・意図しない挙動・明確な原典要件違反）
+        - Medium（品質・UX低下・レイアウトズレ・軽微な設計不整合）
+        - Low（軽微な表示・文言の違和感・提案レベル）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 発生頻度 (Frequency)
+      description: 再現確認時の発生頻度を選択してください。
+      options:
+        - 毎回再現する (100%)
+        - 高頻度で再現する
+        - 低頻度・特定条件で再現する
+        - 1回のみ発生（再現手順調査中）
+    validations:
+      required: true
+
+  - type: textarea
+    id: overview
+    attributes:
+      label: 1. 概要 (Overview)
+      description: 不具合の背景・発生事象の要約と、本 Issue で達成したい修正目的を簡潔に記載してください。
+      value: |
+        - **背景 (Background)**: 
+        - **目的 (Objective)**: 
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation_details
+    attributes:
+      label: 2. 実装内容 (Implementation Details)
+      description: 推定原因・調査アプローチ・修正予定のファイルパスやクラス／メソッドがあれば記載してください（調査前の場合は「調査中」で構いません）。
+      placeholder: |
+        - **調査・修正対象** (`AudioEffector.Infrastructure/...`)
+          - [ ] 原因調査および修正方針の確定
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: 3. 期待される動作 (Expected Behavior)
+      description: 再現手順・期待される動作 vs 実際の動作、および修正後の回帰確認条件をチェックボックス形式で記載してください。
+      value: |
+        #### 再現手順 (Steps to Reproduce)
+        1. 
+        2. 
+        3. 
+
+        #### 期待される動作 (Expected)
+        - [ ] 
+
+        #### 実際の動作 (Actual)
+        - 
+
+        #### 回帰確認条件 (Regression Check)
+        - [ ] 該当システムテストシナリオを再実行し `PASS`（NLog `ERROR` / XAML `BindingError` 0 件）となること
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 実行環境 (Environment)
+      description: OS、ディスプレイ解像度 / DPI スケール、音声出力デバイス、ビルド種別 / ブランチ / コミット SHA を記載してください（`report.md` の「1. 実行サマリ」から転記可）。
+      value: |
+        - **OS**: Windows 11 
+        - **ディスプレイ解像度 / DPI スケール**: 例: 1920x1080 / 1.0x (100%)
+        - **音声出力デバイス**: 例: Speakers (Realtek Audio)
+        - **ビルド種別 / ブランチ / コミット SHA**: 例: Debug / develop / xxxxxxxx
+        - **Run ID（システムテスト由来の場合）**: 例: 20261216_130000
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: エビデンス (Evidence & Logs)
+      description: スクリーンショット PNG（この欄へドラッグ＆ドロップ添付可）および NLog `ERROR` / `WARN`・XAML `BindingError` のログ抜粋を貼り付けてください。
+      placeholder: |
+        #### スクリーンショット (PNG)
+        （ここにスクリーンショット PNG をドラッグ＆ドロップで添付）
+
+        #### NLog / BindingError ログ抜粋
+        ```text
+        （errors_summary.txt または該当ログ抜粋を貼り付け）
+        ```
+    validations:
+      required: false
+
+  - type: textarea
+    id: target_specs
+    attributes:
+      label: 4. 更新対象の仕様書 (Target Specs)
+      description: "関連する原典（`設計/原典/`）と 3 桁要件 ID、および更新対象の異本仕様書（`設計/基本設計/`・`設計/詳細設計/`）を記載してください。更新不要の場合は「なし（理由: ...）」と明記してください。"
+      value: |
+        - 関連する原典: （例: `設計/原典/機能要件/06_プレイリスト管理.md`（`CN-PL-001`） または なし）
+        - [ ] 更新対象の異本仕様書（不要な場合は「なし（理由: 仕様通りの挙動への不具合修正のため）」と記載）
+    validations:
+      required: true
+
+  - type: textarea
+    id: related_issues
+    attributes:
+      label: 5. 関連Issue (Related Issues)
+      description: システムテストサイクルの親 Epic（例：親Issue `#XXXX`）や関連 Issue / PR を記載してください。
+      placeholder: |
+        - 親Issue: #XXXX
+        - 関連Issue: #YYYY
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: pre_submission_checklist
+    attributes:
+      label: 起票前チェックリスト (Pre-submission Checklist)
+      description: 起票・トリアージ時の確認項目です。
+      options:
+        - label: "領域ラベル（`area:*`）1 つ以上とフェーズラベル（`phase:*`）1 つを付与した（またはトリアージ時に付与予定）"
+          required: false
+        - label: "システムテストサイクルの親 Epic がある場合、GitHub Sub-issues で紐づけた（または紐づけ予定）"
+          required: false
