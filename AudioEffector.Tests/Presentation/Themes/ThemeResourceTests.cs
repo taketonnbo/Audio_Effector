@@ -3637,7 +3637,7 @@ public class ThemeResourceTests
                 .Returns(new AudioEffector.Presentation.Settings.UiSettings());
             var miniPlayer = new AudioEffector.Presentation.Views.MiniPlayerWindow(uiSettingsServiceMock.Object);
             miniPlayer.Resources.MergedDictionaries.Add(themeDict);
-            foreach (string styleKey in new[] { "IconButtonStyle", "QueueActionButtonStyle" })
+            foreach (string styleKey in new[] { "IconButtonStyle", "QueueActionButtonStyle", "SquareOverlayRestoreButtonStyle" })
             {
                 var sut = new System.Windows.Controls.Button
                 {
@@ -3824,6 +3824,105 @@ public class ThemeResourceTests
         Assert.Contains("Value=\"0.0\"", gainTextXml, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// MiniPlayerWindow.xaml の拡大（元に戻す）ボタン（スクエア・標準モード双方）が Unicode 文字 ⤢ を廃止し、
+    /// 16×16 整数グリッド完全対称のベクター Path アイコン・色直書きなし・適切なサイズおよびテーマトークンを使用していることを検証します
+    /// </summary>
+    [Fact]
+    public void MiniPlayerWindow_拡大ボタン確認_対称ベクターPathアイコンと色直書きなしおよびリソース参照が適切であること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "MiniPlayerWindow.xaml");
+            Assert.True(File.Exists(xamlPath), $"MiniPlayerWindow.xaml が見つかりません: {xamlPath}");
+
+            var xamlContent = File.ReadAllText(xamlPath);
+            var sut = XDocument.Parse(xamlContent);
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+
+            // Act
+            var squareRestoreButton = sut.Descendants().Single(e =>
+                e.Name.LocalName == "Button" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "SquareRestoreButton", StringComparison.Ordinal));
+            var standardRestoreButton = sut.Descendants().Single(e =>
+                e.Name.LocalName == "Button" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StandardRestoreButton", StringComparison.Ordinal));
+            var squareRestoreStyle = sut.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "SquareOverlayRestoreButtonStyle", StringComparison.Ordinal));
+            var squareOverlayIconStyle = sut.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "SquareOverlayIconButtonStyle", StringComparison.Ordinal));
+
+            // Assert: Unicode ⤢ テキスト描画および HEX 色直書きが存在しないこと
+            Assert.DoesNotContain("⤢", xamlContent, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}", xamlContent);
+
+            // 全 DynamicResource キーが DarkTheme / LightTheme 双方に定義されていること
+            var referencedKeys = Regex.Matches(xamlContent, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .ToList();
+            foreach (var key in referencedKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が参照されています。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が参照されています。");
+            }
+
+            // スクエアモード SquareRestoreButton のサイズ・スタイル・Path アイコン検証
+            Assert.Equal("32", squareRestoreButton.Attribute("Width")?.Value);
+            Assert.Equal("32", squareRestoreButton.Attribute("Height")?.Value);
+            Assert.Equal("{StaticResource SquareOverlayRestoreButtonStyle}", squareRestoreButton.Attribute("Style")?.Value);
+            var squarePath = Assert.Single(squareRestoreButton.Descendants(), e => e.Name.LocalName == "Path");
+            Assert.Equal("16", squarePath.Attribute("Width")?.Value);
+            Assert.Equal("16", squarePath.Attribute("Height")?.Value);
+            Assert.Equal("None", squarePath.Attribute("Stretch")?.Value);
+            Assert.Equal("True", squarePath.Attribute("SnapsToDevicePixels")?.Value);
+            Assert.Equal("True", squarePath.Attribute("UseLayoutRounding")?.Value);
+            Assert.DoesNotContain(squareRestoreButton.Descendants(), e => e.Name.LocalName == "TextBlock");
+
+            // SquareOverlayRestoreButtonStyle のサーフェス・枠線・角丸・ホバー強調・Focusable=False 検証
+            var styleXml = squareRestoreStyle.ToString();
+            Assert.Contains("{DynamicResource OverlaySurfaceBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource OverlayBorderBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource OverlayForegroundBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource AlwaysNeonCyanBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource StateHoverOverlayBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource StatePressedOverlayBrush}", styleXml, StringComparison.Ordinal);
+            Assert.Contains("Property=\"Focusable\" Value=\"False\"", styleXml, StringComparison.Ordinal);
+            var rootBorder = squareRestoreStyle.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "RootBorder", StringComparison.Ordinal));
+            Assert.Equal("16", rootBorder.Attribute("CornerRadius")?.Value);
+            var stateOverlay = squareRestoreStyle.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+            Assert.Equal("15", stateOverlay.Attribute("CornerRadius")?.Value);
+            Assert.Equal("False", stateOverlay.Attribute("IsHitTestVisible")?.Value);
+
+            // 他ボタン用 SquareOverlayIconButtonStyle が Focusable=False を維持していること
+            Assert.Contains("Property=\"Focusable\" Value=\"False\"", squareOverlayIconStyle.ToString(), StringComparison.Ordinal);
+
+            // 標準横長モード StandardRestoreButton のサイズ・Path アイコン・ホバーアクセント検証
+            Assert.Equal("28", standardRestoreButton.Attribute("Width")?.Value);
+            Assert.Equal("28", standardRestoreButton.Attribute("Height")?.Value);
+            var standardPath = Assert.Single(standardRestoreButton.Descendants(), e => e.Name.LocalName == "Path");
+            Assert.Equal("16", standardPath.Attribute("Width")?.Value);
+            Assert.Equal("16", standardPath.Attribute("Height")?.Value);
+            Assert.Equal("None", standardPath.Attribute("Stretch")?.Value);
+            Assert.Equal("True", standardPath.Attribute("SnapsToDevicePixels")?.Value);
+            Assert.Equal("True", standardPath.Attribute("UseLayoutRounding")?.Value);
+            Assert.Equal(squarePath.Attribute("Data")?.Value, standardPath.Attribute("Data")?.Value);
+            Assert.DoesNotContain(standardRestoreButton.Descendants(), e => e.Name.LocalName == "TextBlock");
+            var standardPathXml = standardPath.ToString();
+            Assert.Contains("{DynamicResource TextForegroundBrush}", standardPathXml, StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource NeonCyanBrush}", standardPathXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("AlwaysNeonCyanBrush", standardPathXml, StringComparison.Ordinal);
+        });
+    }
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;

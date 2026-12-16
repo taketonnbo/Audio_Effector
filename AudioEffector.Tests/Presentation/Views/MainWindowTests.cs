@@ -237,8 +237,8 @@ public sealed class MainWindowTests
         // Assert
         Assert.Null(legacyLyricsToggle);
         Assert.Equal("{Binding ToggleAlbumViewSizeModeCommand}", (string?)sizeModeButton.Attribute("Command"));
-        Assert.Equal("28", (string?)sizeModeButton.Attribute("Width"));
-        Assert.Equal("28", (string?)sizeModeButton.Attribute("Height"));
+        Assert.Equal("32", (string?)sizeModeButton.Attribute("Width"));
+        Assert.Equal("32", (string?)sizeModeButton.Attribute("Height"));
         Assert.Equal("0,0,38,8", (string?)compactInfoGrid.Attribute("Margin"));
         Assert.Equal("{Binding SelectRightExtensionTabCommand}", (string?)lyricsTabButton.Attribute("Command"));
         Assert.Equal("{Binding SelectRightExtensionTabCommand}", (string?)dashboardTabButton.Attribute("Command"));
@@ -2136,6 +2136,216 @@ public sealed class MainWindowTests
             Assert.Equal(new CornerRadius(8), openHandleBorder.CornerRadius);
             Assert.Equal(new CornerRadius(7), openStateOverlay.CornerRadius);
         });
+    }
+
+    /// <summary>
+    /// MainWindow.xaml の右側パネル右上拡大・縮小ボタン（AlbumViewSizeModeButton）が
+    /// 32x32 角丸8pxサーフェスボタン（SurfacePanelBrush / SurfacePanelBorderBrush / StateOverlay 角丸7px）、
+    /// 通常時 TextForegroundBrush・ホバー時 NeonCyanBrush 枠線＆アイコン、
+    /// および 16x16 整数グリッド完全対称の対角2方向矢印アイコンで仕様通り定義されていることを検証します（Issue #1085）。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_右側パネル拡大縮小ボタン_32pxサーフェスボタンと対称ベクターアイコンが仕様通り定義されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var sizeModeButton = Enumerable.Single(
+            sut.Descendants(wpfn + "Button"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "AlbumViewSizeModeButton", StringComparison.Ordinal));
+        var buttonStyle = sizeModeButton.Element(wpfn + "Button.Style")!.Element(wpfn + "Style")!;
+        var controlTemplate = buttonStyle.Descendants(wpfn + "ControlTemplate").Single();
+        var rootBorder = controlTemplate.Descendants(wpfn + "Border").Single(
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "RootBorder", StringComparison.Ordinal));
+        var stateOverlay = controlTemplate.Descendants(wpfn + "Border").Single(
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "StateOverlay", StringComparison.Ordinal));
+        var iconPath = sizeModeButton.Descendants(wpfn + "Path").Single(
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "AlbumViewSizeModeIconPath", StringComparison.Ordinal));
+
+        // Assert: ボタン基本属性・スナップ設定
+        Assert.Equal("32", (string?)sizeModeButton.Attribute("Width"));
+        Assert.Equal("32", (string?)sizeModeButton.Attribute("Height"));
+        Assert.Equal("True", (string?)sizeModeButton.Attribute("SnapsToDevicePixels"));
+        Assert.Equal("True", (string?)sizeModeButton.Attribute("UseLayoutRounding"));
+        Assert.Equal("True", (string?)sizeModeButton.Attribute("ToolTipService.ShowOnDisabled"));
+
+        // Assert: Style デフォルトセッター（サーフェストークン・通常アイコン色）
+        static string? GetStyleSetterValue(XElement style, XNamespace ns, string property) =>
+            style.Elements(ns + "Setter")
+                .Single(el => string.Equals((string?)el.Attribute("Property"), property, StringComparison.Ordinal))
+                .Attribute("Value")?.Value;
+
+        Assert.Equal("{DynamicResource SurfacePanelBrush}", GetStyleSetterValue(buttonStyle, wpfn, "Background"));
+        Assert.Equal("{DynamicResource SurfacePanelBorderBrush}", GetStyleSetterValue(buttonStyle, wpfn, "BorderBrush"));
+        Assert.Equal("1", GetStyleSetterValue(buttonStyle, wpfn, "BorderThickness"));
+        Assert.Equal("{DynamicResource TextForegroundBrush}", GetStyleSetterValue(buttonStyle, wpfn, "Foreground"));
+
+        // Assert: ControlTemplate 構造（RootBorder 角丸8 / StateOverlay 角丸7・非ヒットテスト）
+        Assert.Equal("8", (string?)rootBorder.Attribute("CornerRadius"));
+        Assert.Equal("True", (string?)rootBorder.Attribute("SnapsToDevicePixels"));
+        Assert.Equal("7", (string?)stateOverlay.Attribute("CornerRadius"));
+        Assert.Equal("Transparent", (string?)stateOverlay.Attribute("Background"));
+        Assert.Equal("False", (string?)stateOverlay.Attribute("IsHitTestVisible"));
+
+        // Assert: ControlTemplate.Triggers で StateOverlay へホバー／押下オーバーレイを適用し、RootBorder.Background 無条件上書きがないこと
+        var templateTriggers = controlTemplate.Element(wpfn + "ControlTemplate.Triggers")!;
+        Assert.Contains(
+            templateTriggers.Descendants(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("TargetName"), "StateOverlay", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Property"), "Background", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "{DynamicResource StateHoverOverlayBrush}", StringComparison.Ordinal));
+        Assert.Contains(
+            templateTriggers.Descendants(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("TargetName"), "StateOverlay", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Property"), "Background", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "{DynamicResource StatePressedOverlayBrush}", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            templateTriggers.Descendants(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("TargetName"), "RootBorder", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Property"), "Background", StringComparison.Ordinal));
+
+        // Assert: Style.Triggers でホバー時枠線＆アイコン NeonCyanBrush・非活性時 Opacity=0.4 維持
+        var styleTriggers = buttonStyle.Element(wpfn + "Style.Triggers")!;
+        var mouseOverTrigger = styleTriggers.Elements(wpfn + "Trigger").Single(
+            el => string.Equals((string?)el.Attribute("Property"), "IsMouseOver", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "True", StringComparison.Ordinal));
+        Assert.Contains(
+            mouseOverTrigger.Elements(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("Property"), "BorderBrush", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "{DynamicResource NeonCyanBrush}", StringComparison.Ordinal));
+        Assert.Contains(
+            mouseOverTrigger.Elements(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("Property"), "Foreground", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "{DynamicResource NeonCyanBrush}", StringComparison.Ordinal));
+
+        var disabledTrigger = styleTriggers.Elements(wpfn + "Trigger").Single(
+            el => string.Equals((string?)el.Attribute("Property"), "IsEnabled", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "False", StringComparison.Ordinal));
+        Assert.Contains(
+            disabledTrigger.Elements(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("Property"), "Opacity", StringComparison.Ordinal) &&
+                  string.Equals((string?)el.Attribute("Value"), "0.4", StringComparison.Ordinal));
+
+        // Assert: 16x16 整数グリッド完全対称ベクターアイコン
+        Assert.Equal("16", (string?)iconPath.Attribute("Width"));
+        Assert.Equal("16", (string?)iconPath.Attribute("Height"));
+        Assert.Equal("None", (string?)iconPath.Attribute("Stretch"));
+        Assert.Equal("True", (string?)iconPath.Attribute("SnapsToDevicePixels"));
+        Assert.Equal("True", (string?)iconPath.Attribute("UseLayoutRounding"));
+        Assert.DoesNotContain("#", sizeModeButton.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマの実 WPF 環境で AlbumViewSizeModeButton のテンプレート・サーフェスブラシ解決、
+    /// IsAlbumViewMaximized 切替による対称ベクターアイコン＆ツールチップ変化、および IsEnabled=False の非活性表示を検証します（Issue #1085）。
+    /// </summary>
+    [Theory]
+    [InlineData("AudioEffector/Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("AudioEffector/Presentation/Themes/LightTheme.xaml")]
+    public void MainWindowXaml_右側パネル拡大縮小ボタン_実WPF環境で状態切替と非活性表示が仕様通り動作すること(string themeRelativePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            string themePath = Path.Combine(repoRoot!, themeRelativePath.Replace('/', Path.DirectorySeparatorChar));
+
+            var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themePath));
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var buttonElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Button"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "AlbumViewSizeModeButton", StringComparison.Ordinal));
+
+            var sut = (Button)XamlReader.Parse(buttonElement.ToString());
+            var dataContext = new AlbumViewSizeModeTestViewModel { IsAlbumViewMaximized = false };
+            var host = new Grid
+            {
+                Width = 100,
+                Height = 100,
+                DataContext = dataContext,
+            };
+            host.Resources.MergedDictionaries.Add(themeDict);
+            host.Children.Add(sut);
+
+            // Act 1: コンパクト状態（IsAlbumViewMaximized = false -> 拡大アイコン表示）
+            host.Measure(new Size(100, 100));
+            host.Arrange(new Rect(0, 0, 100, 100));
+            host.UpdateLayout();
+
+            var rootBorder = Assert.IsType<Border>(sut.Template.FindName("RootBorder", sut));
+            var stateOverlay = Assert.IsType<Border>(sut.Template.FindName("StateOverlay", sut));
+            var iconPath = Assert.IsType<System.Windows.Shapes.Path>(sut.Content);
+            Rect expandBounds = iconPath.Data.Bounds;
+
+            // Assert 1: サーフェス・角丸・拡大アイコンの 16x16 中心対称性
+            Assert.Equal(32.0, sut.ActualWidth, precision: 3);
+            Assert.Equal(32.0, sut.ActualHeight, precision: 3);
+            Assert.Equal(new CornerRadius(8), rootBorder.CornerRadius);
+            Assert.Equal(new CornerRadius(7), stateOverlay.CornerRadius);
+            Assert.False(stateOverlay.IsHitTestVisible);
+            Assert.Same(themeDict["SurfacePanelBrush"], sut.Background);
+            Assert.Same(themeDict["SurfacePanelBorderBrush"], sut.BorderBrush);
+            Assert.Same(themeDict["TextForegroundBrush"], sut.Foreground);
+            Assert.Same(sut.Foreground, iconPath.Stroke);
+            Assert.Equal("Maximize to Full Album View", sut.ToolTip);
+            Assert.Equal(16.0, expandBounds.Left + expandBounds.Right, precision: 3);
+            Assert.Equal(16.0, expandBounds.Top + expandBounds.Bottom, precision: 3);
+            Assert.Equal(expandBounds.Width, expandBounds.Height, precision: 3);
+
+            string expandGeometryText = iconPath.Data.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            // Act 2: 最大化状態へ切替（IsAlbumViewMaximized = true -> 縮小アイコン表示）
+            dataContext.IsAlbumViewMaximized = true;
+            host.UpdateLayout();
+            Rect collapseBounds = iconPath.Data.Bounds;
+
+            // Assert 2: ツールチップとアイコンジオメトリが切り替わり、縮小アイコンも 16x16 中心対称であること
+            Assert.Equal("Minimize to Compact View", sut.ToolTip);
+            Assert.NotEqual(expandGeometryText, iconPath.Data.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(16.0, collapseBounds.Left + collapseBounds.Right, precision: 3);
+            Assert.Equal(16.0, collapseBounds.Top + collapseBounds.Bottom, precision: 3);
+            Assert.Equal(collapseBounds.Width, collapseBounds.Height, precision: 3);
+
+            // Act 3: 楽曲未再生時の非活性状態（IsEnabled = false）
+            sut.IsEnabled = false;
+            host.UpdateLayout();
+
+            // Assert 3: Opacity=0.4・Cursor=Arrow・非活性ツールチップが維持されること
+            Assert.Equal(0.4, sut.Opacity, precision: 3);
+            Assert.Equal(Cursors.Arrow, sut.Cursor);
+            Assert.Equal("楽曲を再生すると拡張パネルを開けます", sut.ToolTip);
+        });
+    }
+
+    private sealed class AlbumViewSizeModeTestViewModel : INotifyPropertyChanged
+    {
+        private bool _isAlbumViewMaximized;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsAlbumViewMaximized
+        {
+            get => _isAlbumViewMaximized;
+            set
+            {
+                if (_isAlbumViewMaximized != value)
+                {
+                    _isAlbumViewMaximized = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAlbumViewMaximized)));
+                }
+            }
+        }
     }
 
     private sealed class RightPanelLayoutTestViewModel : INotifyPropertyChanged
