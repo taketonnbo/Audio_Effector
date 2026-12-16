@@ -22,8 +22,9 @@
 
 - `設計/`: CLDD 設計書（`原典/`〔Read-Only〕・`原典_draft/`・`基本設計/`・`詳細設計/`・`spec_map.json`）
 - `tests/integration/`: 結合テストシナリオ管理（`README.md`・`scenario_index.md`・`scenarios/*.md`、原典 ID `CN-*-*` 紐づけ）
+- `tests/system/`: Windows-MCP 実画面システムテスト規約・シナリオ管理・レポート仕様（[README.md](tests/system/README.md)）
 - `tools/`: `verify_loop.ps1`・ワークツリー管理・静的検証・Python テスト
-- `.agents/rules/`・`.agents/skills/`: 運用ルール正本（全 8）・スキル（全 16）
+- `.agents/rules/`・`.agents/skills/`: 運用ルール正本（全 9）・スキル（全 16）
 - `.agent_worktrees/`・`.agent_logs/`: 専用ワークツリー・検証 JSON／進捗（`.gitignore`）
 
 ## 3. 最重要ガードレール・頻出コマンド
@@ -42,10 +43,11 @@
 
 ## 4. 参照マップ（Single Source of Truth）
 
-### 運用ルール（`.agents/rules/` 全 8）
+### 運用ルール（`.agents/rules/` 全 9）
 
 - [build_rules.md](.agents/rules/build_rules.md): 隔離ビルド・タイムアウト
 - [test_rules.md](.agents/rules/test_rules.md): 1:1 テスト・`Unit`/`Integration` Trait 峻別・命名・フレーク対策
+- [system_test_rules.md](.agents/rules/system_test_rules.md): Windows-MCP システムテスト安全制約・退避復元・エビデンス規約
 - [branch_operation_rules.md](.agents/rules/branch_operation_rules.md): ブランチ命名・派生元・マージ
 - [git_operation_rules.md](.agents/rules/git_operation_rules.md): コミット規約・粒度・`.gitignore`
 - [issue_pr_rules.md](.agents/rules/issue_pr_rules.md): Issue/PR・ラベル・`gh` 文字化け防止
