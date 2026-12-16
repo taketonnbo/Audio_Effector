@@ -71,43 +71,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- Volume Slider Style -->
-        <Style x:Key="NeonVolumeSliderStyle" TargetType="Slider">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto" MinHeight="{TemplateBinding MinHeight}"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TickBar x:Name="TopTick" Visibility="Collapsed" Fill="{TemplateBinding Foreground}" Placement="Left" Width="4" Grid.RowSpan="3"/>
-                            <TickBar x:Name="BottomTick" Visibility="Collapsed" Fill="{TemplateBinding Foreground}" Placement="Right" Width="4" Grid.RowSpan="3"/>
-                            <Border x:Name="TrackBackground" Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="2" Margin="0,5" HorizontalAlignment="Center" Width="4.0" Grid.Row="1"/>
-                            <Track x:Name="PART_Track" Grid.Row="1">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="Transparent" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
-                                </Track.DecreaseRepeatButton>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
-                                </Track.IncreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Grid VerticalAlignment="Center" Margin="20,10">
@@ -272,6 +235,7 @@
 
                     <TextBlock Grid.Row="1"
                                Text="{Binding PreampDbText}"
+                               FontFamily="Consolas"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextForegroundBrush}"
                                FontSize="11"
@@ -422,9 +386,9 @@
                 </DockPanel>
 
                 <!-- Sliders Tab Content -->
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
-                    <ItemsControl.Style>
-                        <Style TargetType="ItemsControl">
+                <Grid x:Name="SlidersTabContainer" Grid.Row="1" VerticalAlignment="Center">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
                             <Setter Property="Opacity" Value="1.0"/>
                             <Setter Property="Visibility" Value="Visible"/>
                             <Style.Triggers>
@@ -436,30 +400,117 @@
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </ItemsControl.Style>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Rows="1"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="5,0"
-                                  Background="Transparent"
-                                  PreviewMouseLeftButtonDown="OnBandSliderPreviewMouseLeftButtonDown"
-                                  ToolTip="ダブルクリックで 0.0 dB にリセット">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,8"/>
-                                <Slider Grid.Row="1" Style="{DynamicResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="-10" Maximum="10" Value="{Binding Gain}" MinHeight="230"/>
-                                <TextBlock Grid.Row="2" Text="{Binding GainText}" HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryTextForegroundBrush}" FontSize="10" Margin="0,6,0,0"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left dB Scale (+10 / 0 / -10) -->
+                    <Grid x:Name="BandScaleLabels"
+                          Grid.Column="0"
+                          Height="230"
+                          Margin="0,26,8,22"
+                          IsHitTestVisible="False">
+                        <TextBlock Text="+10"
+                                   FontFamily="Consolas"
+                                   FontSize="9"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Top"/>
+                        <TextBlock Text="0"
+                                   FontFamily="Consolas"
+                                   FontSize="9"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="-10"
+                                   FontFamily="Consolas"
+                                   FontSize="9"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Bottom"/>
+                    </Grid>
+
+                    <!-- 0 dB Horizontal Reference Guideline -->
+                    <Grid Grid.Column="1"
+                          Height="230"
+                          Margin="0,26,0,22"
+                          IsHitTestVisible="False">
+                        <Border x:Name="ZeroDbGuideLine"
+                                Height="1"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SecondaryTextForegroundBrush}"
+                                Opacity="0.35"
+                                SnapsToDevicePixels="True"/>
+                    </Grid>
+
+                    <ItemsControl Grid.Column="1" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,0"
+                                      Background="Transparent"
+                                      PreviewMouseLeftButtonDown="OnBandSliderPreviewMouseLeftButtonDown"
+                                      ToolTip="ダブルクリックで 0.0 dB にリセット">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="26"/>
+                                        <RowDefinition Height="230"/>
+                                        <RowDefinition Height="22"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0"
+                                               Text="{Binding Label}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Top"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               FontSize="12"
+                                               Margin="0,0,0,8"/>
+                                    <Slider Grid.Row="1"
+                                            Style="{DynamicResource NeonVerticalSliderStyle}"
+                                            Orientation="Vertical"
+                                            Minimum="-10"
+                                            Maximum="10"
+                                            Value="{Binding Gain}"
+                                            Height="230"
+                                            MinHeight="230"/>
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding GainText}"
+                                               FontFamily="Consolas"
+                                               FontSize="11"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Bottom"
+                                               Margin="0,6,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GainText}" Value="0.0">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                        <Setter Property="FontWeight" Value="Normal"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding GainText}" Value="+0.0">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                        <Setter Property="FontWeight" Value="Normal"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding GainText}" Value="-0.0">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                        <Setter Property="FontWeight" Value="Normal"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
 
                 <!-- Frequency Curve Tab Content -->
                 <Border Grid.Row="1"
@@ -517,7 +568,7 @@
                             Style="{DynamicResource IconButtonStyle}"
                             Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
                     
-                    <Slider Style="{StaticResource NeonVolumeSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
+                    <Slider Style="{DynamicResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
 
                     <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30"
                             Style="{DynamicResource IconButtonStyle}"
