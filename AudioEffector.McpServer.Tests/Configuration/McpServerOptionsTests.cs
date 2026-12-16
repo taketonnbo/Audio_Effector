@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AudioEffector.McpServer.Tests.Configuration;
 
+[Trait("Category", "Unit")]
 public sealed class McpServerOptionsTests
 {
     /// <summary>

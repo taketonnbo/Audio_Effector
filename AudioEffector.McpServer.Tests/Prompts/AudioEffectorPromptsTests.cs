@@ -4,6 +4,7 @@ using ModelContextProtocol.Protocol;
 
 namespace AudioEffector.McpServer.Tests.Prompts;
 
+[Trait("Category", "Unit")]
 public sealed class AudioEffectorPromptsTests
 {
     /// <summary>

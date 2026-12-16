@@ -10,6 +10,7 @@ using AppResult = AudioEffector.Application.Common.Result;
 
 namespace AudioEffector.McpServer.Tests.Protocol;
 
+[Trait("Category", "Unit")]
 public sealed class McpResponseFormatterTests
 {
     private sealed record SamplePayload(
