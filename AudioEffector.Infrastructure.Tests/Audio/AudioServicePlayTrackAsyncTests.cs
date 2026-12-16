@@ -1617,4 +1617,31 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         Assert.False(sut.IsPlaying);
         Assert.False(sut.IsPlaybackLoading);
     }
+
+    /// <summary>
+    /// PlaybackLoadingStateChanged(true) のイベント購読者が例外をスローした場合でも、
+    /// finally の解除処理により IsPlaybackLoading が false へ確実に復帰して固着しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_読み込み開始通知の購読者が例外をスローした場合_IsPlaybackLoadingがFalseへ確実に復帰する()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Subscriber Exception Track");
+        var loadingHistory = new List<bool>();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+        sut.PlaybackLoadingStateChanged += isLoading =>
+        {
+            loadingHistory.Add(isLoading);
+            if (isLoading)
+            {
+                throw new InvalidOperationException("Simulated subscriber exception");
+            }
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.PlayTrackAsync(track));
+        Assert.False(sut.IsPlaybackLoading);
+        Assert.Equal([true, false], loadingHistory);
+    }
 }
