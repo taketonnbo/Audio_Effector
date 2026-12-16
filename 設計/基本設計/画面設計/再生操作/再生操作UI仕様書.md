@@ -48,7 +48,7 @@
   - `TextForegroundBrush`（曲名、通常時アイコン）、`SecondaryTextForegroundBrush`（アーティスト名）、`MutedTextForegroundBrush`（経過・総時間、非アクティブトグル、ミュート時スピーカーアイコン）
   - `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（`NeonSliderStyle` のシークバートラック背景〔非ホバー用途として維持〕・枠線・サム塗り）
 - **スタイル**:
-  - `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：上部バー・右側拡大・右側コンパクトの全 3 箇所の再生／一時停止ボタンへ `{DynamicResource}` 適用）。
+  - `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：上部バー・右側拡大 Player Pod・右側拡大大判アルバムアートオーバーレイ・右側コンパクトの全 4 箇所の再生／一時停止ボタンへ `{DynamicResource}` 適用）。
   - `NeonSliderStyle`（`MainWindow.xaml` 定義：ヒット領域 `MinHeight="18"`, レール高 `4px`, つまみヒット `16×16px`・視覚径 通常 `10px` / ホバー・ドラッグ時 `12px`, `IsMoveToPointEnabled="True"`）。
   - `FormatBadgeBorderStyle`（右側プレイヤーの音質ラベルバッジ）。
 
@@ -58,6 +58,7 @@
 - **再生ボタン（`TogglePlayPauseCommand` / `PlayPauseButtonStyle`）**:
   - 上部バー（`TopBarPlayPauseButton`）: `32×32px` 正円（`NeonCyanBrush` 塗り、`InverseTextForegroundBrush` アイコン）。
   - 右側 Player Pod（`ExpandedPlayPauseButton`）: `48×48px` 正円（`NeonCyanBrush` 塗り、`InverseTextForegroundBrush` アイコン）。
+  - 右側拡大 大判アルバムアートオーバーレイ（`ExpandedAlbumArtPlayPauseButton`）: `56×56px` 正円（`NeonCyanBrush` 塗り、`InverseTextForegroundBrush` アイコン）。`HasCurrentTrack == true` かつホバー時のみ表示され、ジャケット余白の左クリック（`ExpandedAlbumArtBackdropPlayButton`）および大判アルバムアート右クリックメニューの「再生 / 一時停止」からも同一の `TogglePlayPauseCommand` を実行して Player Pod と即時同期する。
   - 右側コンパクト（`CompactPlayPauseButton`）: `30×30px` 正円枠線（`Transparent` 背景、`NeonCyanBrush` `1.5px` 枠線、`TextForegroundBrush` アイコン）。
   - いずれも `IsPlaying` に応じて `▶` / `⏸` アイコンを切り替え、`IsPlaybackLoading` 連動の読み込み中スピナー・呼吸パルスおよびホバー拡大／押下縮小／再生開始リップル（詳細はインタラクション設計書）を備える。
 - **モード・補助ボタン**:
