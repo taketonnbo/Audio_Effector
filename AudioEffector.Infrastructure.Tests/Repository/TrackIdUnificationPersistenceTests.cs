@@ -19,6 +19,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// 楽曲ファイルを別フォルダへ移動・リネームした後に再読み込みしても、
 /// お気に入り・スマートタグ・リスニング統計・最近再生した曲の 4 機能がすべて <see cref="TrackId"/> 経由で維持されることを検証する統合テストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TrackIdUnificationPersistenceTests : IDisposable
 {
     private readonly string _tempDir;

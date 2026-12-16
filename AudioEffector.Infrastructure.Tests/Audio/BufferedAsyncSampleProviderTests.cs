@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// BufferedAsyncSampleProvider の非同期先読み・ラップアラウンド一致・ノンブロッキング動作・シークフラッシュ・EOF検知・破棄安全性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BufferedAsyncSampleProviderTests
 {
     private sealed class PatternSampleProvider : ISampleProvider

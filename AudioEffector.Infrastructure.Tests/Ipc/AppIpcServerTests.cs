@@ -4,6 +4,7 @@ using AudioEffector.Infrastructure.Ipc;
 
 namespace AudioEffector.Infrastructure.Tests.Ipc;
 
+[Trait("Category", "Integration")]
 public sealed class AppIpcServerTests
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(300);

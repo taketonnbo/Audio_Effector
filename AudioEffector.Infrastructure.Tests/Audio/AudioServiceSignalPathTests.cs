@@ -8,6 +8,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// AudioService のシグナルパス情報構築・Bit-Exact 判定およびテレメトリ取得 API を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioServiceSignalPathTests
 {
     /// <summary>

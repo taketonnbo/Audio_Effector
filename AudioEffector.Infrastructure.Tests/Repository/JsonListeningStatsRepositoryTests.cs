@@ -16,6 +16,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <see cref="JsonListeningStatsRepository"/> の永続化・旧 RecentTracks.json マイグレーション・
 /// 破損 JSON フォールバック・IRecentTrackRepository 互換・2インスタンス間リロード・動的ディレクトリ追従を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonListeningStatsRepositoryTests : IDisposable
 {
     private readonly string _tempDir;

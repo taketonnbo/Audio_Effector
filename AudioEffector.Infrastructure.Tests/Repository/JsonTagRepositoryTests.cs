@@ -13,6 +13,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// <see cref="JsonTagRepository"/> の永続化・復元・鮮度検知・並行書き込み・データディレクトリ動的追従を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonTagRepositoryTests : IDisposable
 {
     private readonly string _tempDirectory;

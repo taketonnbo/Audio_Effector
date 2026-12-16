@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// <see cref="AudioService"/> の再生終了検知、履歴イベント発火、および再生キューからの削除挙動を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioServiceHistoryTests
 {
     private sealed class FakeTimeProvider : TimeProvider

@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Library;
 /// <summary>
 /// AlbumArtLoaderの画像抽出・メモリキャッシュ・LRU破棄ロジックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AlbumArtLoaderTests : IDisposable
 {
     private readonly string _tempDirectory;

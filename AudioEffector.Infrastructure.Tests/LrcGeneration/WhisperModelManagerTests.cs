@@ -10,6 +10,7 @@ using AudioEffector.Infrastructure.LrcGeneration;
 
 namespace AudioEffector.Infrastructure.Tests.LrcGeneration;
 
+[Trait("Category", "Integration")]
 public sealed class WhisperModelManagerTests : IDisposable
 {
     private readonly string _tempDir;

@@ -11,6 +11,7 @@ namespace AudioEffector.Infrastructure.Tests.Logging;
 /// <summary>
 /// <see cref="LogConfigurationManager"/> による NLog ログ出力レベル・出力先ディレクトリの動的更新とエラー時フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LogConfigurationManagerTests : IDisposable
 {
     private readonly string _tempRoot;

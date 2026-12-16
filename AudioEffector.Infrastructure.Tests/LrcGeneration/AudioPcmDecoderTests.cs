@@ -8,6 +8,7 @@ using NAudio.Wave;
 
 namespace AudioEffector.Infrastructure.Tests.LrcGeneration;
 
+[Trait("Category", "Integration")]
 public sealed class AudioPcmDecoderTests : IDisposable
 {
     private readonly string _tempDir;

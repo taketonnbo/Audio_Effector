@@ -11,6 +11,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// SampleAggregatorのサンプル集計、バッファリング、FFTイベント発火を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class SampleAggregatorTests
 {
     private sealed class TestSampleProvider : ISampleProvider

@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Windows;
 /// <summary>
 /// <see cref="GlobalHotkeyManager"/> の登録・解除・安全ガード・競合継続・メッセージ処理・破棄を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class GlobalHotkeyManagerTests
 {
     private const uint VkSpace = 0x20;
