@@ -6,6 +6,7 @@ namespace AudioEffector.Tests.Presentation.Settings;
 /// <summary>
 /// <see cref="TabBackgroundConfig"/> の既定値・範囲クランプ・不正値フォールバック・複製・等価比較を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TabBackgroundConfigTests
 {
     /// <summary>

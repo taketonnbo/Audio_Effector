@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.DataTransfer;
 /// <summary>
 /// MtpDataTransferAdapterのファイル転送・削除・進捗通知・デバイススキャン処理を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MtpDataTransferAdapterTests : IDisposable
 {
     private readonly string _tempDirectory;

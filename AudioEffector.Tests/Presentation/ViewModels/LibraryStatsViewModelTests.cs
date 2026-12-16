@@ -22,6 +22,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="LibraryStatsViewModel"/> の期間フィルタ切替・TOP 10 再生・プレイリスト化・画面遷移・遅延更新コアレッシング・0 件フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LibraryStatsViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

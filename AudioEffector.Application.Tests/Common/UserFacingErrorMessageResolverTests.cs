@@ -10,6 +10,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <summary>
 /// <see cref="UserFacingErrorMessageResolver"/> の例外分類・日本語メッセージ変換および安全判定を検証する単体テスト
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class UserFacingErrorMessageResolverTests
 {
     private const int HRESULT_DISK_FULL = unchecked((int)0x80070070);

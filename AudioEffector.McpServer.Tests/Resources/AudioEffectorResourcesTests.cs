@@ -18,6 +18,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Resources;
 
+[Trait("Category", "Integration")]
 public sealed class AudioEffectorResourcesTests : IDisposable
 {
     private readonly string _tempDir;

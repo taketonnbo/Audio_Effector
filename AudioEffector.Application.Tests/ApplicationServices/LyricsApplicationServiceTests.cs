@@ -16,6 +16,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// LyricsApplicationService のキャッシュヒット・強制再読み込み・キャッシュ無効化と更新通知・キャンセル動作を検証するテストクラスです。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LyricsApplicationServiceTests
 {
     private static Track CreateTrack(string filePath)

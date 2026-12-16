@@ -11,6 +11,7 @@ namespace AudioEffector.Tests.Presentation.Diagnostics;
 /// WPFデータバインディングエラー自動検出機構（<see cref="BindingErrorTraceListener"/>）の
 /// エラー捕捉能力および検証機能を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BindingErrorDetectionTests
 {
     private static void RunInStaThread(Action action)

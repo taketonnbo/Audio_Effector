@@ -11,6 +11,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="DeviceTransferOptionsHelper"/> の転送設定解決と例外時フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DeviceTransferOptionsHelperTests
 {
     /// <summary>

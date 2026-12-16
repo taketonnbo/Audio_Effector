@@ -11,6 +11,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <see cref="FolderPathJsonConverter"/> および <see cref="SettingsFileDocument"/> による
 /// 既存 <c>settings.json</c> 形式との後方互換性・往復シリアライズを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class FolderPathJsonConverterTests
 {
     /// <summary>

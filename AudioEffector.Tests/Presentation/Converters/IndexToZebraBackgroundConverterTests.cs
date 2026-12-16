@@ -8,6 +8,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="IndexToZebraBackgroundConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class IndexToZebraBackgroundConverterTests
 {
     /// <summary>

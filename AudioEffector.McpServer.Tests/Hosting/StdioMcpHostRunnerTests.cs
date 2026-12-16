@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AudioEffector.McpServer.Tests.Hosting;
 
+[Trait("Category", "Integration")]
 public sealed class StdioMcpHostRunnerTests : IDisposable
 {
     private readonly string _tempDir;

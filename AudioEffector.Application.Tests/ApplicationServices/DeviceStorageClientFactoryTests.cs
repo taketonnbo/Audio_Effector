@@ -8,6 +8,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="DeviceStorageClientFactory"/> のクライアント生成およびゲートウェイ優先解決を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DeviceStorageClientFactoryTests
 {
     /// <summary>

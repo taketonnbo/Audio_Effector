@@ -32,6 +32,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="MainWindow"/> の最小化時コンパクトプレイヤー表示判定および画面切替定義を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MainWindowTests
 {
     /// <summary>

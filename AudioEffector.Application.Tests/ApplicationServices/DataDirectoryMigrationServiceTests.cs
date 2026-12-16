@@ -14,6 +14,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="DataDirectoryMigrationService"/> のデータ移行モード（Copy / Move / None）、settings.json 除外、および異常系ロールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DataDirectoryMigrationServiceTests : IDisposable
 {
     private readonly string _tempRoot;

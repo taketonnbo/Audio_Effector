@@ -18,6 +18,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// DataTransferApplicationServiceのデバイス接続確認、ファイル転送、進捗通知、削除を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DataTransferApplicationServiceTests
 {
     private static Track CreateTestTrack(string title = "Song 1")

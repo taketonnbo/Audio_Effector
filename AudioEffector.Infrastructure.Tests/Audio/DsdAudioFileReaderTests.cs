@@ -15,6 +15,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// DSD ファイル（.dsf / .dff）のヘッダ解析、メタデータ／カバーアート抽出、リアルタイム PCM デシメーション、LRC デコードおよびパススルー転送を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DsdAudioFileReaderTests : IDisposable
 {
     private readonly string _tempDirectory;

@@ -9,6 +9,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <summary>
 /// <see cref="ImmediateUiDispatcher"/> の同期・非同期ディスパッチ動作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class ImmediateUiDispatcherTests
 {
     /// <summary>

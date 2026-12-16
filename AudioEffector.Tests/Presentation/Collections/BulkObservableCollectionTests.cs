@@ -9,6 +9,7 @@ namespace AudioEffector.Tests.Presentation.Collections;
 /// <summary>
 /// <see cref="BulkObservableCollection{T}"/> の一括更新・通知抑止および <see cref="NotifyCollectionChangedAction.Reset"/> 通知を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class BulkObservableCollectionTests
 {
     /// <summary>

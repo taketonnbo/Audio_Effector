@@ -14,6 +14,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Gateways;
 
+[Trait("Category", "Integration")]
 public sealed class IpcPlaybackControlGatewayTests : IDisposable
 {
     private static readonly TimeSpan DefaultTestCommandTimeout = TimeSpan.FromSeconds(5);

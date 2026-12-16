@@ -17,6 +17,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonSettingsRepositoryの設定値永続化およびCRUD操作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonSettingsRepositoryTests : IDisposable
 {
     private static readonly JsonSerializerOptions StringEnumJsonOptions = new()

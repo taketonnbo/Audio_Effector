@@ -7,6 +7,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="InvertBoolConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class InvertBoolConverterTests
 {
     /// <summary>

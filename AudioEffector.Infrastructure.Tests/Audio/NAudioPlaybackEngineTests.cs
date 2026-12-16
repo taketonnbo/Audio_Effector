@@ -18,6 +18,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// NAudioPlaybackEngine の出力デバイス先行解放・連続ロード・競合制御および異常系リソース解放を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class NAudioPlaybackEngineTests : IDisposable
 {
     private readonly string _tempWavPath;

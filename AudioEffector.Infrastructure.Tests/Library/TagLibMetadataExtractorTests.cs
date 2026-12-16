@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Library;
 /// <summary>
 /// TagLibMetadataExtractorのメタデータ抽出およびカバーアート抽出を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TagLibMetadataExtractorTests : IDisposable
 {
     private readonly string _tempDirectory;

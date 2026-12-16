@@ -9,6 +9,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="AlbumDisplayFallbackConverter"/> の文字列フォールバック解決動作を検証する単体テストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AlbumDisplayFallbackConverterTests
 {
     /// <summary>

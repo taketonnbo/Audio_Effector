@@ -26,6 +26,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="LibraryViewModel"/> のアルバム収録曲展開（ソケット表示）および排他制御を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LibraryViewModelTests : IDisposable
 {
     private readonly DirectoryInfo _tempDirectory = Directory.CreateTempSubdirectory();

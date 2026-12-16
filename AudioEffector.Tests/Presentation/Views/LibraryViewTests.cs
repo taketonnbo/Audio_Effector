@@ -25,6 +25,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="LibraryView"/> のリスト表示における展開楽曲リストの表示・バインディング・操作分離を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LibraryViewTests
 {
     private sealed class MainWindowHostStub

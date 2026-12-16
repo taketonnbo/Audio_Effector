@@ -9,6 +9,7 @@ using AudioEffector.Application.Common;
 
 namespace AudioEffector.Application.Tests.Common;
 
+[Trait("Category", "Unit")]
 [SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "外部ライブラリや OS 起因の予約済み例外の分類・日本語変換動作を単体テストで検証するため")]
 public sealed class LrcGenerationErrorMessageResolverTests
 {

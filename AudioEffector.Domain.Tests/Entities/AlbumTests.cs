@@ -10,6 +10,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// AlbumエンティティのID・等価性・代表トラックパス取得などドメインロジックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AlbumTests
 {
     /// <summary>

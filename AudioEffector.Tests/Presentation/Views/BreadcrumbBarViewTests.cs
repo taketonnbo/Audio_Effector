@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// BreadcrumbBarView の Dark / Light 両テーマ描画・バインディングエラー 0 件・表示切替・兄弟ドロップダウン UI 仮想化設定を検証する単体テスト
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BreadcrumbBarViewTests
 {
     /// <summary>

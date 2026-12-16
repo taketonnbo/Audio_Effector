@@ -17,6 +17,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// PlaylistApplicationServiceのCRUD操作、トラック追加・削除・並び替え、およびPlaylistUpdatedEvent発行を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class PlaylistApplicationServiceTests
 {
     /// <summary>

@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="ShortcutKeyHelper"/> の実キー解決・メディアキー判定・表示整形・フォーカス判定を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class ShortcutKeyHelperTests
 {
     private static void RunInStaThread(Action action)

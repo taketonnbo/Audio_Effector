@@ -8,6 +8,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// <see cref="ShuffleSettings"/> および <see cref="ShuffleMode"/> の正規化・既定値・複製・等価性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class ShuffleSettingsTests
 {
     /// <summary>

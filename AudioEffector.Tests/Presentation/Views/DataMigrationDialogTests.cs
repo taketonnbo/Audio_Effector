@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="DataMigrationDialog"/> の各ボタン選択結果、移行先既存データ警告表示、およびダーク／ライト両テーマでの描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DataMigrationDialogTests
 {
     /// <summary>

@@ -21,6 +21,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// DeviceBrowserViewModel の重複判定インデックス化・曲単位非活性・転送対象抽出・非同期キャンセル制御を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DeviceBrowserViewModelTests
 {
     private static DataTransferApplicationService CreateDataTransferService(

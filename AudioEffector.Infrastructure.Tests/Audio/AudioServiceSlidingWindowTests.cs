@@ -16,6 +16,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <see cref="AudioService"/> のアルバム残り曲キューにおける最大 100 曲スライディングウィンドウ化、
 /// 自動補充、および <see cref="IAudioService.RemainingAlbumQueueCount"/> の整合性を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioServiceSlidingWindowTests
 {
     private static List<Track> CreateSampleTracks(string prefix, int count)

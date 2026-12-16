@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Services;
 /// <see cref="DialogService"/> の DI 登録・UI スレッドマーシャリング・フォールバック・オーナー解決・
 /// 同期／非同期 API 動作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DialogServiceTests
 {
     /// <summary>

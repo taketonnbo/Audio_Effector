@@ -6,6 +6,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="SpectrumBarItem"/> のプロパティおよびプロパティ変更通知の検証を行うテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class SpectrumBarItemTests
 {
     /// <summary>

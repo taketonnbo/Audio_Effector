@@ -24,6 +24,7 @@ using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
 
+[Trait("Category", "Integration")]
 public sealed class LrcGeneratorViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

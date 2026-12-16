@@ -13,6 +13,7 @@ namespace AudioEffector.Tests.Presentation.Services;
 /// <see cref="ToastService"/> の DI 登録・種別発行・最大同時表示件数制限・デバウンス・
 /// 手動消去・自動消去・UI スレッドマーシャリング・Dispose 解放を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class ToastServiceTests
 {
     /// <summary>

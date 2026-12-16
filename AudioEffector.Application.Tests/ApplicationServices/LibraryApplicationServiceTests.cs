@@ -17,6 +17,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// LibraryApplicationServiceのフォルダスキャン、検索、アルバム集約、およびメタデータベースお気に入り管理を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LibraryApplicationServiceTests : IDisposable
 {
     private readonly string _tempDirectory;

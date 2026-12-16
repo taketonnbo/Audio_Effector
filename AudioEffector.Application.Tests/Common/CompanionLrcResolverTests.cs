@@ -14,6 +14,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <summary>
 /// <see cref="LrcTransferOptions"/> および <see cref="CompanionLrcResolver"/> の種別判定・文字コード・64KB上限・例外耐性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class CompanionLrcResolverTests : IDisposable
 {
     private readonly string _tempDir;

@@ -18,6 +18,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// EqualizerApplicationServiceのイコライザー適用、バンドゲイン調整、カスタムプリセット永続化、イベント発行を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class EqualizerApplicationServiceTests
 {
     private static EqualizerPreset CreateSamplePreset(string name = "MyPreset", bool isCustom = true)

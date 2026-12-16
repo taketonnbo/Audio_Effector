@@ -14,6 +14,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="TransferResultDialog"/> の成功・キャンセル・失敗曲一覧・致命的エラー表示およびダーク／ライト両テーマでの描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TransferResultDialogTests
 {
     /// <summary>

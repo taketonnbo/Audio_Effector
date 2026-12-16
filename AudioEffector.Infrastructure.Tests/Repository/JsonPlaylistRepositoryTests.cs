@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonPlaylistRepositoryの永続化およびCRUD操作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonPlaylistRepositoryTests : IDisposable
 {
     private readonly string _tempDirectory;

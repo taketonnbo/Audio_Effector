@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// <see cref="EqualizerPresetId"/> の生成・バリデーション・等価性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public class EqualizerPresetIdTests
 {
     /// <summary>

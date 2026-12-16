@@ -9,6 +9,7 @@ namespace AudioEffector.Domain.Tests.Entities.DataTransfer;
 /// <summary>
 /// <see cref="DeviceTrack"/> ドメインエンティティの純粋性・正規化・等価性に関する単体テスト
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DeviceTrackTests
 {
     /// <summary>

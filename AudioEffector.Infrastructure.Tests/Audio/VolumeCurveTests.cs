@@ -6,6 +6,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// <see cref="VolumeCurve"/> の対数（dB）音量カーブ変換および境界・異常値クランプを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class VolumeCurveTests
 {
     /// <summary>

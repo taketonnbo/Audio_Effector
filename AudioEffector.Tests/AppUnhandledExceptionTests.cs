@@ -11,6 +11,7 @@ namespace AudioEffector.Tests;
 /// <summary>
 /// <see cref="App.BuildUnhandledExceptionDialogContent"/> および未処理例外ダイアログの表示内容を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AppUnhandledExceptionTests
 {
     /// <summary>

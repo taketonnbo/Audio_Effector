@@ -13,6 +13,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonFavoriteRepositoryのメタデータベース永続化、旧形式後方互換マイグレーション、および破損JSON耐性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonFavoriteRepositoryTests : IDisposable
 {
     private readonly string _tempDirectory;

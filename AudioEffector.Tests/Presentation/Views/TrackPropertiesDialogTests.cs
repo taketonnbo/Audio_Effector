@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="TrackPropertiesDialog"/> のメタデータ・音質詳細・ファイルサイズ表示フォーマット、
 /// 未設定項目フォールバック、パスコピー・ファイルの場所を開く動作、およびダーク／ライト両テーマ描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TrackPropertiesDialogTests
 {
     /// <summary>

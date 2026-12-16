@@ -13,6 +13,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonTrackRepositoryのトラックメタデータ永続化およびCRUD操作・検索を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonTrackRepositoryTests : IDisposable
 {
     private readonly string _tempDirectory;

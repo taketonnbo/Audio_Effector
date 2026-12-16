@@ -20,6 +20,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="ListeningStatsViewModel"/> の対象曲統計表示・右クリック指定曲ピン留め・再生中曲復帰・アクティブ連動・TOP N 表示を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class ListeningStatsViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

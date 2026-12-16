@@ -17,6 +17,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="LibraryStatsApplicationService"/> の期間別集計・TOP 10 抽出・推移/傾向分析・エラーフォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LibraryStatsApplicationServiceTests
 {
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository

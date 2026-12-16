@@ -15,6 +15,7 @@ using NAudio.Wave.SampleProviders;
 
 namespace AudioEffector.Infrastructure.Tests.Audio;
 
+[Trait("Category", "Integration")]
 public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 {
     private readonly List<string> _tempFiles = [];

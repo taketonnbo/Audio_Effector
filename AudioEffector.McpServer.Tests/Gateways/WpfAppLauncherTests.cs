@@ -7,6 +7,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Gateways;
 
+[Trait("Category", "Integration")]
 public sealed class WpfAppLauncherTests
 {
     /// <summary>

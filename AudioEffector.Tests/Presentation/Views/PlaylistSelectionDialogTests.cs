@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="PlaylistSelectionDialog"/> のプレイリスト未選択時追加ボタン無効化・選択時有効化・検索・Empty State を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class PlaylistSelectionDialogTests
 {
     /// <summary>

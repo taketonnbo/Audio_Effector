@@ -26,6 +26,7 @@ public sealed class AlbumArtLoaderStaticTestGroup
 /// <summary>
 /// Presentation層 AlbumArtLoader の3階層キャッシュ（L1 O(1) LRUメモリ → L2 ディスク → L3 抽出）および破損フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection("AlbumArtLoaderStaticTests")]
 public sealed class AlbumArtLoaderTests : IDisposable
 {

@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonFileLockHelperのプロセス間ロック取得、タイムアウト、原子的書き込み、およびメタデータ検知を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonFileLockHelperTests : IDisposable
 {
     private readonly string _tempDirectory;

@@ -13,6 +13,7 @@ namespace AudioEffector.Tests.Presentation.Controls;
 /// <summary>
 /// <see cref="VirtualizingWrapPanel"/> の UI 仮想化・リサイクル・スクロール・リサイズ配置を検証する単体テストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class VirtualizingWrapPanelTests
 {
     private static void RunInStaThread(Action action)

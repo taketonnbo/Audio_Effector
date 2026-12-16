@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// <see cref="AudioService"/> のプレイリスト管理、シャッフル有効化/無効化時のイベント発火および順序連動を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioServicePlaylistTests
 {
     private static List<Track> CreateSampleTracks(int count)

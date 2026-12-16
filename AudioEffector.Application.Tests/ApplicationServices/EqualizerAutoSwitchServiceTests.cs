@@ -16,6 +16,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="EqualizerAutoSwitchService"/> の優先順位ルール（スマートタグ ＞ ジャンル ＞ 出力デバイス）・OFF 無介入・削除済みプリセットフォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class EqualizerAutoSwitchServiceTests
 {
     private static Track CreateTrack(string path, string genre)

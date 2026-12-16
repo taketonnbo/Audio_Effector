@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.McpServer.Tests.Hosting;
 
+[Trait("Category", "Integration")]
 public sealed class StdioMcpIntegrationTests : IDisposable
 {
     private readonly string _tempDataDir;

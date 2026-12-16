@@ -21,6 +21,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// AudioOutputFactory の WASAPI 優先初期化・WaveOutEvent 自動フォールバック・レイテンシ境界正規化および
 /// AudioService での出力デバイス異常停止時の非同期クリーンアップを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AudioOutputFactoryTests : IDisposable
 {
     private readonly string? _tempWavPath;
