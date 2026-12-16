@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// AlbumId値オブジェクトの生成・バリデーション・等価性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AlbumIdTests
 {
     /// <summary>

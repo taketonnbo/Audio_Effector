@@ -8,6 +8,7 @@ using Xunit;
 
 namespace AudioEffector.Domain.Tests.Services;
 
+[Trait("Category", "Unit")]
 public class TrackIdentityResolverTests
 {
     private static readonly AudioContentHash HASH_A = AudioContentHash.From(new string('a', 64));

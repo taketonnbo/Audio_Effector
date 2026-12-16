@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// LyricLine 値オブジェクトの不変条件・クランプ・間奏/シーク可否判定を検証するテストクラスです。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LyricLineTests
 {
     /// <summary>

@@ -9,6 +9,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// <see cref="DevicePath"/> 値オブジェクトの生成・正規化・大文字小文字非区別等価性・比較・型変換を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DevicePathTests
 {
     /// <summary>

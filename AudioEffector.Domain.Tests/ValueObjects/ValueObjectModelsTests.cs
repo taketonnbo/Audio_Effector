@@ -12,6 +12,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <see cref="FavoriteTrackEntry"/>・<see cref="RecentTrackEntry"/>・<see cref="LyricsDocument"/>・<see cref="ShuffleSettings"/> の
 /// 値等価性・不変性・正規化・境界値を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class ValueObjectModelsTests
 {
     /// <summary>

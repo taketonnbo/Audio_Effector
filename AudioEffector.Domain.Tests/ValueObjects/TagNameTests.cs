@@ -8,6 +8,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// <see cref="TagName"/> 値オブジェクトの正規化・空文字拒否・大文字小文字非区別等価性・順序比較を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TagNameTests
 {
     /// <summary>

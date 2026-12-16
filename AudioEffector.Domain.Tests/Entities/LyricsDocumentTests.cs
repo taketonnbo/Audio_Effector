@@ -10,6 +10,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// LyricsDocument エンティティの現在行二分探索・同一タイムスタンプ範囲・間奏空行・offset 補正・シーク位置計算を検証するテストクラスです。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LyricsDocumentTests
 {
     private static LyricsDocument CreateStandardSyncedDocument(TimeSpan offset = default)

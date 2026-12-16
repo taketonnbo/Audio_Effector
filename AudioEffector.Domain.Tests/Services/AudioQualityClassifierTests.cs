@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.Services;
 /// <summary>
 /// AudioQualityClassifier のフォーマット名正規化および Lossless / Hi-Res 統一判定を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioQualityClassifierTests
 {
     /// <summary>

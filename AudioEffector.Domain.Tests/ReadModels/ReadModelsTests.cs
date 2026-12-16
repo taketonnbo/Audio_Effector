@@ -9,6 +9,7 @@ namespace AudioEffector.Domain.Tests.ReadModels;
 /// <summary>
 /// <see cref="AudioEffector.Domain.ReadModels"/> 配下の集計読み取りモデルの不変性・値オブジェクト保持・値等価性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class ReadModelsTests
 {
     /// <summary>

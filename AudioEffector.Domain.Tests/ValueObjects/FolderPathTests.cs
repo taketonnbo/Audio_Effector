@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// <see cref="FolderPath"/> 値オブジェクトの正規化・表示名抽出・配下判定を検証する単体テスト
 /// </summary>
+[Trait("Category", "Unit")]
 public class FolderPathTests
 {
     /// <summary>

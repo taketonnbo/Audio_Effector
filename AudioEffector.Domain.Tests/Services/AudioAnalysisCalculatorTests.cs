@@ -8,6 +8,7 @@ namespace AudioEffector.Domain.Tests.Services;
 /// <summary>
 /// AudioAnalysisCalculator の位相相関・Peak/RMS・クレストファクター・LUFS・支配周波数・スペクトル特徴量算出を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioAnalysisCalculatorTests
 {
     /// <summary>

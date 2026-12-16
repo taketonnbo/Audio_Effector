@@ -3,6 +3,7 @@ using Xunit;
 
 namespace AudioEffector.Domain.Tests.Services;
 
+[Trait("Category", "Unit")]
 public class SequentialPlaybackStrategyTests
 {
     /// <summary>
