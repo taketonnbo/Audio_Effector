@@ -547,47 +547,119 @@
                           IsChecked="{Binding IsRightPanelOpen, Mode=TwoWay}"
                           Panel.ZIndex="10"
                           VerticalAlignment="Center"
-                          Width="16"
-                          Height="48"
-                          Background="{DynamicResource ControlBackgroundBrush}"
-                          BorderBrush="{DynamicResource BorderBrush}"
-                          ToolTip="Toggle Right Panel">
+                          Width="24"
+                          Height="68"
+                          SnapsToDevicePixels="True"
+                          UseLayoutRounding="True"
+                          ToolTip="Toggle Right Panel"
+                          AutomationProperties.Name="右側パネル開閉">
                 <ToggleButton.Style>
                     <Style TargetType="ToggleButton">
                         <Setter Property="HorizontalAlignment" Value="Right"/>
-                        <Setter Property="Margin" Value="-16,0,0,0"/>
+                        <Setter Property="Margin" Value="-24,0,0,0"/>
+                        <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBorderBrush}"/>
                         <Setter Property="BorderThickness" Value="1,1,0,1"/>
+                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="HandleBorder"
-                                            Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="8,0,0,8"
-                                            SnapsToDevicePixels="True">
-                                        <Grid>
-                                            <Border x:Name="StateOverlay"
-                                                    Background="Transparent"
-                                                    CornerRadius="7,0,0,7"
-                                                    IsHitTestVisible="False"/>
-                                            <Path x:Name="IconPath"
-                                                  Data="M10,6l-4,4l4,4"
-                                                  Stroke="{DynamicResource NeonCyanBrush}"
-                                                  StrokeThickness="2"
-                                                  Stretch="None"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Border>
+                                    <Grid Background="{x:Null}">
+                                        <Border x:Name="HandleBorder"
+                                                Width="18"
+                                                Height="{TemplateBinding Height}"
+                                                HorizontalAlignment="Right"
+                                                Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="12,0,0,12"
+                                                SnapsToDevicePixels="True">
+                                            <Grid>
+                                                <Border x:Name="StateOverlay"
+                                                        Background="Transparent"
+                                                        CornerRadius="11,0,0,11"
+                                                        IsHitTestVisible="False"/>
+                                                <StackPanel Orientation="Vertical"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            IsHitTestVisible="False">
+                                                    <Border x:Name="TopGripLine"
+                                                            Width="2"
+                                                            Height="10"
+                                                            CornerRadius="1"
+                                                            Background="{DynamicResource MutedTextForegroundBrush}"
+                                                            Opacity="0.55"
+                                                            HorizontalAlignment="Center"
+                                                            Margin="0,0,0,6"/>
+                                                    <Path x:Name="IconPath"
+                                                          Width="8"
+                                                          Height="12"
+                                                          Data="M6,2 L2,6 L6,10"
+                                                          Stroke="{TemplateBinding Foreground}"
+                                                          StrokeThickness="1.6"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"
+                                                          Stretch="None"
+                                                          SnapsToDevicePixels="True"
+                                                          UseLayoutRounding="True"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"/>
+                                                    <Border x:Name="BottomGripLine"
+                                                            Width="2"
+                                                            Height="10"
+                                                            CornerRadius="1"
+                                                            Background="{DynamicResource MutedTextForegroundBrush}"
+                                                            Opacity="0.55"
+                                                            HorizontalAlignment="Center"
+                                                            Margin="0,6,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
-                                            <Setter TargetName="HandleBorder" Property="CornerRadius" Value="8"/>
-                                            <Setter TargetName="StateOverlay" Property="CornerRadius" Value="7"/>
-                                            <Setter TargetName="IconPath" Property="Data" Value="M6,6l4,4l-4,4"/>
+                                            <Setter TargetName="HandleBorder" Property="HorizontalAlignment" Value="Left"/>
+                                            <Setter TargetName="HandleBorder" Property="CornerRadius" Value="0,12,12,0"/>
+                                            <Setter TargetName="StateOverlay" Property="CornerRadius" Value="0,11,11,0"/>
+                                            <Setter TargetName="IconPath" Property="Data" Value="M2,2 L6,6 L2,10"/>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
+                                            <Trigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="HandleBorder"
+                                                                         Storyboard.TargetProperty="Width"
+                                                                         To="24"
+                                                                         Duration="0:0:0.15">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseOut"/>
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.EnterActions>
+                                            <Trigger.ExitActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="HandleBorder"
+                                                                         Storyboard.TargetProperty="Width"
+                                                                         To="18"
+                                                                         Duration="0:0:0.15">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseOut"/>
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.ExitActions>
                                             <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                            <Setter TargetName="TopGripLine" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                            <Setter TargetName="TopGripLine" Property="Opacity" Value="0.75"/>
+                                            <Setter TargetName="BottomGripLine" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                            <Setter TargetName="BottomGripLine" Property="Opacity" Value="0.75"/>
                                         </Trigger>
                                         <Trigger Property="IsPressed" Value="True">
                                             <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
@@ -598,9 +670,16 @@
                         </Setter>
                         <Style.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="HorizontalAlignment" Value="Center"/>
-                                <Setter Property="Margin" Value="-8,0,-8,0"/>
-                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="HorizontalAlignment" Value="Left"/>
+                                <Setter Property="Margin" Value="1,0,-24,0"/>
+                                <Setter Property="BorderThickness" Value="0,1,1,1"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>

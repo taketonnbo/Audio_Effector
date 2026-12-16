@@ -19,7 +19,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 |    +-----------------------------------------------------------------------------------------------------+
 | [=]| パンくずリスト (28px: アルバム > アルバム名 ▾)                                                      |
 | [♪]+-----------------------------------------------------------------------------------------------------+
-| [◎]|                                                                                                  [<|| <- 右パネル開閉ハンドル (16x48px オーバーレイ)
+| [◎]|                                                                                                  [<|| <- 右パネル開閉ノッチタブ (18→24×68px オーバーレイ)
 | [👤]| 中央ワークスペース (CachedViewHost: 12画面切替 / 共通タブ背景レイヤー連動 / 右端まで隙間なく表示)   |
 | [📁]|                                                                    [トースト通知 ZIndex=60]        |
 | ... |                                                                                                    |
@@ -59,20 +59,20 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - 共通タブ背景レイヤー（`WorkspaceBackgroundBase` および `TabBackgroundLayer`）は `Row 1..2`（`Grid.RowSpan="2"`, `Panel.ZIndex="0"`）へ配置し、`MainContentPaneGrid` 側のみ半透明オーバーレイ `TabBackgroundOverlay`（`Opacity="0.45"`）を重ねて中央ペインと下部スペクトラムの背景を連続表示する。
 - **中央 3 列と右側情報パネル（`MainContentPaneGrid`）**:
   - `Column 0 (1*, MinWidth="200")`: 左ワークスペース `LeftPaneGrid`（`Row 0` パンくずリスト `BreadcrumbBarView` 高 `28px`、`Row 2` `CachedViewHost`、`Row 0..2` 読込中オーバーレイ）。
-  - `Column 1 (Auto)`: 右パネル閉時は幅 `0px`、開時は `1px` 縦区切り線（`MainContentSeparatorBorder`）のみの幅 `1px` とし、`LeftPaneGrid`（パンくずリスト・ワークスペース）が画面右端／中央境界線まで隙間なく密着する構成とする。開閉ハンドル `RightPanelToggleButton`（`16×48px`, `Panel.ZIndex="10"`）は列幅を占有しないオーバーレイ配置（閉時 `HorizontalAlignment="Right"`, `Margin="-16,0,0,0"` / 開時 `HorizontalAlignment="Center"`, `Margin="-8,0,-8,0"`）で開閉アニメーション中も境界位置へ追従する（`GridSplitter` による手動リサイズは非採用）。
+  - `Column 1 (Auto)`: 右パネル閉時は幅 `0px`、開時は `1px` 縦区切り線（`MainContentSeparatorBorder`）のみの幅 `1px` とし、`LeftPaneGrid`（パンくずリスト・ワークスペース）が画面右端／中央境界線まで隙間なく密着する構成とする。開閉ノッチタブ `RightPanelToggleButton`（高さ `68px`・通常幅 `18px` → ホバー時 `24px`、外枠コンテナ幅 `24px`, `Panel.ZIndex="10"`）は列幅を占有しないオーバーレイ配置（閉時 `HorizontalAlignment="Right"`, `Margin="-24,0,0,0"` で右端から左側へ飛び出し / 開時 `HorizontalAlignment="Left"`, `Margin="1,0,-24,0"` で中央セパレーターから右側へ飛び出し）とし、開閉アニメーション中およびホバー拡幅時も列幅変化やクリッピング崩れなく境界位置へ追従する（`GridSplitter` による手動リサイズは非採用）。
   - `Column 2 (1* / 0*)`: 右側情報パネル `RightPaneGrid`（初期状態 `IsRightPanelOpen = false` の閉状態）。内部は 2 行構成で、最大化時（`IsAlbumViewMaximized = true`、初期）は `Row 0: 1*` / `Row 1: 0*`、コンパクト時（`IsAlbumViewMaximized = false`）は `Row 0: Auto` / `Row 1: 1*` とする。
   - **右側最大化時の 2 カラム**: 左カラム幅は `SpectrumAnalyzer.IsSpectrumVisible == true` 時に `340px`（アート `260×260px`）、非表示時に `380px`（アート `330×330px`）へ伸縮し、右カラム（`*`）に収録曲リストコンテナを配置する。
 
 ## 4. 適用するデザインシステム要素
 
 - **サーフェス区分**:
-  - **透過対象サーフェス**: 上部コンパクトプレイヤー（`SurfacePanelBrush`）、右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`: `SurfacePanelBrush` / `SurfacePanelBorderBrush`）、右側最大化時の Player Pod カードおよび収録曲コンテナ・アートベゼル（`MetallicCardBackgroundBrush` / `MetallicCardBorderBrush`）。`LeftPaneGrid` / `RightPaneGrid` / `RightExtensionAreaGrid` は `Transparent` として共通タブ背景を透過させる。
-  - **不透明維持サーフェス**: ルート背景（`WindowBackgroundBrush`）、背面ベース（`WorkspaceBackgroundBase`: `PanelBackgroundBrush`）、左サイドバー（`PanelBackgroundBrush` / `BorderBrush`）、タイトルバー・ステータスバー、右パネル開閉ハンドル（`ControlBackgroundBrush` / `BorderBrush`）、フォーカスモード解除ボタン（`TitleBarDropdownBackgroundBrush` / `TitleBarDropdownBorderBrush`）、トースト通知カード（`ControlBackgroundBrush` / `BorderBrush`）。
+  - **透過対象サーフェス**: 上部コンパクトプレイヤー（`SurfacePanelBrush`）、右側パネル開閉ノッチタブ（`RightPanelToggleButton`: `SurfacePanelBrush` / `SurfacePanelBorderBrush`）、右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`: `SurfacePanelBrush` / `SurfacePanelBorderBrush`）、右側最大化時の Player Pod カードおよび収録曲コンテナ・アートベゼル（`MetallicCardBackgroundBrush` / `MetallicCardBorderBrush`）。`LeftPaneGrid` / `RightPaneGrid` / `RightExtensionAreaGrid` は `Transparent` として共通タブ背景を透過させる。
+  - **不透明維持サーフェス**: ルート背景（`WindowBackgroundBrush`）、背面ベース（`WorkspaceBackgroundBase`: `PanelBackgroundBrush`）、左サイドバー（`PanelBackgroundBrush` / `BorderBrush`）、タイトルバー・ステータスバー、フォーカスモード解除ボタン（`TitleBarDropdownBackgroundBrush` / `TitleBarDropdownBorderBrush`）、トースト通知カード（`ControlBackgroundBrush` / `BorderBrush`）。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ルート背景、`TabBackgroundOverlay` 暗幕 `Opacity="0.45"`）
   - `PanelBackgroundBrush`（背面ベース、トーストアイコン円形バッジ背景）
   - `MetallicCardBackgroundBrush` / `MetallicCardBorderBrush` / `MetallicFrameOuterEdgeBrush` / `MetallicFrameInnerEdgeBrush`（右側メタリックカード・7px アートベゼル）
-  - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（開閉ハンドル矢印、再生中曲名・アイコン、フォーカス枠、読込中テキスト）
+  - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（開閉ノッチタブのホバー時枠線・シェブロン・グリップライン強調、再生中曲名・アイコン、フォーカス枠、読込中テキスト）
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush` / `InverseTextForegroundBrush`（見出し・本文・補足・反転文字）
   - `ZebraOddBackgroundBrush`（右側収録曲リスト奇数行ゼブラ）
   - `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush`（右側収録曲行ホバー・再生中背景）
@@ -89,7 +89,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 
 - **パンくずリスト（`BreadcrumbBarView`）**: `LeftPaneGrid` の `Row 0` に配置し、現在ビュー・階層パス・兄弟切替ドロップダウンを表示（`BreadcrumbSegmentButtonStyle` / `BreadcrumbChevronButtonStyle` は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` / ドロップダウン開時 `TitleBarActiveIndicatorBrush` を重ね掛け、`BreadcrumbRootBorder` およびドロップダウン外枠は不透明維持）。`IsBreadcrumbVisible == false` で `Visibility="Collapsed"`。
 - **読込中オーバーレイ**: `IsMainLoadingOverlayVisible == true`（`IsLoading == true` かつ `CurrentViewType != ViewType.Folders`）のとき `OverlayBackdropBrush` 上に `LOADING...` を表示。
-- **右側パネル開閉ハンドル（`RightPanelToggleButton`）**: `IsRightPanelOpen` に双方向バインドし、`Panel.ZIndex="10"` でレイアウト幅を消費しないオーバーレイ配置とする。閉状態（`False`）は縦区切り線 `Collapsed`（`Column 1` 幅 `0px`）かつ画面右端へ密着する半カプセル型（左向き矢印 `<`、外枠 `CornerRadius="8,0,0,8"`・`BorderThickness="1,1,0,1"`、内部 `StateOverlay` 角丸 `7,0,0,7`）、開状態（`True`）は縦区切り線 `Visible`（`Column 1` 幅 `1px`）かつ中央境界線上に重なるカプセル型（右向き矢印 `>`、外枠 `CornerRadius="8"`・`BorderThickness="1"`、内部 `StateOverlay` 角丸 `7`）へ切り替わる。ホバー／押下時は `StateOverlay`（`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。
+- **右側パネル開閉ノッチタブ（`RightPanelToggleButton`）**: `IsRightPanelOpen` に双方向バインドし、`Panel.ZIndex="10"` でレイアウト幅を消費しないオーバーレイ配置とする（`SurfacePanelBrush` 背景・`SurfacePanelBorderBrush` 1px 枠線、高さ `68px`・通常幅 `18px` → ホバー時 `24px` 拡幅、`SnapsToDevicePixels="True"` / `UseLayoutRounding="True"`、非ホバー余白部は `Background="{x:Null}"` によりヒットテスト透過）。閉状態（`False`）は縦区切り線 `Collapsed`（`Column 1` 幅 `0px`）かつウィンドウ右端から左側へ飛び出すノッチ型（左向きシェブロン `<`＋上下 `2×10px` グリップライン、外枠 `CornerRadius="12,0,0,12"`・`BorderThickness="1,1,0,1"`、内部 `StateOverlay` 角丸 `11,0,0,11`）、開状態（`True`）は縦区切り線 `Visible`（`Column 1` 幅 `1px`）かつ中央セパレーター右端から右側へ飛び出すノッチ型（右向きシェブロン `>`＋上下グリップライン、外枠 `CornerRadius="0,12,12,0"`・`BorderThickness="0,1,1,1"`、内部 `StateOverlay` 角丸 `0,11,11,0"`）へ切り替わる。通常時のシェブロンは `SecondaryTextForegroundBrush`・グリップラインは `MutedTextForegroundBrush`（`Opacity="0.55"`）、ホバー時は `HandleBorder` を飛び出し方向へ `18px → 24px` へ拡幅しつつ `StateOverlay`（`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` を重ね、枠線・シェブロン・グリップライン（`Opacity="0.75"`）を `NeonCyanBrush` へ強調する。押下時は `StatePressedOverlayBrush`、キーボードフォーカス時は枠線を `NeonCyanBrush` へ変化させる。
 - **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `32×32px`）**: 拡大／縮小の単一サーフェスボタン（`ToggleAlbumViewSizeModeCommand`、`CornerRadius="8"`、`SurfacePanelBrush` 背景、`SurfacePanelBorderBrush` 1px 枠線、内部 `StateOverlay` 角丸 `7px`・`IsHitTestVisible="False"`）。`16×16px` 整数グリッド完全対称の対角 2 方向矢印（`SnapsToDevicePixels="True"` / `UseLayoutRounding="True"`）を表示し、最大化時は内向き縮小アイコン、コンパクト時は外向き拡大アイコンへ切り替える。通常時のアイコン色は `TextForegroundBrush`、ホバー時は `StateOverlay` へ `StateHoverOverlayBrush` を重ねつつ枠線とアイコンを `NeonCyanBrush`、押下時は `StatePressedOverlayBrush`、キーボードフォーカス時は枠線を `NeonCyanBrush` へ変化させる。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
   - 左カラム: 7px メタリックベゼル付きアルバムアート、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。

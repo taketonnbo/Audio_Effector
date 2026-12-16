@@ -3412,7 +3412,7 @@ public class ThemeResourceTests
         XElement rightPanelOverlay = rightPanelToggle.Descendants().Single(e =>
             e.Name.LocalName == "Border" &&
             string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
-        Assert.Equal("7,0,0,7", rightPanelOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("11,0,0,11", rightPanelOverlay.Attribute("CornerRadius")?.Value);
         Assert.Contains(
             rightPanelToggle.Descendants().Where(e =>
                 e.Name.LocalName == "Trigger" &&
@@ -3422,7 +3422,7 @@ public class ThemeResourceTests
             s => s.Name.LocalName == "Setter" &&
                 string.Equals(s.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
                 string.Equals(s.Attribute("Property")?.Value, "CornerRadius", StringComparison.Ordinal) &&
-                string.Equals(s.Attribute("Value")?.Value, "7", StringComparison.Ordinal));
+                string.Equals(s.Attribute("Value")?.Value, "0,11,11,0", StringComparison.Ordinal));
         Assert.Equal("False", rightPanelOverlay.Attribute("IsHitTestVisible")?.Value);
         Assert.True(HasStateOverlaySetter(rightPanelToggle, "StateHoverOverlayBrush"));
         Assert.True(HasStateOverlaySetter(rightPanelToggle, "StatePressedOverlayBrush"));
