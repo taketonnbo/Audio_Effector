@@ -74,16 +74,24 @@ JSON リポジトリの実ファイル永続化、プロセス間ファイルロ
   - `AudioEffector.Infrastructure.Tests/Logging/LogConfigurationManagerTests.cs` (`LogConfigurationManagerTests`)
   - `AudioEffector.Tests/Presentation/Diagnostics/BindingErrorDebugListenerTests.cs` (`BindingErrorDebugListenerTests`)
 
----
-
-## 未カバー結合ギャップ（#1072 対象）
-
 ### `IT-PERSIST-007` ライブラリ・プレイリスト・お気に入り・スマートタグの横断永続化および再スキャン復帰結合
-- **ステータス**: 未カバー（#1072 対象）
 - **関連原典 ID**: `CN-LIB-004`, `CN-LIB-005`, `CN-PL-INV-002`, `CN-TAG-008`, `CN-DOM-INV-002`
-- **ギャップ内容**: 実 `JsonTrackRepository`・`JsonPlaylistRepository`・`JsonFavoriteRepository`・`JsonTagRepository` を同一データディレクトリ上で結合し、楽曲登録 → プレイリスト追加・お気に入り登録・スマートタグ付与 → 音声ファイル移動／オフライン化 → 再スキャン復帰の一連フローで、`TrackId` 紐づけが全ストア横断で維持・復元されることを検証する結合テストが未整備。
+- **前提条件**: 同一の一時データディレクトリ上で `JsonTrackRepository`・`JsonPlaylistRepository`・`JsonFavoriteRepository`・`JsonTagRepository` を結合。
+- **検証手順**:
+  1. 楽曲を登録し、プレイリスト追加・お気に入り登録・スマートタグ 2 件を同一 `TrackId` で永続化する。
+  2. 楽曲を一時利用不可化（`MarkUnavailable`）して保存後、新パスへ `Relocate` して再保存する。
+  3. 全 4 リポジトリを新規インスタンスで生成し、全ストアから再読込する。
+- **期待結果**: 新パス・利用可能状態へ復帰した楽曲に対し、プレイリスト・お気に入り・スマートタグの全参照が同一 `TrackId` で欠落なく維持されること。
+- **対応テストクラス**:
+  - `AudioEffector.Infrastructure.Tests/Integration/CrossStoreTrackIdentityIntegrationTests.cs` (`CrossStoreTrackIdentityIntegrationTests`)
 
 ### `IT-PERSIST-008` 本体プロセス（WPF リポジトリ）⇔ MCP サーバー（別リポジトリインスタンス）間の横断同時更新・整合性結合
-- **ステータス**: 未カバー（#1072 対象）
 - **関連原典 ID**: `CN-APP-001`, `CN-APP-009`, `CN-APP-INV-004`, `CN-MCP-002`
-- **ギャップ内容**: 同一 `dataDirectory` を共有する 2 系統の独立リポジトリ群（WPF 本体側・MCP サーバー側）から、プレイリスト・お気に入り・スマートタグ・EQ カスタムプリセットを交互・並行に更新した際に、破損やキャッシュ陳腐化なく最新状態が相互に観測できることを横断検証する結合テストが未整備。
+- **前提条件**: 同一の一時 `dataDirectory` を指す 2 系統の独立 DI コンテナ（本体側 `AddInfrastructureServices`、MCP 側 `AddAudioEffectorMcpCore`）を構築し、双方の初回キャッシュをロード済み。
+- **検証手順**:
+  1. 本体側で楽曲登録・お気に入り追加を行う。
+  2. MCP 側から最新楽曲とお気に入り状態を観測し、プレイリスト作成・スマートタグ `focus` 付与を実行する。
+  3. 本体側から MCP 作成プレイリストとタグを観測し、さらにタグ `work` を追記したうえで MCP 側から全 2 タグを観測する。
+- **期待結果**: 双方の独立リポジトリインスタンス間で破損・キャッシュ陳腐化なく最新状態が相互観測できること。
+- **対応テストクラス**:
+  - `AudioEffector.McpServer.Tests/Integration/WpfMcpCrossProcessStoreIntegrationTests.cs` (`WpfMcpCrossProcessStoreIntegrationTests`)
