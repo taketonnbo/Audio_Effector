@@ -66,7 +66,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 ## 4. 適用するデザインシステム要素
 
 - **サーフェス区分**:
-  - **透過対象サーフェス**: 上部コンパクトプレイヤー（`SurfacePanelBrush`）、右側最大化時の Player Pod カードおよび収録曲コンテナ・アートベゼル（`MetallicCardBackgroundBrush` / `MetallicCardBorderBrush`）。`LeftPaneGrid` / `RightPaneGrid` / `RightExtensionAreaGrid` は `Transparent` として共通タブ背景を透過させる。
+  - **透過対象サーフェス**: 上部コンパクトプレイヤー（`SurfacePanelBrush`）、右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`: `SurfacePanelBrush` / `SurfacePanelBorderBrush`）、右側最大化時の Player Pod カードおよび収録曲コンテナ・アートベゼル（`MetallicCardBackgroundBrush` / `MetallicCardBorderBrush`）。`LeftPaneGrid` / `RightPaneGrid` / `RightExtensionAreaGrid` は `Transparent` として共通タブ背景を透過させる。
   - **不透明維持サーフェス**: ルート背景（`WindowBackgroundBrush`）、背面ベース（`WorkspaceBackgroundBase`: `PanelBackgroundBrush`）、左サイドバー（`PanelBackgroundBrush` / `BorderBrush`）、タイトルバー・ステータスバー、右パネル開閉ハンドル（`ControlBackgroundBrush` / `BorderBrush`）、フォーカスモード解除ボタン（`TitleBarDropdownBackgroundBrush` / `TitleBarDropdownBorderBrush`）、トースト通知カード（`ControlBackgroundBrush` / `BorderBrush`）。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ルート背景、`TabBackgroundOverlay` 暗幕 `Opacity="0.45"`）
@@ -77,7 +77,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `ZebraOddBackgroundBrush`（右側収録曲リスト奇数行ゼブラ）
   - `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush`（右側収録曲行ホバー・再生中背景）
   - `HiResBadgeBrush`（音質ラベル前景）、`OverlayBackdropBrush`（読込中オーバーレイ暗幕）
-  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（右パネル開閉ハンドル、`ZenModeExitButton`、`ToastCloseButton`、パンくずバーのセグメント／シェブロンボタン内 `StateOverlay` のホバー・押下重ね掛け）
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（右パネル開閉ハンドル、`AlbumViewSizeModeButton`、`ZenModeExitButton`、`ToastCloseButton`、パンくずバーのセグメント／シェブロンボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `SuccessBrush` / `WarningBrush` / `DangerBrush`（トースト通知種別アクセント）
 - **共通コントロールスタイル・リソース**:
   - `UnderlineTabButtonStyle`（右側下部 3 タブバー `歌詞` / `ダッシュボード` / `タグ`）
@@ -90,7 +90,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **パンくずリスト（`BreadcrumbBarView`）**: `LeftPaneGrid` の `Row 0` に配置し、現在ビュー・階層パス・兄弟切替ドロップダウンを表示（`BreadcrumbSegmentButtonStyle` / `BreadcrumbChevronButtonStyle` は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` / ドロップダウン開時 `TitleBarActiveIndicatorBrush` を重ね掛け、`BreadcrumbRootBorder` およびドロップダウン外枠は不透明維持）。`IsBreadcrumbVisible == false` で `Visibility="Collapsed"`。
 - **読込中オーバーレイ**: `IsMainLoadingOverlayVisible == true`（`IsLoading == true` かつ `CurrentViewType != ViewType.Folders`）のとき `OverlayBackdropBrush` 上に `LOADING...` を表示。
 - **右側パネル開閉ハンドル（`RightPanelToggleButton`）**: `IsRightPanelOpen` に双方向バインドし、`Panel.ZIndex="10"` でレイアウト幅を消費しないオーバーレイ配置とする。閉状態（`False`）は縦区切り線 `Collapsed`（`Column 1` 幅 `0px`）かつ画面右端へ密着する半カプセル型（左向き矢印 `<`、外枠 `CornerRadius="8,0,0,8"`・`BorderThickness="1,1,0,1"`、内部 `StateOverlay` 角丸 `7,0,0,7`）、開状態（`True`）は縦区切り線 `Visible`（`Column 1` 幅 `1px`）かつ中央境界線上に重なるカプセル型（右向き矢印 `>`、外枠 `CornerRadius="8"`・`BorderThickness="1"`、内部 `StateOverlay` 角丸 `7`）へ切り替わる。ホバー／押下時は `StateOverlay`（`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。
-- **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `28×28px`）**: 拡大／縮小の単一ボタン（`ToggleAlbumViewSizeModeCommand`）。最大化時は縮小アイコン、コンパクト時は拡大アイコンを表示し、ホバー時に `NeonCyanBrush`。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
+- **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `32×32px`）**: 拡大／縮小の単一サーフェスボタン（`ToggleAlbumViewSizeModeCommand`、`CornerRadius="8"`、`SurfacePanelBrush` 背景、`SurfacePanelBorderBrush` 1px 枠線、内部 `StateOverlay` 角丸 `7px`・`IsHitTestVisible="False"`）。`16×16px` 整数グリッド完全対称の対角 2 方向矢印（`SnapsToDevicePixels="True"` / `UseLayoutRounding="True"`）を表示し、最大化時は内向き縮小アイコン、コンパクト時は外向き拡大アイコンへ切り替える。通常時のアイコン色は `TextForegroundBrush`、ホバー時は `StateOverlay` へ `StateHoverOverlayBrush` を重ねつつ枠線とアイコンを `NeonCyanBrush`、押下時は `StatePressedOverlayBrush`、キーボードフォーカス時は枠線を `NeonCyanBrush` へ変化させる。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
   - 左カラム: 7px メタリックベゼル付きアルバムアート、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
   - 右カラム: ヘッダー（`Playlist: {PlaybackListName}` と `{TotalPlaybackListCount} Tracks`、0 件時は件数非表示）および収録曲リスト `PlaybackListBox`（`PlaybackListTrackItems`：最大 100 曲のスライディングウィンドウ表示・再生進行や削除に連動して自動補充、0 件時は空状態「プレイリストは空です」を表示）。各行は左端に表示連番 `PlaybackListNumber`（再生中は `▶`、一時停止中は `⏸`）、中央に曲名（`MarqueeTextBlock`）、右端に再生時間を配置し、奇数行ゼブラ（`IsPlaybackListOddRow`）・ホバー時 `AccentHoverBackgroundBrush`・再生中 `AccentSelectedBackgroundBrush` ＋曲名 `NeonCyanBrush` を適用する。
