@@ -81,7 +81,7 @@ tests/system/
      ```
    - `.agent_logs/` は `.gitignore` 登録済みであり、画像・ログファイルを Git リポジトリへコミットしてはならない。
 2. **GitHub Issue / Epic 層（永続トラッキング）**:
-   - 検出された `FAIL` およびバグ相当の備考項目は、システムテストサイクルの親 Epic 配下へバグ Issue（`.github/ISSUE_TEMPLATE/bug_report.yml`）として起票・紐づけして追跡する。
+   - 検出された `FAIL` およびバグ相当の備考項目は、[issue_pr_rules.md](../../.agents/rules/issue_pr_rules.md)（および `generate-detailed-issue` スキル／後続 Issue #1079 で整備予定のバグ報告 Issue テンプレート）に従い、システムテストサイクルの親 Epic 配下へバグ Issue として起票・紐づけして追跡する。
 
 ---
 
@@ -113,7 +113,7 @@ tests/system/
     "blocked": 0,
     "skip": 0,
     "pass_rate": 50.0,
-    "observation_count": 2
+    "observation_count": 3
   },
   "scenarios": [
     {
@@ -128,7 +128,7 @@ tests/system/
         "evidence/ST-PL-001_01_created.png"
       ],
       "failure_reason": null,
-      "notes": "作成直後のリスト再描画にわずかなちらつきあり",
+      "notes": null,
       "observations": [
         {
           "category": "ui_ux",
@@ -139,6 +139,21 @@ tests/system/
           "evidence_file": "evidence/ST-PL-001_01_created.png"
         }
       ]
+    },
+    {
+      "scenario_id": "ST-PLY-001",
+      "area": "PLY",
+      "title": "楽曲再生と一時停止の基本フロー",
+      "status": "FAIL",
+      "canon_ids": ["CN-PLY-001"],
+      "duration_sec": 8.1,
+      "error_count": 1,
+      "evidence_files": [
+        "evidence/ST-PLY-001_01_playback_error.png"
+      ],
+      "failure_reason": "再生開始直後に NLog ERROR が 1 件発生した",
+      "notes": "再試行時は正常再生できたため初回デバイス初期化タイミングの競合を疑う",
+      "observations": []
     }
   ],
   "run_observations": [
@@ -179,10 +194,22 @@ tests/system/
 | `scenarios[].error_count` | 必須 | `integer` | 当該シナリオ中に観測された異常ログ件数（NLog `ERROR` + `BindingError`） |
 | `scenarios[].evidence_files` | 必須 | `string[]` | `<RunId>/` からの相対パス配列（原寸 PNG 等） |
 | `scenarios[].failure_reason` | 任意 | `string\|null` | `FAIL` / `BLOCKED` 時の理由 |
-| `scenarios[].notes` | 任意 | `string\|string[]\|null` | 簡易メモ・自由記述備考（ツールは文字列・文字列配列の双方を受理） |
+| `scenarios[].notes` | 任意 | `string\|string[]\|null` | 簡易メモ・自由記述備考（文字列・文字列配列の双方を受理。空文字・空白のみ・`null` は除外） |
 | `scenarios[].observations` | 任意 | `object[]` | 構造化された「気づいた点・備考」配列（`PASS` シナリオでも記録可） |
 | `run_observations` | 任意 | `object[]` | 個別シナリオに紐づかない実行全体の気づき・備考配列 |
 | `log_summary` | 任意 | `object` | `errors_summary_file`, `nlog_error_count`, `nlog_warn_count`, `binding_error_count` |
+
+#### `observation_count` および `notes` 展開の集計規約
+
+後続のレポート自動集計ツール（`tools/generate_system_test_report.py`）での解釈揺れを防ぐため、以下を正本仕様とします：
+
+- **集計対象（`summary.observation_count`）**: 以下の 3 要素の合計件数とする。
+  1. 全シナリオの `scenarios[].observations[]` の要素数
+  2. 全シナリオの `scenarios[].notes` に記載された非空メモ件数（文字列は 1 件、文字列配列は非空要素数）
+  3. `run_observations[]` の要素数
+- **`notes` の `report.md` セクション 4 への展開ルール**:
+  - `scenarios[].notes` に非空テキストが存在する場合、`observations` が空であっても（または併用されていても）1 メモにつき 1 行として `report.md` セクション 4「気づいた点・備考横断集計一覧」へ展開する。
+  - その際の既定属性は `category: "other"`, `severity: "info"`, `suggested_action: "note_only"`, `summary: <notes本文>`, `detail: "-"` とする（同一内容の二重計上を避けるため、構造化詳細を `observations` へ記録した場合は `notes` を `null` とすることを推奨）。
 
 ### 5.2 `observations[]` 要素定義
 
