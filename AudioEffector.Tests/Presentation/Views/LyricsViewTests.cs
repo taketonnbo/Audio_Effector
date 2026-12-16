@@ -29,6 +29,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="LyricsView"/> の XAML バインディングエラー 0 件・UI 仮想化・コンパクトモード・テーマ対応・クリックシーク後選択解除を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LyricsViewTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

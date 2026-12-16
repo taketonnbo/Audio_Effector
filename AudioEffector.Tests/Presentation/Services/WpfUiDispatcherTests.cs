@@ -10,6 +10,7 @@ namespace AudioEffector.Tests.Presentation.Services;
 /// <summary>
 /// <see cref="WpfUiDispatcher"/> のUIスレッドマーシャリング・シャットダウン保護・ヘッドレスフォールバック動作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class WpfUiDispatcherTests
 {
     /// <summary>

@@ -18,6 +18,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="FavoritesViewModel"/> の検索・ソート・再生・リアルタイム同期・Empty State・破棄動作を検証する単体テスト。
 /// </summary>
+[Trait("Category", "Integration")]
 public class FavoritesViewModelTests
 {
     private static (LibraryViewModel Library, Mock<IAudioService> AudioMock, List<FavoriteTrackEntry> StoredFavorites) CreateTestContext(

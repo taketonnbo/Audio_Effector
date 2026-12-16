@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Settings;
 /// <summary>
 /// <see cref="UiSettingsService"/> の永続化・キャッシュ・並行排他・既存 <c>settings.json</c> からの自動後方互換移行を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class UiSettingsServiceTests
 {
     private static string CreateTempDir()

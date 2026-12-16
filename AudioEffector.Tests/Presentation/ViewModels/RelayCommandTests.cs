@@ -10,6 +10,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="RelayCommand"/> のコマンド実行および実行可否判定を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public class RelayCommandTests
 {
     /// <summary>

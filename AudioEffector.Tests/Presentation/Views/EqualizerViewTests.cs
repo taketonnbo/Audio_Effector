@@ -20,6 +20,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="EqualizerView"/> のデフォルトプリセット削除ボタン無効化とツールチップ連動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class EqualizerViewTests
 {
     /// <summary>

@@ -1,5 +1,6 @@
 namespace AudioEffector.Tests;
 
+[Trait("Category", "Unit")]
 public sealed class AppStartupOptionsTests
 {
     /// <summary>

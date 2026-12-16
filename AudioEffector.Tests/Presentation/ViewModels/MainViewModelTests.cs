@@ -30,6 +30,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="MainViewModel"/> における右側タブの歌詞表示トグル・最大化モード連動・右側タブ開閉連動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MainViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

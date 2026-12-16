@@ -14,6 +14,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="CommonMessageDialog"/> のアイコン種別・ボタン構成・破壊的確認の既定ボタン・詳細折りたたみとコピー・
 /// およびダーク／ライト両テーマ描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class CommonMessageDialogTests
 {
     /// <summary>

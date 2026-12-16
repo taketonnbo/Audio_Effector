@@ -23,6 +23,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="TitleBarView"/> の 3 ゾーン骨格・ヒットテスト設定・ウィンドウ制御イベント移譲・テーマ切替描画を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TitleBarViewTests
 {
     /// <summary>

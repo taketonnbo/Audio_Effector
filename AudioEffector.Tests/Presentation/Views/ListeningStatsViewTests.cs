@@ -21,6 +21,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="ListeningStatsView"/> の実 WPF 描画・Dark/Light テーマ適用・XAML バインディングエラー 0 件・コマンド活性連動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class ListeningStatsViewTests
 {
     private sealed class DispatcherUiDispatcherStub : IUiDispatcher

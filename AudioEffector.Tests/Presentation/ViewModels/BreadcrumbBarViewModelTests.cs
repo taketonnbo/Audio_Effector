@@ -10,6 +10,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// BreadcrumbBarViewModel の各 ViewType 追従・親階層戻り操作・兄弟ドロップダウン切替・破棄挙動を検証する単体テスト
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BreadcrumbBarViewModelTests
 {
     /// <summary>

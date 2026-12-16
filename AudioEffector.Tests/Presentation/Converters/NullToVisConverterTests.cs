@@ -9,6 +9,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="NullToVisConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class NullToVisConverterTests
 {
     /// <summary>

@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Themes;
 /// <summary>
 /// テーマリソース（DarkTheme / LightTheme）のXAMLロード、主要ブラシ定義、およびビューのリソース参照検証を行うテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public class ThemeResourceTests
 {
     private static readonly Color ExpectedNeonCyanColor = Color.FromRgb(0, 255, 255);

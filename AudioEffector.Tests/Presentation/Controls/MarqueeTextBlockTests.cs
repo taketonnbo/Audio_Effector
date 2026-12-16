@@ -14,6 +14,7 @@ namespace AudioEffector.Tests.Presentation.Controls;
 /// <summary>
 /// <see cref="MarqueeTextBlock"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public class MarqueeTextBlockTests
 {
     /// <summary>

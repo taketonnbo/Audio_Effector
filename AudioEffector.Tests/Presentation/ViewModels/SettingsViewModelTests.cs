@@ -20,6 +20,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="SettingsViewModel"/> の設定読み込み、カテゴリ選択、および各種設定値変更・保存処理を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public class SettingsViewModelTests
 {
     private AppSettings _persistedSettings = AppSettings.Default;

@@ -26,6 +26,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="MainViewModel"/> におけるイベント駆動デバイス監視（デバウンス・排他再チェック・切断自動退避・限定フォールバック・リソース破棄）を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MainViewModelDeviceDetectionTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

@@ -8,6 +8,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="IndexConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class IndexConverterTests
 {
     /// <summary>

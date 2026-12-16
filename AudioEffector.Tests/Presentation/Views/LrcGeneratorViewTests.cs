@@ -29,6 +29,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="LrcGeneratorView"/> の実ホスト Window 上での全状態 XAML バインディングエラー 0 件・UI 仮想化・ScrollViewer ビューポート検証・Button.IsEnabled 実反映・テーマ両対応を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LrcGeneratorViewTests
 {
     private sealed class DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher dispatcher) : IUiDispatcher

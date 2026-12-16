@@ -13,6 +13,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="InputBox.ValidationError"/> および <see cref="InputBox.CanConfirm"/> 制御、
 /// 既存 2 引数コンストラクタ互換性、ダーク／ライト両テーマ描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class InputBoxTests
 {
     /// <summary>

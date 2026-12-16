@@ -14,6 +14,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="PlayQueueDragDropHelper"/> のドラッグ開始閾値判定、セクション間ドロップ可否、
 /// 挿入位置および移動先インデックス計算を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class PlayQueueDragDropHelperTests
 {
     /// <summary>

@@ -11,6 +11,7 @@ namespace AudioEffector.Tests.Presentation.Controls;
 /// <summary>
 /// <see cref="CachedViewHost"/> の遅延生成・インスタンス保持・Collapsed 抑止・共有キャッシュキー・解放処理を検証する単体テストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class CachedViewHostTests
 {
     private static void RunInStaThread(Action action)

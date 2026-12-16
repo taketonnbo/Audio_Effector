@@ -11,6 +11,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="SidebarControl"/> の固定展開（IsPinned）およびホバー展開挙動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SidebarControlTests
 {
     /// <summary>

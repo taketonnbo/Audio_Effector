@@ -17,6 +17,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="SpectrumAnalyzerViewModel"/> のスペクトラム計測・表示設定・デバウンス永続化・破棄処理に関する単体テストを提供します。
 /// </summary>
+[Trait("Category", "Unit")]
 public class SpectrumAnalyzerViewModelTests
 {
     private readonly Mock<IAudioService> _audioServiceMock;

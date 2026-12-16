@@ -21,6 +21,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// DeviceManagerViewModel のアルバム読込・削除・PC逆転送・ダイアログ連携の振る舞いを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DeviceManagerViewModelTests
 {
     private static DataTransferApplicationService CreateDataTransferService(

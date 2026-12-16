@@ -21,6 +21,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// ArtistsViewModelのアーティスト集約・検索・ソート・再生コマンド・破棄およびViewバインディングを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class ArtistsViewModelTests
 {
     private static Track CreateTrack(string title, string artist, string album, uint year = 2020)

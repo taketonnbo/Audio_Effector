@@ -24,6 +24,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="EqualizerViewModel"/> のバンド初期化、プリセット適用、音量変更、リセットコマンドの検証を行うテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class EqualizerViewModelTests
 {
     private readonly Mock<IAudioEngine> _audioEngineMock = new();

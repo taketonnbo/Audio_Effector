@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="CommandPaletteOverlayView"/> の実 WPF レンダリング・UI 仮想化・Dark / Light テーマ対応・非表示時 Collapsed を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class CommandPaletteOverlayViewTests
 {
     /// <summary>

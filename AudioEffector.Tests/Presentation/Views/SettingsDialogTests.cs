@@ -22,6 +22,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="SettingsDialog"/> の右側コンテンツ領域のスクロール構造およびカテゴリ切替挙動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SettingsDialogTests
 {
     private static void RunInStaThread(Action action)

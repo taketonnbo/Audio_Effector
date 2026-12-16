@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="AutoEqImportDialog"/> のファイルサイズ超過・読込失敗・解析失敗時のインラインエラーバナー表示および自動クリアを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AutoEqImportDialogTests
 {
     /// <summary>
