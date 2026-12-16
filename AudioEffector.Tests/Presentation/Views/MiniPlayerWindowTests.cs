@@ -2225,6 +2225,69 @@ public sealed class MiniPlayerWindowTests
         });
     }
 
+    /// <summary>
+    /// スクエアモードおよび標準横長モードの拡大（元に戻す）ボタンが対称ベクター Path アイコン・指定サイズ・Focusable 規約を満たし、
+    /// Dark / Light 両テーマでテンプレート適用できることを検証します
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void MiniPlayerWindow_拡大ボタン構成確認_両テーマでPathアイコンとサイズおよびテンプレート適用が成立すること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
+            {
+                MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
+                MiniPlayerRotateAlbumArt = true
+            });
+            var themeDict = LoadThemeDictionary($"Presentation/Themes/{themeFileName}");
+            var expectedOverlaySurface = Assert.IsType<SolidColorBrush>(themeDict["OverlaySurfaceBrush"]).Color;
+            var expectedOverlayBorder = Assert.IsType<SolidColorBrush>(themeDict["OverlayBorderBrush"]).Color;
+
+            // Act
+            var sut = new MiniPlayerWindow(settingsServiceMock.Object);
+            sut.Resources.MergedDictionaries.Add(themeDict);
+
+            var squareRestoreButton = Assert.IsType<Button>(sut.FindName("SquareRestoreButton"));
+            var standardRestoreButton = Assert.IsType<Button>(sut.FindName("StandardRestoreButton"));
+
+            Assert.True(squareRestoreButton.ApplyTemplate());
+            Assert.True(standardRestoreButton.ApplyTemplate());
+
+            var squareRootBorder = Assert.IsType<Border>(squareRestoreButton.Template.FindName("RootBorder", squareRestoreButton));
+            var squareStateOverlay = Assert.IsType<Border>(squareRestoreButton.Template.FindName("StateOverlay", squareRestoreButton));
+            var squarePath = Assert.IsType<System.Windows.Shapes.Path>(squareRestoreButton.Content);
+            var standardPath = Assert.IsType<System.Windows.Shapes.Path>(standardRestoreButton.Content);
+
+            // Assert: スクエアモード拡大ボタン
+            Assert.Equal(32.0, squareRestoreButton.Width);
+            Assert.Equal(32.0, squareRestoreButton.Height);
+            Assert.False(squareRestoreButton.Focusable);
+            Assert.Equal(new CornerRadius(16), squareRootBorder.CornerRadius);
+            Assert.Equal(new Thickness(1), squareRootBorder.BorderThickness);
+            Assert.Equal(expectedOverlaySurface, Assert.IsType<SolidColorBrush>(squareRootBorder.Background).Color);
+            Assert.Equal(expectedOverlayBorder, Assert.IsType<SolidColorBrush>(squareRootBorder.BorderBrush).Color);
+            Assert.False(squareStateOverlay.IsHitTestVisible);
+            Assert.Equal(16.0, squarePath.Width);
+            Assert.Equal(16.0, squarePath.Height);
+            Assert.Equal(Stretch.None, squarePath.Stretch);
+            Assert.True(squarePath.SnapsToDevicePixels);
+            Assert.True(squarePath.UseLayoutRounding);
+
+            // Assert: 標準横長モード拡大ボタン
+            Assert.Equal(28.0, standardRestoreButton.Width);
+            Assert.Equal(28.0, standardRestoreButton.Height);
+            Assert.Equal(16.0, standardPath.Width);
+            Assert.Equal(16.0, standardPath.Height);
+            Assert.Equal(Stretch.None, standardPath.Stretch);
+            Assert.True(standardPath.SnapsToDevicePixels);
+            Assert.True(standardPath.UseLayoutRounding);
+        });
+    }
+
     private sealed class BindingPathErrorListener : System.Diagnostics.TraceListener
     {
         private readonly List<string> _errors;
