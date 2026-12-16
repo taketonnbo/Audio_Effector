@@ -1536,29 +1536,29 @@ public class AudioService : IAudioService
             ResetPlaybackDurationTrackingLocked();
         }
 
-        if (notifyLoadingStarted)
-        {
-            NotifyPlaybackLoadingChanged(true);
-        }
-
-        if (endedTrack != null)
-        {
-            TrackPlaybackEnded?.Invoke(endedTrack);
-        }
-
-        TrackChanged?.Invoke(trackToPlay);
-
-        int targetSampleRate;
-        int targetBufferSizeMs;
-        lock (_lock)
-        {
-            targetSampleRate = _sampleRate;
-            targetBufferSizeMs = _bufferSizeMs;
-        }
-
         bool started;
         try
         {
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
+
+            if (endedTrack != null)
+            {
+                TrackPlaybackEnded?.Invoke(endedTrack);
+            }
+
+            TrackChanged?.Invoke(trackToPlay);
+
+            int targetSampleRate;
+            int targetBufferSizeMs;
+            lock (_lock)
+            {
+                targetSampleRate = _sampleRate;
+                targetBufferSizeMs = _bufferSizeMs;
+            }
+
             started = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
@@ -1754,11 +1754,6 @@ public class AudioService : IAudioService
             targetBufferSizeMs = _bufferSizeMs;
         }
 
-        if (notifyLoadingStarted)
-        {
-            NotifyPlaybackLoadingChanged(true);
-        }
-
         Track? endedTrack = null;
         List<Track>? changedPlaylist = null;
         bool? changedShuffle = null;
@@ -1767,6 +1762,11 @@ public class AudioService : IAudioService
         bool committed;
         try
         {
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
+
             committed = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
@@ -4082,27 +4082,27 @@ public class AudioService : IAudioService
 
         OutputDeviceChanged?.Invoke(normalized);
 
-        bool notifyLoadingStarted = false;
-        lock (_lock)
-        {
-            if (shouldReinitialize && activeTrack != null && _currentPlaybackId == reinitPlaybackId)
-            {
-                notifyLoadingStarted = BeginPlaybackLoadingLocked(reinitPlaybackId);
-            }
-        }
-
-        if (notifyLoadingStarted)
-        {
-            NotifyPlaybackLoadingChanged(true);
-        }
-
         if (!shouldReinitialize || activeTrack == null)
         {
             return true;
         }
 
+        bool notifyLoadingStarted = false;
+        lock (_lock)
+        {
+            if (_currentPlaybackId == reinitPlaybackId)
+            {
+                notifyLoadingStarted = BeginPlaybackLoadingLocked(reinitPlaybackId);
+            }
+        }
+
         try
         {
+            if (notifyLoadingStarted)
+            {
+                NotifyPlaybackLoadingChanged(true);
+            }
+
             return await ReinitializeOutputDeviceCoreAsync(
                 activeTrack,
                 resumePosition,

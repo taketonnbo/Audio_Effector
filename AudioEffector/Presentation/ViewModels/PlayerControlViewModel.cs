@@ -1928,8 +1928,18 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     private void OnAudioServicePlaybackLoadingStateChanged(bool isLoading)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         RunOnUiThread(() =>
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             IsPlaybackLoading = isLoading;
         });
     }
