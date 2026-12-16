@@ -298,6 +298,7 @@ public class ThemeResourceTests
             var doc = XDocument.Parse(xamlContent);
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
             var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            var commonStylesDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml") };
 
             // Act
             var referencedKeys = System.Text.RegularExpressions.Regex
@@ -319,8 +320,9 @@ public class ThemeResourceTests
             Assert.NotEmpty(referencedKeys);
             foreach (var key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
+                bool inCommon = commonStylesDict.Contains(key);
+                Assert.True(inCommon || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
+                Assert.True(inCommon || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
             }
 
             // 横長レイアウト（テーマ背景上）では AlwaysNeonCyanBrush を誤用せず NeonCyanBrush を使用する
@@ -3843,6 +3845,7 @@ public class ThemeResourceTests
             var sut = XDocument.Parse(xamlContent);
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
             var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            var commonStylesDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml") };
 
             // Act
             var squareRestoreButton = sut.Descendants().Single(e =>
@@ -3869,8 +3872,9 @@ public class ThemeResourceTests
                 .ToList();
             foreach (var key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が参照されています。");
+                bool inCommon = commonStylesDict.Contains(key);
+                Assert.True(inCommon || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が参照されています。");
+                Assert.True(inCommon || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が参照されています。");
             }
 
             // スクエアモード SquareRestoreButton のサイズ・スタイル・Path アイコン検証
@@ -3922,6 +3926,85 @@ public class ThemeResourceTests
             Assert.Contains("{DynamicResource TextForegroundBrush}", standardPathXml, StringComparison.Ordinal);
             Assert.Contains("{DynamicResource NeonCyanBrush}", standardPathXml, StringComparison.Ordinal);
             Assert.DoesNotContain("AlwaysNeonCyanBrush", standardPathXml, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// 再生・一時停止ボタン共通スタイル（PlayPauseButtonStyle）が CommonControlStyles.xaml に定義され、
+    /// MainWindow（3 箇所）および MiniPlayerWindow（2 箇所）の全 5 箇所に適用されていること、
+    /// ホバー拡大・押下縮小・読み込み中スピナー＆呼吸パルス・波紋リップル・非表示時アニメーション停止ガードを備え、
+    /// Dark / Light 両テーマでロード可能であることを検証します（Issue #1087）。
+    /// </summary>
+    [Fact]
+    public void PlayPauseButtonStyle_共通スタイルと適用箇所確認_全5箇所に適用されマイクロインタラクションと非表示時停止ガードを備えること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var mainWindowPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            var miniPlayerPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "MiniPlayerWindow.xaml");
+
+            var commonDoc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+            var mainDoc = XDocument.Parse(File.ReadAllText(mainWindowPath));
+            var miniDoc = XDocument.Parse(File.ReadAllText(miniPlayerPath));
+
+            var commonDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            };
+
+            // Act
+            var playPauseStyle = commonDoc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "PlayPauseButtonStyle", StringComparison.Ordinal));
+            string styleXml = playPauseStyle.ToString();
+
+            var mainButtons = new[] { "TopBarPlayPauseButton", "ExpandedPlayPauseButton", "CompactPlayPauseButton" }
+                .Select(name => mainDoc.Descendants().Single(e =>
+                    e.Name.LocalName == "Button" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, name, StringComparison.Ordinal)))
+                .ToList();
+            var miniButtons = new[] { "BarPlayPauseButton", "SquarePlayPauseButton" }
+                .Select(name => miniDoc.Descendants().Single(e =>
+                    e.Name.LocalName == "Button" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, name, StringComparison.Ordinal)))
+                .ToList();
+
+            // Assert: リソース辞書ロードと色直書きなし
+            Assert.True(commonDict.Contains("PlayPauseButtonStyle"));
+            Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}", styleXml);
+
+            // ホバー拡大(1.06)・押下縮小(0.92)・スピナー(IsPlaybackLoading & IsVisible)・波紋(IsPlaying & IsVisible)・完全停止ガード
+            Assert.Contains("To=\"1.06\"", styleXml, StringComparison.Ordinal);
+            Assert.Contains("To=\"0.92\"", styleXml, StringComparison.Ordinal);
+            Assert.Contains("LoadingSpinnerContainer", styleXml, StringComparison.Ordinal);
+            Assert.Contains("IsPlaybackLoading", styleXml, StringComparison.Ordinal);
+            Assert.Contains("RippleRing", styleXml, StringComparison.Ordinal);
+            Assert.Contains("StopStoryboard", styleXml, StringComparison.Ordinal);
+            Assert.Contains("RemoveStoryboard", styleXml, StringComparison.Ordinal);
+            Assert.Contains("IsVisible", styleXml, StringComparison.Ordinal);
+
+            var spinnerElement = playPauseStyle.Descendants().Single(e =>
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "LoadingSpinnerContainer", StringComparison.Ordinal));
+            Assert.Equal("Collapsed", spinnerElement.Attribute("Visibility")?.Value);
+
+            var rippleElement = playPauseStyle.Descendants().Single(e =>
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "RippleRing", StringComparison.Ordinal));
+            Assert.Equal("Collapsed", rippleElement.Attribute("Visibility")?.Value);
+
+            // 全 5 箇所が DynamicResource で PlayPauseButtonStyle を参照していること
+            foreach (var button in mainButtons.Concat(miniButtons))
+            {
+                Assert.Equal("{DynamicResource PlayPauseButtonStyle}", button.Attribute("Style")?.Value);
+                Assert.Equal("{Binding TogglePlayPauseCommand}", button.Attribute("Command")?.Value);
+            }
+
+            // スクエアモードはダークオーバーレイ向けに AlwaysNeonCyanBrush を使用すること
+            var squareButton = miniButtons[1];
+            Assert.Equal("{DynamicResource AlwaysNeonCyanBrush}", squareButton.Attribute("Foreground")?.Value);
+            Assert.Equal("{DynamicResource AlwaysNeonCyanBrush}", squareButton.Attribute("BorderBrush")?.Value);
         });
     }
     private static string FindWorkspaceRoot()

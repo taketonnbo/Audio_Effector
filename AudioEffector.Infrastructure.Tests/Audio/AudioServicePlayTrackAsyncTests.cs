@@ -1436,4 +1436,185 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
             format: "WAV",
             genre: "Test");
     }
+
+    /// <summary>
+    /// PlayTrackAsync で正常に再生開始する際、IsPlaybackLoading が true から false へ遷移して PlaybackLoadingStateChanged が通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_正常再生開始時_IsPlaybackLoadingがTrueからFalseへ遷移して通知される()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Loading Track");
+        var loadingHistory = new List<bool>();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+        sut.PlaybackLoadingStateChanged += isLoading => loadingHistory.Add(isLoading);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPlaybackLoading);
+        Assert.Equal([true, false], loadingHistory);
+    }
+
+    /// <summary>
+    /// PlayTrackAsync の準備中にキャンセルが発生しても IsPlaybackLoading が false へ確実に復帰することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_キャンセル発生時_IsPlaybackLoadingがFalseへ確実に復帰する()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Cancel Loading Track");
+        using var cts = new CancellationTokenSource();
+        var settingsService = new Mock<ISettingsService>();
+        settingsService
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                cts.Cancel();
+                return new AppSettings();
+            });
+
+        var loadingHistory = new List<bool>();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
+        sut.PlaybackLoadingStateChanged += isLoading => loadingHistory.Add(isLoading);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.PlayTrackAsync(track, cts.Token));
+        Assert.False(sut.IsPlaybackLoading);
+        Assert.Equal([true, false], loadingHistory);
+    }
+
+    /// <summary>
+    /// 存在しないファイル等で再生準備に失敗した場合でも IsPlaybackLoading が false へ確実に復帰することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_ファイル不在による準備失敗時_IsPlaybackLoadingがFalseへ確実に復帰する()
+    {
+        // Arrange
+        string missingPath = Path.Combine(Path.GetTempPath(), $"AudioEffectorMissing_{Guid.NewGuid():N}.wav");
+        var track = CreateTrack(missingPath, "Missing Track");
+        var loadingHistory = new List<bool>();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
+        sut.PlaybackLoadingStateChanged += isLoading => loadingHistory.Add(isLoading);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.False(started);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPlaybackLoading);
+        Assert.Equal([true, false], loadingHistory);
+    }
+
+    /// <summary>
+    /// 連続曲切替で先行要求 A が後続要求 B に追い越された場合、先行要求 A の終了によって IsPlaybackLoading が false へ上書きされず、
+    /// 後続要求 B の完了後にのみ false へ復帰することを検証します（CN-PLY-014 / CN-PLY-INV-003）。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_連続曲切替で先行要求が追い越された場合_古い要求の完了でIsPlaybackLoadingがFalseへ上書きされない()
+    {
+        // Arrange
+        string wavPathA = CreateSilentWavFile();
+        string wavPathB = CreateSilentWavFile();
+        var trackA = CreateTrack(wavPathA, "Track A");
+        var trackB = CreateTrack(wavPathB, "Track B");
+
+        using var firstEntered = new ManualResetEventSlim(false);
+        using var allowFirstToFinish = new ManualResetEventSlim(false);
+        using var secondEntered = new ManualResetEventSlim(false);
+        using var allowSecondToFinish = new ManualResetEventSlim(false);
+
+        int callCount = 0;
+        var settingsService = new Mock<ISettingsService>();
+        settingsService
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                int current = Interlocked.Increment(ref callCount);
+                if (current == 1)
+                {
+                    firstEntered.Set();
+                    allowFirstToFinish.Wait(TimeSpan.FromSeconds(5));
+                }
+                else if (current == 2)
+                {
+                    secondEntered.Set();
+                    allowSecondToFinish.Wait(TimeSpan.FromSeconds(5));
+                }
+
+                return new AppSettings();
+            });
+
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
+
+        // Act: 要求 A を開始し、準備中に要求 B を割り込ませる
+        Task<bool> taskA = sut.PlayTrackAsync(trackA);
+        Assert.True(firstEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(sut.IsPlaybackLoading);
+
+        Task<bool> taskB = sut.PlayTrackAsync(trackB);
+        Assert.True(secondEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(sut.IsPlaybackLoading);
+
+        // 先行要求 A を先に完了させても、後続要求 B が準備中のため IsPlaybackLoading は true を維持すること
+        allowFirstToFinish.Set();
+        bool startedA = await taskA;
+        Assert.False(startedA);
+        Assert.True(sut.IsPlaybackLoading);
+
+        // 後続要求 B を完了させると IsPlaybackLoading が false へ復帰し、B が再生確定すること
+        allowSecondToFinish.Set();
+        bool startedB = await taskB;
+        Assert.True(startedB);
+        Assert.False(sut.IsPlaybackLoading);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(trackB.FilePath, sut.CurrentTrack?.FilePath);
+    }
+
+    /// <summary>
+    /// 再生準備中に Stop を呼び出した場合、IsPlaybackLoading が即座に false へ解除され固着しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_準備中にStop呼び出し時_IsPlaybackLoadingが即座にFalseへ解除される()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Stop During Loading");
+        using var entered = new ManualResetEventSlim(false);
+        using var allowFinish = new ManualResetEventSlim(false);
+
+        var settingsService = new Mock<ISettingsService>();
+        settingsService
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                entered.Set();
+                allowFinish.Wait(TimeSpan.FromSeconds(5));
+                return new AppSettings();
+            });
+
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
+
+        // Act
+        Task<bool> playTask = sut.PlayTrackAsync(track);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(sut.IsPlaybackLoading);
+
+        sut.Stop();
+        Assert.False(sut.IsPlaybackLoading);
+
+        allowFinish.Set();
+        bool started = await playTask;
+
+        // Assert
+        Assert.False(started);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPlaybackLoading);
+    }
 }
