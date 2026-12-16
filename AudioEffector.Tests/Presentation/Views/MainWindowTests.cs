@@ -2727,6 +2727,47 @@ public sealed class MainWindowTests
         });
     }
 
+    /// <summary>
+    /// 大判アルバムアートオーバーレイに IsKeyboardFocusWithin 競合トリガーが存在せず、
+    /// EnterActions の OverlayFadeInStoryboard を ExitActions の RemoveStoryboard で確実に破棄して非ホバー時に Collapsed へ戻ることを検証します。
+    /// </summary>
+    [Fact]
+    public void 大判アルバムアート_ホバー解除時にRemoveStoryboardで完全破棄されフォーカス競合トリガーがないこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var overlayGridElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Grid"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtOverlayGrid", StringComparison.Ordinal));
+            var triggers = overlayGridElement.Descendants(wpfn + "MultiDataTrigger").ToList();
+
+            // Assert 1: MultiDataTrigger は IsMouseOver + HasCurrentTrack の 1 つのみで、IsKeyboardFocusWithin 競合トリガーがないこと
+            var singleTrigger = Assert.Single(triggers);
+            var conditionBindings = singleTrigger
+                .Descendants(wpfn + "Condition")
+                .Select(el => (string?)el.Attribute("Binding"))
+                .ToList();
+            Assert.Contains(conditionBindings, b => b != null && b.Contains("IsMouseOver", StringComparison.Ordinal));
+            Assert.Contains(conditionBindings, b => b != null && b.Contains("HasCurrentTrack", StringComparison.Ordinal));
+            Assert.DoesNotContain(conditionBindings, b => b != null && b.Contains("IsKeyboardFocusWithin", StringComparison.Ordinal));
+
+            // Assert 2: EnterActions の BeginStoryboard 名と ExitActions の RemoveStoryboard が一致し、HoldEnd の Opacity=0 固着がないこと
+            var beginStoryboard = Assert.Single(singleTrigger.Descendants(wpfn + "BeginStoryboard"));
+            Assert.Equal("OverlayFadeInStoryboard", (string?)beginStoryboard.Attribute(xNs + "Name"));
+            var removeStoryboard = Assert.Single(singleTrigger.Descendants(wpfn + "RemoveStoryboard"));
+            Assert.Equal("OverlayFadeInStoryboard", (string?)removeStoryboard.Attribute("BeginStoryboardName"));
+            Assert.Empty(singleTrigger.Descendants(wpfn + "MultiDataTrigger.ExitActions").Descendants(wpfn + "BeginStoryboard"));
+        });
+    }
+
     private static Grid BuildExpandedAlbumArtHost(
         XElement frameElement,
         XElement dockButtonStyleElement,
