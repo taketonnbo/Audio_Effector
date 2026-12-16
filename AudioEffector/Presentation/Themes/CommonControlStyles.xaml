@@ -1136,9 +1136,10 @@
         </Setter>
     </Style>
 
-    <!-- イコライザー用縦スライダー（App.xaml / EqualizerView.xaml 重複統合版） -->
+    <!-- イコライザー・ボリューム用縦フェーダースライダー（下側アクティブ塗り・インセットトラック・精密フェーダーノブ） -->
     <Style x:Key="NeonVerticalSliderStyle" TargetType="Slider">
         <Setter Property="Orientation" Value="Vertical"/>
+        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
@@ -1156,27 +1157,84 @@
                                 Background="{DynamicResource ControlBackgroundHighlightBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="2"
-                                Margin="0,5"
+                                CornerRadius="3"
+                                Margin="0,6"
                                 HorizontalAlignment="Center"
-                                Width="4.0"
+                                Width="6"
                                 Grid.Row="1"/>
                         <Track x:Name="PART_Track" Grid.Row="1">
                             <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="Transparent" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
+                                <RepeatButton x:Name="DecreaseRepeatButton"
+                                              Command="{x:Static Slider.DecreaseLarge}"
+                                              Background="{DynamicResource NeonCyanBrush}"
+                                              BorderThickness="0"
+                                              Focusable="False"
+                                              IsTabStop="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Grid Background="Transparent" SnapsToDevicePixels="True">
+                                                <Border Width="4"
+                                                        Margin="0,0,0,7"
+                                                        CornerRadius="0,0,2,2"
+                                                        HorizontalAlignment="Center"
+                                                        Background="{TemplateBinding Background}"
+                                                        SnapsToDevicePixels="True"/>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
                             </Track.DecreaseRepeatButton>
                             <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
+                                <RepeatButton x:Name="IncreaseRepeatButton"
+                                              Command="{x:Static Slider.IncreaseLarge}"
+                                              Background="Transparent"
+                                              BorderThickness="0"
+                                              Focusable="False"
+                                              IsTabStop="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Border Background="{TemplateBinding Background}"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb x:Name="SliderThumb" Width="10" Height="10" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
+                                <Thumb x:Name="SliderThumb"
+                                       Width="22"
+                                       Height="12"
+                                       Cursor="Hand"
+                                       Background="{DynamicResource SliderThumbBrush}"
+                                       BorderBrush="{DynamicResource NeonCyanBrush}"
+                                       BorderThickness="1">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border CornerRadius="5"
+                                            <Border x:Name="ThumbBorder"
+                                                    CornerRadius="4"
                                                     Background="{TemplateBinding Background}"
                                                     BorderBrush="{TemplateBinding BorderBrush}"
                                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                                    SnapsToDevicePixels="True"/>
+                                                    SnapsToDevicePixels="True">
+                                                <Rectangle x:Name="ThumbIndicator"
+                                                           Height="2"
+                                                           Margin="3,0"
+                                                           RadiusX="1"
+                                                           RadiusY="1"
+                                                           VerticalAlignment="Center"
+                                                           Fill="{DynamicResource NeonCyanBrush}"
+                                                           IsHitTestVisible="False"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbBorder" Property="BorderBrush" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                                    <Setter TargetName="ThumbBorder" Property="BorderThickness" Value="1.5"/>
+                                                    <Setter TargetName="ThumbIndicator" Property="Fill" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                    <Setter TargetName="ThumbBorder" Property="BorderBrush" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                                    <Setter TargetName="ThumbIndicator" Property="Fill" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
