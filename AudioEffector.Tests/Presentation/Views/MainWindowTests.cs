@@ -2454,6 +2454,475 @@ public sealed class MainWindowTests
         }
     }
 
+    /// <summary>
+    /// 大判アルバムアートのホバークイック操作オーバーレイとスペクトラム連動リサイズの構造、および Dark/Light 両テーマでのリソース整合性を検証します。
+    /// </summary>
+    /// <param name="themeFileName">検証対象のテーマリソースファイル名</param>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void 大判アルバムアート_ホバークイック操作オーバーレイの構造とテーマリソース定義が正しいこと(string themeFileName)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", themeFileName);
+            string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var frameElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Border"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtFrameBorder", StringComparison.Ordinal));
+            var dockButtonStyleElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "AlbumArtQuickActionButtonStyle", StringComparison.Ordinal));
+
+            // スペクトラム連動リサイズ（260 <-> 330）が維持されていることを XAML 構造で確認
+            var widthAnimations = frameElement
+                .Descendants(wpfn + "DoubleAnimation")
+                .Where(el => string.Equals((string?)el.Attribute(wpfn + "Storyboard.TargetProperty") ?? (string?)el.Attribute("Storyboard.TargetProperty"), "Width", StringComparison.Ordinal))
+                .Select(el => (string?)el.Attribute("To"))
+                .ToList();
+            Assert.Contains("330", widthAnimations);
+            Assert.Contains("260", widthAnimations);
+
+            // 背景クリックボタンと下部クイックアクションドックが兄弟要素であり、誤発火しない構造であることを確認
+            var overlayGridElement = Enumerable.Single(
+                frameElement.Descendants(wpfn + "Grid"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtOverlayGrid", StringComparison.Ordinal));
+            var backdropButtonElement = Enumerable.Single(
+                overlayGridElement.Elements(wpfn + "Button"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtBackdropPlayButton", StringComparison.Ordinal));
+            var playPauseButtonElement = Enumerable.Single(
+                overlayGridElement.Elements(wpfn + "Button"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtPlayPauseButton", StringComparison.Ordinal));
+            var dockElement = Enumerable.Single(
+                overlayGridElement.Elements(wpfn + "Border"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtQuickActionDock", StringComparison.Ordinal));
+
+            Assert.Empty(backdropButtonElement.Descendants(wpfn + "Button"));
+            Assert.Equal("{DynamicResource PlayPauseButtonStyle}", (string?)playPauseButtonElement.Attribute("Style"));
+            Assert.Equal("56", (string?)playPauseButtonElement.Attribute("Width"));
+            Assert.Equal("56", (string?)playPauseButtonElement.Attribute("Height"));
+            Assert.Equal(3, dockElement.Descendants(wpfn + "Button").Count());
+
+            // Act: 実 WPF ツリーとしてインスタンス化し、通常時（非ホバー）の非表示・テーマ適用を検証
+            var host = BuildExpandedAlbumArtHost(frameElement, dockButtonStyleElement, themeDict, commonStylesDict, new ExpandedAlbumArtTestViewModel
+            {
+                CurrentTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\music\test.flac"), "Test Song", "Test Artist", "Test Album", TimeSpan.FromMinutes(3)),
+            });
+            host.Measure(new Size(400, 400));
+            host.Arrange(new Rect(0, 0, 400, 400));
+            host.UpdateLayout();
+
+            var frameBorder = Assert.IsType<Border>(host.FindName("ExpandedAlbumArtFrameBorder"));
+            var overlayGrid = Assert.IsType<Grid>(host.FindName("ExpandedAlbumArtOverlayGrid"));
+            var dockBorder = Assert.IsType<Border>(host.FindName("ExpandedAlbumArtQuickActionDock"));
+            var lyricsButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtLyricsButton"));
+
+            // Assert: 通常時（非ホバー）は Collapsed で描画負荷を残さず、枠サイズは既定 260x260
+            Assert.Equal(260.0, frameBorder.Width, precision: 3);
+            Assert.Equal(260.0, frameBorder.Height, precision: 3);
+            Assert.Equal(Visibility.Collapsed, overlayGrid.Visibility);
+            Assert.False(overlayGrid.IsHitTestVisible);
+            Assert.Same(themeDict["OverlaySurfaceBrush"], dockBorder.Background);
+            Assert.Same(themeDict["OverlayBorderBrush"], dockBorder.BorderBrush);
+            Assert.Same(themeDict["OverlayForegroundBrush"], lyricsButton.Foreground);
+        });
+    }
+
+    /// <summary>
+    /// 大判アルバムアートのホバークイック操作で中央ボタン・余白クリック・下部3ボタンがそれぞれ期待コマンドのみを実行し、
+    /// 未再生時（CurrentTrack == null）には安全に非活性・非表示となることを検証します。
+    /// </summary>
+    [Fact]
+    public void 大判アルバムアート_ホバークイック操作の各ボタン押下で正しいコマンドのみ発火し再生が誤発火しないこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
+            string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var frameElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Border"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtFrameBorder", StringComparison.Ordinal));
+            var dockButtonStyleElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "AlbumArtQuickActionButtonStyle", StringComparison.Ordinal));
+
+            var track = new Track(TrackId.New(), AudioPath.Create(@"C:\music\sample.flac"), "Sample Track", "Sample Artist", "Sample Album", TimeSpan.FromMinutes(4));
+            var vm = new ExpandedAlbumArtTestViewModel { CurrentTrack = track };
+            var host = BuildExpandedAlbumArtHost(frameElement, dockButtonStyleElement, themeDict, commonStylesDict, vm);
+            host.Measure(new Size(400, 400));
+            host.Arrange(new Rect(0, 0, 400, 400));
+            host.UpdateLayout();
+
+            var backdropButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtBackdropPlayButton"));
+            var playPauseButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtPlayPauseButton"));
+            var lyricsButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtLyricsButton"));
+            var statsButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtStatsButton"));
+            var tagsButton = Assert.IsType<Button>(host.FindName("ExpandedAlbumArtTagsButton"));
+            var overlayGrid = Assert.IsType<Grid>(host.FindName("ExpandedAlbumArtOverlayGrid"));
+
+            // Act 1: ジャケット余白クリックおよび中央再生ボタン実行
+            backdropButton.Command.Execute(backdropButton.CommandParameter);
+            playPauseButton.Command.Execute(playPauseButton.CommandParameter);
+
+            // Assert 1: TogglePlayPauseCommand が 2 回発火
+            Assert.Equal(2, vm.TogglePlayPauseCount);
+
+            // Act 2: 下部3ボタン（歌詞・統計・タグ）をそれぞれ実行
+            lyricsButton.Command.Execute(lyricsButton.CommandParameter);
+            statsButton.Command.Execute(statsButton.CommandParameter);
+            tagsButton.Command.Execute(tagsButton.CommandParameter);
+
+            // Assert 2: 各拡張タブコマンドのみ発火し、再生/一時停止は誤発火しないこと
+            Assert.Equal(2, vm.TogglePlayPauseCount);
+            Assert.Equal(RightExtensionPanelType.Lyrics, vm.LastOpenedExtensionTab);
+            Assert.Same(track, vm.LastDashboardTrack);
+            Assert.Same(track, vm.LastTagsTrack);
+
+            // Act 3: 未再生状態（CurrentTrack == null）へ切替
+            vm.CurrentTrack = null;
+            host.UpdateLayout();
+
+            // Assert 3: オーバーレイは Collapsed、全操作ボタンが非活性で安全にガードされること
+            Assert.Equal(Visibility.Collapsed, overlayGrid.Visibility);
+            Assert.False(backdropButton.IsEnabled);
+            Assert.False(playPauseButton.IsEnabled);
+            Assert.False(lyricsButton.IsEnabled);
+            Assert.False(statsButton.IsEnabled);
+            Assert.False(tagsButton.IsEnabled);
+        });
+    }
+
+    /// <summary>
+    /// 大判アルバムアートの右クリックコンテキストメニューの全項目バインディング、再生/お気に入り状態に応じたヘッダー切替、
+    /// および未再生時（CurrentTrack == null）の非活性ガードを検証します。
+    /// </summary>
+    [Fact]
+    public void 大判アルバムアート_右クリックコンテキストメニューの全項目と状態切替および未再生時ガードが正しいこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
+            string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var frameElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Border"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedAlbumArtFrameBorder", StringComparison.Ordinal));
+            var dockButtonStyleElement = Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "AlbumArtQuickActionButtonStyle", StringComparison.Ordinal));
+
+            var track = new Track(TrackId.New(), AudioPath.Create(@"C:\music\context.flac"), "Context Track", "Context Artist", "Context Album", TimeSpan.FromMinutes(3));
+            var vm = new ExpandedAlbumArtTestViewModel
+            {
+                CurrentTrack = track,
+                IsPlaying = false,
+                CurrentTrackItem = new ExpandedAlbumArtTrackItemStub { IsFavorite = false },
+            };
+
+            var host = BuildExpandedAlbumArtHost(frameElement, dockButtonStyleElement, themeDict, commonStylesDict, vm);
+            host.Measure(new Size(400, 400));
+            host.Arrange(new Rect(0, 0, 400, 400));
+            host.UpdateLayout();
+
+            var frameBorder = Assert.IsType<Border>(host.FindName("ExpandedAlbumArtFrameBorder"));
+            var contextMenu = Assert.IsType<ContextMenu>(frameBorder.ContextMenu);
+            contextMenu.PlacementTarget = frameBorder;
+            contextMenu.DataContext = vm;
+            contextMenu.Measure(new Size(400, 400));
+            contextMenu.Arrange(new Rect(0, 0, 400, 400));
+            contextMenu.UpdateLayout();
+
+            var menuItems = contextMenu.Items.OfType<MenuItem>().ToDictionary(item => item.Name, StringComparer.Ordinal);
+            foreach (var item in menuItems.Values)
+            {
+                item.Measure(new Size(400, 40));
+                item.UpdateLayout();
+            }
+            var separators = contextMenu.Items.OfType<Separator>().ToList();
+
+            // Assert 1: 9 項目 + 3 セパレーターの構成と初期ヘッダー
+            Assert.Equal(9, menuItems.Count);
+            Assert.Equal(3, separators.Count);
+            Assert.Equal("再生", menuItems["ExpandedAlbumArtMenuPlayPause"].Header);
+            Assert.Equal("歌詞を表示", menuItems["ExpandedAlbumArtMenuLyrics"].Header);
+            Assert.Equal("ダッシュボードを表示", menuItems["ExpandedAlbumArtMenuDashboard"].Header);
+            Assert.Equal("タグを表示", menuItems["ExpandedAlbumArtMenuTags"].Header);
+            Assert.Equal("歌詞を編集（LRCエディタ）", menuItems["ExpandedAlbumArtMenuLrcEditor"].Header);
+            Assert.Equal("お気に入りに追加", menuItems["ExpandedAlbumArtMenuFavorite"].Header);
+            Assert.Equal("プレイリストに追加...", menuItems["ExpandedAlbumArtMenuAddToPlaylist"].Header);
+            Assert.Equal("プロパティ", menuItems["ExpandedAlbumArtMenuProperties"].Header);
+            Assert.Equal("ファイルの場所を開く", menuItems["ExpandedAlbumArtMenuOpenFileLocation"].Header);
+            Assert.All(menuItems.Values, item => Assert.True(item.IsEnabled));
+
+            // Act 1: 各メニュー項目を実行
+            menuItems["ExpandedAlbumArtMenuPlayPause"].Command.Execute(menuItems["ExpandedAlbumArtMenuPlayPause"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuLyrics"].Command.Execute(menuItems["ExpandedAlbumArtMenuLyrics"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuDashboard"].Command.Execute(menuItems["ExpandedAlbumArtMenuDashboard"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuTags"].Command.Execute(menuItems["ExpandedAlbumArtMenuTags"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuLrcEditor"].Command.Execute(menuItems["ExpandedAlbumArtMenuLrcEditor"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuFavorite"].Command.Execute(menuItems["ExpandedAlbumArtMenuFavorite"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuAddToPlaylist"].Command.Execute(menuItems["ExpandedAlbumArtMenuAddToPlaylist"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuProperties"].Command.Execute(menuItems["ExpandedAlbumArtMenuProperties"].CommandParameter);
+            menuItems["ExpandedAlbumArtMenuOpenFileLocation"].Command.Execute(menuItems["ExpandedAlbumArtMenuOpenFileLocation"].CommandParameter);
+
+            // Assert 2: すべての既存コマンドへ現在再生中楽曲が正しく引き渡されること
+            Assert.Equal(1, vm.TogglePlayPauseCount);
+            Assert.Equal(RightExtensionPanelType.Lyrics, vm.LastOpenedExtensionTab);
+            Assert.Same(track, vm.LastDashboardTrack);
+            Assert.Same(track, vm.LastTagsTrack);
+            Assert.Same(track, vm.LastLrcEditorTrack);
+            Assert.Same(track, vm.LastFavoriteTrack);
+            Assert.Same(track, vm.Playlist.LastAddToPlaylistTrack);
+            Assert.Same(track, vm.LastPropertiesTrack);
+            Assert.Same(track, vm.LastOpenFileLocationTrack);
+
+            // Act 2: 再生中 & お気に入り登録済みへ状態変更
+            vm.IsPlaying = true;
+            vm.CurrentTrackItem!.IsFavorite = true;
+            contextMenu.UpdateLayout();
+
+            // Assert 3: ヘッダー文言が「一時停止」「お気に入りから解除」へ切り替わること
+            Assert.Equal("一時停止", menuItems["ExpandedAlbumArtMenuPlayPause"].Header);
+            Assert.Equal("お気に入りから解除", menuItems["ExpandedAlbumArtMenuFavorite"].Header);
+
+            // Act 3: 未再生状態（CurrentTrack == null, CurrentTrackItem == null）へ切替
+            vm.IsPlaying = false;
+            vm.CurrentTrackItem = null;
+            vm.CurrentTrack = null;
+            contextMenu.UpdateLayout();
+
+            // Assert 4: 例外を発生させず全項目が非活性となり、既定ヘッダーへ復帰すること
+            Assert.All(menuItems.Values, item => Assert.False(item.IsEnabled));
+            Assert.Equal("再生", menuItems["ExpandedAlbumArtMenuPlayPause"].Header);
+            Assert.Equal("お気に入りに追加", menuItems["ExpandedAlbumArtMenuFavorite"].Header);
+        });
+    }
+
+    private static Grid BuildExpandedAlbumArtHost(
+        XElement frameElement,
+        XElement dockButtonStyleElement,
+        ResourceDictionary themeDict,
+        ResourceDictionary commonStylesDict,
+        object dataContext)
+    {
+        var clonedFrame = new XElement(frameElement);
+        var clonedStyle = new XElement(dockButtonStyleElement);
+        string wrapperXaml =
+            "<Grid xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+            "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+            "xmlns:vm=\"clr-namespace:AudioEffector.Presentation.ViewModels;assembly=AudioEffector\" " +
+            "Width=\"400\" Height=\"400\">" +
+            "<Grid.Resources>" + clonedStyle.ToString(SaveOptions.DisableFormatting) + "</Grid.Resources>" +
+            clonedFrame.ToString(SaveOptions.DisableFormatting) +
+            "</Grid>";
+
+        var host = (Grid)XamlReader.Parse(wrapperXaml);
+        host.Resources.MergedDictionaries.Add(themeDict);
+        host.Resources.MergedDictionaries.Add(commonStylesDict);
+        host.DataContext = dataContext;
+        return host;
+    }
+
+    private sealed class ExpandedAlbumArtTrackItemStub : INotifyPropertyChanged
+    {
+        private bool _isFavorite;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsFavorite
+        {
+            get => _isFavorite;
+            set
+            {
+                if (_isFavorite != value)
+                {
+                    _isFavorite = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFavorite)));
+                }
+            }
+        }
+    }
+
+    private sealed class ExpandedAlbumArtSpectrumStub : INotifyPropertyChanged
+    {
+        private bool _isSpectrumVisible = true;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsSpectrumVisible
+        {
+            get => _isSpectrumVisible;
+            set
+            {
+                if (_isSpectrumVisible != value)
+                {
+                    _isSpectrumVisible = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSpectrumVisible)));
+                }
+            }
+        }
+    }
+
+    private sealed class ExpandedAlbumArtPlaylistStub
+    {
+        public Track? LastAddToPlaylistTrack { get; private set; }
+
+        public ICommand ShowAddToPlaylistDialogCommand { get; }
+
+        public ExpandedAlbumArtPlaylistStub()
+        {
+            ShowAddToPlaylistDialogCommand = new RelayCommand(p => LastAddToPlaylistTrack = p as Track);
+        }
+    }
+
+    private sealed class ExpandedAlbumArtTestViewModel : INotifyPropertyChanged
+    {
+        private Track? _currentTrack;
+        private ExpandedAlbumArtTrackItemStub? _currentTrackItem;
+        private bool _isPlaying;
+        private bool _isPlaybackLoading;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public ExpandedAlbumArtTestViewModel()
+        {
+            TogglePlayPauseCommand = new RelayCommand(_ => TogglePlayPauseCount++);
+            OpenRightExtensionTabCommand = new RelayCommand(p =>
+            {
+                if (p is RightExtensionPanelType tab)
+                {
+                    LastOpenedExtensionTab = tab;
+                }
+            });
+            OpenTrackDashboardCommand = new RelayCommand(p => LastDashboardTrack = p as Track);
+            OpenTrackTagsCommand = new RelayCommand(p => LastTagsTrack = p as Track);
+            OpenLrcGeneratorCommand = new RelayCommand(p => LastLrcEditorTrack = p as Track);
+            ToggleFavoriteCommand = new RelayCommand(p => LastFavoriteTrack = p as Track);
+            ShowTrackPropertiesCommand = new RelayCommand(p => LastPropertiesTrack = p as Track);
+            OpenFileLocationCommand = new RelayCommand(p => LastOpenFileLocationTrack = p as Track);
+        }
+
+        public Track? CurrentTrack
+        {
+            get => _currentTrack;
+            set
+            {
+                if (!ReferenceEquals(_currentTrack, value))
+                {
+                    _currentTrack = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentTrack)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasCurrentTrack)));
+                }
+            }
+        }
+
+        public bool HasCurrentTrack => _currentTrack != null;
+
+        public ExpandedAlbumArtTrackItemStub? CurrentTrackItem
+        {
+            get => _currentTrackItem;
+            set
+            {
+                if (!ReferenceEquals(_currentTrackItem, value))
+                {
+                    _currentTrackItem = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentTrackItem)));
+                }
+            }
+        }
+
+        public bool IsPlaying
+        {
+            get => _isPlaying;
+            set
+            {
+                if (_isPlaying != value)
+                {
+                    _isPlaying = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPlaying)));
+                }
+            }
+        }
+
+        public bool IsPlaybackLoading
+        {
+            get => _isPlaybackLoading;
+            set
+            {
+                if (_isPlaybackLoading != value)
+                {
+                    _isPlaybackLoading = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPlaybackLoading)));
+                }
+            }
+        }
+
+        public ExpandedAlbumArtSpectrumStub SpectrumAnalyzer { get; } = new();
+
+        public ExpandedAlbumArtPlaylistStub Playlist { get; } = new();
+
+        public int TogglePlayPauseCount { get; private set; }
+
+        public RightExtensionPanelType? LastOpenedExtensionTab { get; private set; }
+
+        public Track? LastDashboardTrack { get; private set; }
+
+        public Track? LastTagsTrack { get; private set; }
+
+        public Track? LastLrcEditorTrack { get; private set; }
+
+        public Track? LastFavoriteTrack { get; private set; }
+
+        public Track? LastPropertiesTrack { get; private set; }
+
+        public Track? LastOpenFileLocationTrack { get; private set; }
+
+        public ICommand TogglePlayPauseCommand { get; }
+
+        public ICommand OpenRightExtensionTabCommand { get; }
+
+        public ICommand OpenTrackDashboardCommand { get; }
+
+        public ICommand OpenTrackTagsCommand { get; }
+
+        public ICommand OpenLrcGeneratorCommand { get; }
+
+        public ICommand ToggleFavoriteCommand { get; }
+
+        public ICommand ShowTrackPropertiesCommand { get; }
+
+        public ICommand OpenFileLocationCommand { get; }
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
