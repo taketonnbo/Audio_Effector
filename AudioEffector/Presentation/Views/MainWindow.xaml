@@ -126,6 +126,62 @@
             </Setter>
         </Style>
 
+        <!-- Album Art Overlay Quick Action Dock Button Style (Dark/Light 共通の暗転オーバーレイ面上で高コントラスト維持) -->
+        <Style x:Key="AlbumArtQuickActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="Transparent"
+                                        CornerRadius="5"
+                                        IsHitTestVisible="False"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource OverlayBorderBrush}"/>
+                                <Setter TargetName="StateOverlay" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource OverlayBorderBrush}"/>
+                                <Setter TargetName="StateOverlay" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </Window.Resources>
 
     <Border x:Name="WindowRootBorder" Style="{StaticResource MainWindowRootBorderStyle}" Background="{DynamicResource WindowBackgroundBrush}">
@@ -863,11 +919,83 @@
                         </Grid.RowDefinitions>
 
                         <!-- Large Cover Art (Heavy Metallic Frame: Outer White Edge + 7px Metallic Bezel + Inner White Edge + Shadow) -->
-                        <Border Grid.Row="0" CornerRadius="10" HorizontalAlignment="Center" Margin="0,6,0,30"
+                        <Border x:Name="ExpandedAlbumArtFrameBorder"
+                                Grid.Row="0" CornerRadius="10" HorizontalAlignment="Center" Margin="0,6,0,30"
                                 BorderBrush="{DynamicResource MetallicFrameOuterEdgeBrush}" BorderThickness="1"
                                 Background="{DynamicResource MetallicCardBackgroundBrush}"
                                 Padding="7"
                                 Effect="{DynamicResource AlbumArtDropShadowEffect}">
+                            <Border.ContextMenu>
+                                <ContextMenu x:Name="ExpandedAlbumArtContextMenu">
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuPlayPause"
+                                              Command="{Binding TogglePlayPauseCommand}"
+                                              IsEnabled="{Binding HasCurrentTrack}">
+                                        <MenuItem.Style>
+                                            <Style TargetType="MenuItem">
+                                                <Setter Property="Header" Value="再生"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="Header" Value="一時停止"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </MenuItem.Style>
+                                    </MenuItem>
+                                    <Separator/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuLyrics"
+                                              Header="歌詞を表示"
+                                              Command="{Binding OpenRightExtensionTabCommand}"
+                                              CommandParameter="{x:Static vm:RightExtensionPanelType.Lyrics}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuDashboard"
+                                              Header="ダッシュボードを表示"
+                                              Command="{Binding OpenTrackDashboardCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuTags"
+                                              Header="タグを表示"
+                                              Command="{Binding OpenTrackTagsCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuLrcEditor"
+                                              Header="歌詞を編集（LRCエディタ）"
+                                              Command="{Binding OpenLrcGeneratorCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuFavorite"
+                                              Command="{Binding ToggleFavoriteCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}">
+                                        <MenuItem.Style>
+                                            <Style TargetType="MenuItem">
+                                                <Setter Property="Header" Value="お気に入りに追加"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite, FallbackValue=False, TargetNullValue=False}" Value="True">
+                                                        <Setter Property="Header" Value="お気に入りから解除"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </MenuItem.Style>
+                                    </MenuItem>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuAddToPlaylist"
+                                              Header="プレイリストに追加..."
+                                              Command="{Binding Playlist.ShowAddToPlaylistDialogCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuProperties"
+                                              Header="プロパティ"
+                                              Command="{Binding ShowTrackPropertiesCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                    <MenuItem x:Name="ExpandedAlbumArtMenuOpenFileLocation"
+                                              Header="ファイルの場所を開く"
+                                              Command="{Binding OpenFileLocationCommand}"
+                                              CommandParameter="{Binding CurrentTrack}"
+                                              IsEnabled="{Binding HasCurrentTrack}"/>
+                                </ContextMenu>
+                            </Border.ContextMenu>
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Width" Value="260"/>
@@ -911,10 +1039,169 @@
                                 </Style>
                             </Border.Style>
                             <!-- Inner Border with Inner White Highlight Edge & Album Art Artwork -->
-                            <Border CornerRadius="5" BorderBrush="{DynamicResource MetallicFrameInnerEdgeBrush}" BorderThickness="1">
+                            <Border x:Name="ExpandedAlbumArtInnerBorder"
+                                    CornerRadius="5"
+                                    BorderBrush="{DynamicResource MetallicFrameInnerEdgeBrush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True">
                                 <Border.Background>
                                     <ImageBrush ImageSource="{Binding NowPlayingImage}" Stretch="UniformToFill"/>
                                 </Border.Background>
+
+                                <!-- Hover Quick Action Overlay (通常時および未再生時は Collapsed で描画負荷ゼロ) -->
+                                <Grid x:Name="ExpandedAlbumArtOverlayGrid">
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Setter Property="Opacity" Value="0"/>
+                                            <Setter Property="IsHitTestVisible" Value="False"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsMouseOver, ElementName=ExpandedAlbumArtFrameBorder}" Value="True"/>
+                                                        <Condition Binding="{Binding HasCurrentTrack}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Setter Property="IsHitTestVisible" Value="True"/>
+                                                    <MultiDataTrigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                 To="1"
+                                                                                 Duration="0:0:0.16">
+                                                                    <DoubleAnimation.EasingFunction>
+                                                                        <CubicEase EasingMode="EaseOut"/>
+                                                                    </DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </MultiDataTrigger.EnterActions>
+                                                    <MultiDataTrigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                 To="0"
+                                                                                 Duration="0:0:0.12">
+                                                                    <DoubleAnimation.EasingFunction>
+                                                                        <CubicEase EasingMode="EaseIn"/>
+                                                                    </DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </MultiDataTrigger.ExitActions>
+                                                </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=ExpandedAlbumArtFrameBorder}" Value="True"/>
+                                                        <Condition Binding="{Binding HasCurrentTrack}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Setter Property="IsHitTestVisible" Value="True"/>
+                                                    <Setter Property="Opacity" Value="1"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Grid.Style>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Backdrop Click Surface: ジャケット余白左クリックで再生 / 一時停止（下部ドックと兄弟配置のため誤発火しない） -->
+                                    <Button x:Name="ExpandedAlbumArtBackdropPlayButton"
+                                            Grid.RowSpan="2"
+                                            Command="{Binding TogglePlayPauseCommand}"
+                                            IsEnabled="{Binding HasCurrentTrack}"
+                                            Background="{DynamicResource OverlayBackdropBrush}"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Focusable="False"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch"
+                                            ToolTip="再生 / 一時停止"
+                                            AutomationProperties.Name="アルバムアートクリックで再生または一時停止">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="4"/>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <!-- Center Play / Pause Button (PlayPauseButtonStyle 共通適用: マイクロインタラクション・読み込みスピナー統一) -->
+                                    <Button x:Name="ExpandedAlbumArtPlayPauseButton"
+                                            Grid.Row="0"
+                                            Command="{Binding TogglePlayPauseCommand}"
+                                            IsEnabled="{Binding HasCurrentTrack}"
+                                            Style="{DynamicResource PlayPauseButtonStyle}"
+                                            Width="56"
+                                            Height="56"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            ToolTip="再生 / 一時停止"
+                                            AutomationProperties.Name="再生 / 一時停止"/>
+
+                                    <!-- Bottom Quick Action Dock (歌詞 / 統計 / タグ) -->
+                                    <Border x:Name="ExpandedAlbumArtQuickActionDock"
+                                            Grid.Row="1"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Bottom"
+                                            Margin="8,0,8,8"
+                                            Padding="4"
+                                            CornerRadius="8"
+                                            Background="{DynamicResource OverlaySurfaceBrush}"
+                                            BorderBrush="{DynamicResource OverlayBorderBrush}"
+                                            BorderThickness="1">
+                                        <UniformGrid Columns="3">
+                                            <!-- 歌詞 -->
+                                            <Button x:Name="ExpandedAlbumArtLyricsButton"
+                                                    Style="{StaticResource AlbumArtQuickActionButtonStyle}"
+                                                    Command="{Binding OpenRightExtensionTabCommand}"
+                                                    CommandParameter="{x:Static vm:RightExtensionPanelType.Lyrics}"
+                                                    IsEnabled="{Binding HasCurrentTrack}"
+                                                    ToolTip="歌詞を表示"
+                                                    AutomationProperties.Name="歌詞を表示">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <Path Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M16,18H8V16H16V18M16,14H8V12H16V14M13,9V3.5L18.5,9H13Z"
+                                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="歌詞" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <!-- 統計 -->
+                                            <Button x:Name="ExpandedAlbumArtStatsButton"
+                                                    Style="{StaticResource AlbumArtQuickActionButtonStyle}"
+                                                    Command="{Binding OpenTrackDashboardCommand}"
+                                                    CommandParameter="{Binding CurrentTrack}"
+                                                    IsEnabled="{Binding HasCurrentTrack}"
+                                                    ToolTip="リスニング統計を表示"
+                                                    AutomationProperties.Name="リスニング統計を表示">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <Path Data="M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z"
+                                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="統計" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <!-- タグ -->
+                                            <Button x:Name="ExpandedAlbumArtTagsButton"
+                                                    Style="{StaticResource AlbumArtQuickActionButtonStyle}"
+                                                    Command="{Binding OpenTrackTagsCommand}"
+                                                    CommandParameter="{Binding CurrentTrack}"
+                                                    IsEnabled="{Binding HasCurrentTrack}"
+                                                    ToolTip="スマートタグを表示"
+                                                    AutomationProperties.Name="スマートタグを表示">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <Path Data="M5.5,7A1.5,1.5 0 0,1 4,5.5A1.5,1.5 0 0,1 5.5,4A1.5,1.5 0 0,1 7,5.5A1.5,1.5 0 0,1 5.5,7M21.41,11.58L12.41,2.58C12.05,2.22 11.55,2 11,2H4C2.89,2 2,2.89 2,4V11C2,11.55 2.22,12.05 2.59,12.41L11.58,21.41C11.95,21.77 12.45,22 13,22C13.55,22 14.05,21.77 14.41,21.41L21.41,14.41C21.78,14.05 22,13.55 22,13C22,12.45 21.77,11.94 21.41,11.58Z"
+                                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                    <TextBlock Text="タグ" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
                             </Border>
                         </Border>
 
