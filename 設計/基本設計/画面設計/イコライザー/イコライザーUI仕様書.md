@@ -17,12 +17,13 @@
 | [x] 自動切替  出力: (デバイス名)  (ジャンル/タグ)  適用: (プリセット名) (理由)          [自動切替ルール設定] |
 +------------------------------------------------------------------------------------------------------------+
 | PREAMP    | [スライダー] [カーブ]                             (カーブ時: バンド情報 / [x]スペクトラム重ね) |
-|  0.0 dB   |   31    62   125   250   500    1k    2k    4k    8k   16k   |      VOL                        |
-|  [●]  [|] |    |     |     |     |    [●]    |     |     |     |     |   |      [+]                        |
-|   |   [|] |    |     |    [●]    |     |    [●]    |     |     |     |   |       |                         |
-|   | [CLIP]|    |    [●]    |    [●]    |     |    [●]    |     |     |   |      [●]                        |
-| [x]AutoGn |   [●]    |     |     |     |     |     |    [●]   [●]    |   |       |                         |
-| [x]Limit  |    |     |     |     |     |     |     |     |     |    [●]  |      [-]                        |
+|  0.0 dB   |     31    62   125   250   500    1k    2k    4k    8k   16k   |      VOL                        |
+|  [=]  [|] |+10   |     |     |     |    [=]    |     |     |     |     |   |      [+]                        |
+|   |   [|] |  0 --|-----|----[=]----|-----|----[=]----|-----|-----|-----|   |       |                         |
+|   | [CLIP]|      |    [=]    |    [=]    |     |    [=]    |     |     |   |      [=]                        |
+| [x]AutoGn |     [=]    |     |     |     |     |     |    [=]   [=]    |   |       |                         |
+| [x]Limit  |-10   |     |     |     |     |     |     |     |     |    [=]  |      [-]                        |
+|           |     0.0   +2.0  -1.0  +0.0  +4.0  +1.5  -2.0  +3.0  +1.0  -3.5 |                                 |
 +------------------------------------------------------------------------------------------------------------+
 |  [ Rock        ▼ ] [SAVE] [NEW SAVE] [RENAME] [RESET] [DELETE]  [IMPORT] [EXPORT] [AutoEQ]                 |
 +------------------------------------------------------------------------------------------------------------+
@@ -37,7 +38,7 @@
   - **Row 2（中央 3 列 `Grid`：`Auto / * / Auto`）**:
     - **Col 0（PREAMP パネル）**: `PREAMP` 見出し、現在 dB 値、プリアンプ縦スライダー（`-12`〜`+12 dB`, `MinHeight="200"`）、縦出力ピークメーター（`8×180px`）＋ `CLIP` バッジ、`Auto Gain`・`Limiter` チェックボックスを縦配置。
     - **Col 1（タブ切替エリア）**: 上部ヘッダーに `スライダー` / `カーブ` 切替ボタン（`Height="28"`）、カーブ選択時のみ右端にホバー中バンド情報（`HoveredBandInfo`）と `スペクトラム重ね合わせ` チェックボックスを表示。下部コンテンツは以下を排他表示：
-      - **スライダータブ**: `UniformGrid`（`Rows="1"`）で 10 バンド（周波数ラベル `12pt`・縦スライダー `-10`〜`+10 dB`, `MinHeight="230"`・現在ゲイン値 `10pt`）を均等配置。
+      - **スライダータブ**: 左端 dB スケール列（`+10` / `0` / `-10`, `Consolas` `9pt`）と、背面に `0 dB` 水平基準ガイドライン（`ZeroDbGuideLine`, `Height="1"`, `Opacity="0.35"`）を備えた 10 バンド `UniformGrid`（`Rows="1"`）で各バンド（周波数ラベル `12pt`・縦フェーダースライダー `-10`〜`+10 dB`, `Height="230"`・等幅 `Consolas` `11pt` 現在ゲイン値）を均等配置。
       - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="280"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
     - **Col 2（マスター音量列）**: `VOL` 見出し、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, `MinHeight="250"`）、`-` ボタン（`30×30px`）を縦配置。
   - **Row 3（下部プリセットバー）**: 中央寄せの `WrapPanel` でプリセット `ComboBox`（`200×30px`）、`SAVE`（`64×30px`）・`NEW SAVE`（`84×30px`）・`RENAME`（`72×30px`）・`RESET`（`64×30px`）・`DELETE`（`68×30px`）・`IMPORT` / `EXPORT`（各 `68×30px`）・`AutoEQ`（`72×30px`）を横配置（狭幅時は自動折り返し）。
@@ -51,13 +52,13 @@
   - **透過対象サーフェス**: 上部ツールバー・スマート自動切替バー・PREAMP パネルの 3 セクションに `SurfacePanelBorderStyle`（`CornerRadius="8"`, `BorderThickness="1"`）を適用。
   - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。
 - **主要カラートークン**:
-  - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・帯域 dB 値・ゴーストカーブ・0 dB 基準線）、`MutedTextForegroundBrush`（見出し・周波数ラベル・バイパス時カーブ）
-  - `NeonCyanBrush`（アクティブ枠線・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・音量スライダー充填部・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・選択中タブ／セグメント文字）
-  - `ControlBackgroundBrush` / `BorderBrush` / `SliderThumbBrush`（スライダートラック・つまみ・ボタン・枠線）、`StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`EqBypassToggleButtonStyle` 非選択時および共通ボタン内 `StateOverlay` のホバー・押下重ね掛け）
+  - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・`0.0 dB` 時帯域値・`0 dB` 基準ガイドライン・ゴーストカーブ）、`MutedTextForegroundBrush`（見出し・周波数ラベル・dB スケール端値・バイパス時カーブ）
+  - `NeonCyanBrush`（アクティブ枠線・縦スライダー下側アクティブ充填・フェーダーノブ枠線および中央インジケーターバー・非 `0.0 dB` 帯域ゲイン値強調・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・フェーダーノブホバー／ドラッグ強調・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・フェーダーノブドラッグ時インジケーター・選択中タブ／セグメント文字）
+  - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（スライダーインセットトラック・フェーダーノブ・ボタン・枠線）、`StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`EqBypassToggleButtonStyle` 非選択時および共通ボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `DangerBrush` / `DangerSurfaceBrush` / `OverlayForegroundBrush`（`CLIP` 警告時のメーターおよびバッジ、`AutoEqImportDialog` のインラインエラーバナー）
 - **共通コントロールスタイル・ローカルスタイル**:
-  - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
-  - ローカルスタイル: `EqBypassToggleButtonStyle`（外枠 `Bd` 内 `StateOverlay`〔角丸 `3px`・`IsHitTestVisible="False"`〕と `MultiTrigger` により、非選択ホバー／押下は `StateHoverOverlayBrush` / `StatePressedOverlayBrush`、ON 状態は `DarkNeonCyanBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 強調へ分離）、`NeonVolumeSliderStyle`（縦音量スライダー、`DarkNeonCyanBrush` 半透明充填）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
+  - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド・VOL の全縦スライダーへ統一適用）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
+  - ローカルスタイル: `EqBypassToggleButtonStyle`（外枠 `Bd` 内 `StateOverlay`〔角丸 `3px`・`IsHitTestVisible="False"`〕と `MultiTrigger` により、非選択ホバー／押下は `StateHoverOverlayBrush` / `StatePressedOverlayBrush`、ON 状態は `DarkNeonCyanBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 強調へ分離）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
 
 ## 5. 構成要素と状態表現
 
