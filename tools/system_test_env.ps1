@@ -130,6 +130,107 @@ function Read-JsonFile {
     return ($text | ConvertFrom-Json)
 }
 
+function Get-OptionalPropertyValue {
+    param(
+        [object]$InputObject,
+        [Parameter(Mandatory = $true)][string]$PropertyName,
+        [object]$DefaultValue = $null
+    )
+    if ($null -eq $InputObject) {
+        return $DefaultValue
+    }
+    if ($InputObject -is [System.Collections.IDictionary]) {
+        if ($InputObject.Contains($PropertyName)) {
+            return $InputObject[$PropertyName]
+        }
+        return $DefaultValue
+    }
+    $prop = $InputObject.PSObject.Properties[$PropertyName]
+    if ($null -ne $prop) {
+        return $prop.Value
+    }
+    return $DefaultValue
+}
+
+function Try-ReadLockFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return [ordered]@{
+            exists    = $false
+            corrupted = $false
+            data      = $null
+            error     = $null
+        }
+    }
+    try {
+        $data = Read-JsonFile -Path $Path
+        if ($null -eq $data) {
+            return [ordered]@{
+                exists    = $true
+                corrupted = $true
+                data      = $null
+                error     = "ロックファイルの内容が空です。"
+            }
+        }
+        return [ordered]@{
+            exists    = $true
+            corrupted = $false
+            data      = $data
+            error     = $null
+        }
+    }
+    catch {
+        return [ordered]@{
+            exists    = $true
+            corrupted = $true
+            data      = $null
+            error     = $_.Exception.Message
+        }
+    }
+}
+
+function Test-ValidRunId {
+    param(
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        return $false
+    }
+    if ($Value -eq "." -or $Value -eq ".." -or $Value.Contains("..")) {
+        return $false
+    }
+    if ($Value.IndexOfAny([char[]]@('\', '/')) -ge 0) {
+        return $false
+    }
+    $invalidChars = [System.IO.Path]::GetInvalidFileNameChars()
+    if ($Value.IndexOfAny($invalidChars) -ge 0) {
+        return $false
+    }
+    return $true
+}
+
+function Clear-ExeDirTransientLogs {
+    param(
+        [string]$ExeDir
+    )
+    if ([string]::IsNullOrWhiteSpace($ExeDir) -or -not (Test-Path -LiteralPath $ExeDir -PathType Container)) {
+        return
+    }
+    $bindingLogPath = Join-Path $ExeDir "binding_errors.log"
+    if (Test-Path -LiteralPath $bindingLogPath -PathType Leaf) {
+        Remove-Item -LiteralPath $bindingLogPath -Force -ErrorAction SilentlyContinue
+    }
+    $exeLogsDir = Join-Path $ExeDir "logs"
+    if (Test-Path -LiteralPath $exeLogsDir -PathType Container) {
+        $oldLogs = @(Get-ChildItem -LiteralPath $exeLogsDir -Filter "*.log" -File -ErrorAction SilentlyContinue)
+        foreach ($oldLog in $oldLogs) {
+            Remove-Item -LiteralPath $oldLog.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Get-FileSha256Hex {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath
@@ -267,9 +368,21 @@ function Resolve-IsolatedExePath {
 
     $buildBinDir = Join-Path $ResolvedRepoRoot ".agent_build\bin\AudioEffector"
     if (Test-Path -LiteralPath $buildBinDir -PathType Container) {
-        $found = @(Get-ChildItem -LiteralPath $buildBinDir -Filter "AudioEffector.exe" -Recurse -File -ErrorAction SilentlyContinue)
-        if ($found.Count -gt 0) {
-            return $found[0].FullName
+        $found = @(Get-ChildItem -LiteralPath $buildBinDir -Filter "AudioEffector.exe" -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName)
+        foreach ($exeFile in $found) {
+            $relExe = Get-RelativePathNormalized -BaseDir $buildBinDir -TargetPath $exeFile.FullName
+            $segments = @($relExe.Split('/') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            $matchedConfig = $false
+            foreach ($seg in $segments) {
+                $segLower = $seg.ToLowerInvariant()
+                if ($segLower -eq $configLower -or $segLower.StartsWith("${configLower}_")) {
+                    $matchedConfig = $true
+                    break
+                }
+            }
+            if ($matchedConfig) {
+                return $exeFile.FullName
+            }
         }
     }
 
@@ -719,14 +832,27 @@ $fixturesDir = Join-Path $resolvedStateRoot "fixtures"
 try {
     switch ($Action) {
         "Status" {
-            $isLocked = Test-Path -LiteralPath $lockFilePath -PathType Leaf
-            $lockData = if ($isLocked) { Read-JsonFile -Path $lockFilePath } else { $null }
+            $lockInfo = Try-ReadLockFile -Path $lockFilePath
+            $isLocked = [bool]$lockInfo["exists"]
+            $isCorrupted = [bool]$lockInfo["corrupted"]
+            $lockData = $lockInfo["data"]
             $runningPids = @((Get-RunningAudioEffectorProcesses) | ForEach-Object { $_.Id })
+            $statusMsg = if (-not $isLocked) {
+                "退避ロックはありません。"
+            }
+            elseif ($isCorrupted) {
+                "破損したシステムテスト退避ロックが存在します。Restore で復旧してください。"
+            }
+            else {
+                "アクティブなシステムテスト退避ロックが存在します。"
+            }
             $payload = [ordered]@{
                 action               = "Status"
                 ok                   = $true
-                message              = if ($isLocked) { "アクティブなシステムテスト退避ロックが存在します。" } else { "退避ロックはありません。" }
+                message              = $statusMsg
                 locked               = $isLocked
+                lock_corrupted       = $isCorrupted
+                lock_error           = $lockInfo["error"]
                 lock_file            = $lockFilePath
                 lock_data            = $lockData
                 app_data_root        = $resolvedAppDataRoot
@@ -799,12 +925,23 @@ try {
                 Write-ResultAndExit -Payload $payload -ExitCode 1
             }
 
-            # 4. RunId / ディレクトリ確定とバックアップ退避
+            # 4. RunId バリデーション / ディレクトリ確定とバックアップ退避
             $effectiveRunId = if (-not [string]::IsNullOrWhiteSpace($RunId)) {
                 $RunId.Trim()
             }
             else {
                 Get-Date -Format "yyyyMMdd_HHmmss"
+            }
+
+            if (-not (Test-ValidRunId -Value $effectiveRunId)) {
+                $payload = [ordered]@{
+                    action     = "Setup"
+                    ok         = $false
+                    error_code = "INVALID_RUN_ID"
+                    message    = "RunId に無効な文字またはパス区切りが含まれています: $effectiveRunId"
+                    run_id     = $effectiveRunId
+                }
+                Write-ResultAndExit -Payload $payload -ExitCode 1
             }
 
             $timestamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
@@ -885,7 +1022,11 @@ try {
                 $fixtureManifest = Invoke-FixtureGenerator -ResolvedRepoRoot $resolvedRepoRoot -FixturesDir $fixturesDir -Clean ([bool]$CleanFixtures)
             }
 
-            # 7. 隔離ビルド済み AudioEffector.exe 起動
+            # 7. 同一ビルド配下の前回テスト残留ログを事前クリアし、隔離ビルド済み AudioEffector.exe を起動
+            if ((Test-Path -LiteralPath $resolvedExePath -PathType Leaf) -or -not [string]::IsNullOrWhiteSpace($ExePath)) {
+                Clear-ExeDirTransientLogs -ExeDir $exeDir
+            }
+
             $launchedPid = 0
             if (-not $SkipLaunch) {
                 $startParams = @{
@@ -922,7 +1063,8 @@ try {
         }
 
         "Teardown" {
-            if (-not (Test-Path -LiteralPath $lockFilePath -PathType Leaf)) {
+            $lockInfo = Try-ReadLockFile -Path $lockFilePath
+            if (-not [bool]$lockInfo["exists"]) {
                 $payload = [ordered]@{
                     action     = "Teardown"
                     ok         = $false
@@ -932,10 +1074,32 @@ try {
                 }
                 Write-ResultAndExit -Payload $payload -ExitCode 1
             }
+            if ([bool]$lockInfo["corrupted"]) {
+                $payload = [ordered]@{
+                    action     = "Teardown"
+                    ok         = $false
+                    error_code = "LOCK_CORRUPTED"
+                    message    = "退避ロックファイルが破損しています。-Action Restore で復旧してください: $($lockInfo['error'])"
+                    lock_file  = $lockFilePath
+                }
+                Write-ResultAndExit -Payload $payload -ExitCode 1
+            }
 
-            $lockData = Read-JsonFile -Path $lockFilePath
-            $effectiveRunId = if (-not [string]::IsNullOrWhiteSpace($RunId)) { $RunId.Trim() } else { [string]$lockData.run_id }
-            $preferredPid = if ($null -ne $lockData.launched_pid) { [int]$lockData.launched_pid } else { 0 }
+            $lockData = $lockInfo["data"]
+            $lockRunId = [string](Get-OptionalPropertyValue -InputObject $lockData -PropertyName "run_id" -DefaultValue "")
+            $effectiveRunId = if (-not [string]::IsNullOrWhiteSpace($RunId)) { $RunId.Trim() } else { $lockRunId }
+            if (-not (Test-ValidRunId -Value $effectiveRunId)) {
+                $payload = [ordered]@{
+                    action     = "Teardown"
+                    ok         = $false
+                    error_code = "INVALID_RUN_ID"
+                    message    = "RunId が無効です: $effectiveRunId"
+                    run_id     = $effectiveRunId
+                }
+                Write-ResultAndExit -Payload $payload -ExitCode 1
+            }
+            $rawPid = Get-OptionalPropertyValue -InputObject $lockData -PropertyName "launched_pid" -DefaultValue 0
+            $preferredPid = if ($null -ne $rawPid) { [int]$rawPid } else { 0 }
 
             # 1. テスト用プロセス安全終了
             $stoppedPids = @()
@@ -944,27 +1108,29 @@ try {
             }
 
             # 2. ログ回収および errors_summary.txt 生成
-            $destLogDir = if (-not [string]::IsNullOrWhiteSpace($RunId)) {
+            $lockTestLogDir = [string](Get-OptionalPropertyValue -InputObject $lockData -PropertyName "test_log_dir" -DefaultValue "")
+            $lockExeDir = [string](Get-OptionalPropertyValue -InputObject $lockData -PropertyName "exe_dir" -DefaultValue "")
+            $destLogDir = if (-not [string]::IsNullOrWhiteSpace($RunId) -or [string]::IsNullOrWhiteSpace($lockTestLogDir)) {
                 Join-Path (Join-Path $resolvedStateRoot $effectiveRunId) "logs"
             }
             else {
-                [string]$lockData.test_log_dir
+                $lockTestLogDir
             }
 
             $additionalLogDirs = New-Object System.Collections.Generic.List[string]
-            if (-not [string]::IsNullOrWhiteSpace([string]$lockData.test_log_dir)) {
-                $additionalLogDirs.Add([string]$lockData.test_log_dir)
+            if (-not [string]::IsNullOrWhiteSpace($lockTestLogDir)) {
+                $additionalLogDirs.Add($lockTestLogDir)
             }
-            if (-not [string]::IsNullOrWhiteSpace([string]$lockData.exe_dir)) {
-                $additionalLogDirs.Add((Join-Path ([string]$lockData.exe_dir) "logs"))
+            if (-not [string]::IsNullOrWhiteSpace($lockExeDir)) {
+                $additionalLogDirs.Add((Join-Path $lockExeDir "logs"))
             }
             foreach ($folderName in $script:TargetFolderNames) {
                 $additionalLogDirs.Add((Join-Path (Join-Path $resolvedAppDataRoot $folderName) "logs"))
             }
 
             $bindingCandidates = New-Object System.Collections.Generic.List[string]
-            if (-not [string]::IsNullOrWhiteSpace([string]$lockData.exe_dir)) {
-                $bindingCandidates.Add((Join-Path ([string]$lockData.exe_dir) "binding_errors.log"))
+            if (-not [string]::IsNullOrWhiteSpace($lockExeDir)) {
+                $bindingCandidates.Add((Join-Path $lockExeDir "binding_errors.log"))
             }
             $bindingCandidates.Add((Join-Path $destLogDir "binding_errors.log"))
 
@@ -973,8 +1139,13 @@ try {
                 -AdditionalLogDirs @($additionalLogDirs.ToArray()) `
                 -BindingErrorFileCandidates @($bindingCandidates.ToArray())
 
+            # 回収完了後に exe_dir 配下の一時ログをクリアし、次回 Run への過去ログ混入を防止
+            if (-not [string]::IsNullOrWhiteSpace($lockExeDir)) {
+                Clear-ExeDirTransientLogs -ExeDir $lockExeDir
+            }
+
             # 3. %APPDATA% 完全復元・SHA256 検証
-            $manifestPath = [string]$lockData.manifest_path
+            $manifestPath = [string](Get-OptionalPropertyValue -InputObject $lockData -PropertyName "manifest_path" -DefaultValue "")
             $restoredTargets = @(Restore-AppDataFromManifest -ManifestPath $manifestPath -OverrideAppDataRoot $resolvedAppDataRoot)
 
             # 4. 復元・検証完了後にロック解除
@@ -994,13 +1165,12 @@ try {
         }
 
         "Restore" {
-            # 1. プロセスが残っていれば安全終了
+            # 1. プロセスが残っていれば安全終了（破損ロックでも復旧処理を継続する）
             $stoppedPids = @()
-            $lockData = $null
-            if (Test-Path -LiteralPath $lockFilePath -PathType Leaf) {
-                $lockData = Read-JsonFile -Path $lockFilePath
-            }
-            $preferredPid = if ($null -ne $lockData -and $null -ne $lockData.launched_pid) { [int]$lockData.launched_pid } else { 0 }
+            $lockInfo = Try-ReadLockFile -Path $lockFilePath
+            $lockData = $lockInfo["data"]
+            $rawPid = Get-OptionalPropertyValue -InputObject $lockData -PropertyName "launched_pid" -DefaultValue 0
+            $preferredPid = if ($null -ne $rawPid) { [int]$rawPid } else { 0 }
 
             if (-not $SkipProcessCheck) {
                 $stoppedPids = @(Stop-AudioEffectorProcessesSafely -PreferredPid $preferredPid)
@@ -1008,12 +1178,13 @@ try {
 
             # 2. マニフェスト解決（-BackupDir 明示 > ロックファイル > backups 配下の最新マニフェスト）
             $manifestPath = ""
+            $lockManifestPath = [string](Get-OptionalPropertyValue -InputObject $lockData -PropertyName "manifest_path" -DefaultValue "")
             if (-not [string]::IsNullOrWhiteSpace($BackupDir)) {
                 $resolvedBackupDir = Resolve-FullPath -Path $BackupDir
                 $manifestPath = Join-Path $resolvedBackupDir "manifest.json"
             }
-            elseif ($null -ne $lockData -and -not [string]::IsNullOrWhiteSpace([string]$lockData.manifest_path)) {
-                $manifestPath = [string]$lockData.manifest_path
+            elseif (-not [string]::IsNullOrWhiteSpace($lockManifestPath)) {
+                $manifestPath = $lockManifestPath
             }
             elseif (Test-Path -LiteralPath $backupsRoot -PathType Container) {
                 $latestManifest = @(Get-ChildItem -LiteralPath $backupsRoot -Filter "manifest.json" -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)
