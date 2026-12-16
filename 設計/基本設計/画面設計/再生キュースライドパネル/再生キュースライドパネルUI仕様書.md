@@ -72,6 +72,6 @@
   - `Tag="NoDrag"` 以外の領域をシステム閾値以上ドラッグすると開始し、`QueueInsertionAdorner`（`NeonCyanBrush` `2px` 水平ライン）と上下端 `32px` での自動スクロール（`14px`/ステップ）を表示する。
   - `UserQueue` 内・`AlbumQueue` 内の並び替え、および `AlbumQueue → UserQueue` の予約昇格を許可し、`UserQueue → AlbumQueue` の逆方向移動は `DragDropEffects.None` で禁止する。予約キュー 0 件時の `AlbumQueue` ドラッグ中は `EmptyUserQueueDropZone` を表示して昇格ドロップを受け付ける。
 - **再生・削除・クリア・右クリックメニュー**:
-  - 再生リスト行クリックまたは右クリック「再生」で `PlayFromQueueCommand`、履歴行クリックまたは右クリック「再生」で `PlayFromHistoryCommand`（実行後タブ 0 へ切替）。再生開始時に排他モードや DoP からの段階的自動フォールバックが発生した場合も、パネル開閉状態に右余白が自動追従する非ブロッキング警告トースト通知（`ToastOverlayHost`）で提示し、パネル操作を阻害しない。
+  - 再生リスト行クリックまたは右クリック「再生」で `PlayFromQueueCommand`、履歴行クリックまたは右クリック「再生」で `PlayFromHistoryCommand`（実行後タブ 0 へ切替）。再生準備中はプレイヤー側再生ボタンのスピナー（`IsPlaybackLoading`）と連動し、再生開始時に排他モードや DoP からの段階的自動フォールバックが発生した場合も、パネル開閉状態に右余白が自動追従する非ブロッキング警告トースト通知（`ToastOverlayHost`）で提示し、パネル操作を阻害しない。
   - ゴミ箱ボタン押下時、タブ 0 ではキューに 1 件以上の楽曲（`TotalPlayQueueCount > 0`：予約キュー・アルバムの残り曲・未補充バックログのいずれか）がある場合に `CommonMessageDialog`（安全側既定「いいえ」）の確認後に現在再生中楽曲を維持したままキューのみを全消去し（キューが空のときは再生中であっても確認せず無操作）、タブ 1 では履歴を全消去する。
   - 右クリックメニューから「再生」「次に再生」「最後に再生」（履歴のみ）「キュー／履歴から削除」「お気に入りに追加／解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」を実行できる。なお、オフライン状態（`IsAvailable == false`）の楽曲に対する「次に再生」「最後に再生」は `PlayerControlViewModel` の `CanExecute` および実行ガードで抑止される。
