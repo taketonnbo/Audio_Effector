@@ -60,11 +60,12 @@ Named Pipe を用いたデスクトップ本体 ⇔ MCP サーバー間の IPC �
 - **対応テストクラス**:
   - `AudioEffector.McpServer.Tests/Resources/AudioEffectorResourcesTests.cs` (`AudioEffectorResourcesTests`)
 
----
-
-## 未カバー結合ギャップ（#1072 対象）
-
 ### `IT-IPC-006` 実 Named Pipe 経由の `IpcPlaybackControlGateway` ⇔ `AppIpcServer` ⇔ `PlaybackIpcCommandHandler` 往復結合
-- **ステータス**: 未カバー（#1072 対象）
 - **関連原典 ID**: `CN-MCP-002`, `CN-MCP-005`, `CN-MCP-009`, `CN-MCP-INV-006`, `CN-PLY-001`
-- **ギャップ内容**: `AppIpcServer`・`PlaybackIpcCommandHandler`・`IpcPlaybackControlGateway` を単一テスト内で実 Named Pipe 経由で直結し、ステータス照会・再生制御・音量変更・シーク・キュー操作・異常コマンド時の構造化エラー応答までをエンドツーエンドで往復検証する結合テストが未整備。
+- **前提条件**: テスト専用の一意な Named Pipe 名で `AppIpcServer` + `PlaybackIpcCommandHandler` を起動し、`NamedPipeIpcReadinessProbe` のポーリングで待受準備完了を確認済み。
+- **検証手順**:
+  1. `IpcPlaybackControlGateway` から `GetPlaybackStateAsync`・`SetVolumeAsync(0.8)`・`SeekPlaybackAsync(90.0)`・`PausePlaybackAsync`・`ResumePlaybackAsync` を順次送信する。
+  2. 範囲外音量 `SetVolumeAsync(1.5)` を送信する。
+- **期待結果**: 正常系コマンドがすべて実 Named Pipe 経由で往復成功し状態へ反映され、範囲外音量は構造化エラーコード付きで安全に拒否されること。
+- **対応テストクラス**:
+  - `AudioEffector.McpServer.Tests/Integration/NamedPipeIpcRoundTripIntegrationTests.cs` (`NamedPipeIpcRoundTripIntegrationTests`)

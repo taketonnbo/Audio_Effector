@@ -50,16 +50,23 @@ DI コンテナのフル構成、起動時ライフサイクル（未処理例�
   - `AudioEffector.Tests/Presentation/ViewModels/DeviceManagerViewModelTests.cs` (`DeviceManagerViewModelTests`)
   - `AudioEffector.Tests/Presentation/ViewModels/DeviceBrowserViewModelTests.cs` (`DeviceBrowserViewModelTests`)
 
----
-
-## 未カバー結合ギャップ（#1072 対象）
-
 ### `IT-DI-005` 再生完了・再生キュー・EQ 自動切替・リスニング統計のクロスドメインイベント連動結合
-- **ステータス**: 未カバー（#1072 対象）
 - **関連原典 ID**: `CN-PLY-001`, `CN-PQ-001`, `CN-EQ-011`, `CN-STAT-001`, `CN-STAT-INV-006`
-- **ギャップ内容**: `InMemoryEventBus` と実 `EqualizerAutoSwitchService`・実 `ListeningStatsApplicationService`・実 `JsonListeningStatsRepository`・実 `JsonRecentTrackRepository` 等を結合し、楽曲再生開始〜完了イベントの連鎖で EQ 自動切替判定と統計記録（二重計上なし）および最近再生した曲更新が一貫して連動する結合テストが未整備。
+- **前提条件**: 分離一時ディレクトリ上に `JsonTagRepository`・`JsonListeningStatsRepository`・`JsonSettingsRepository`・`SettingsApplicationService`・`EqualizerApplicationService`・`EqualizerAutoSwitchService`・`ListeningStatsApplicationService` を結合し、スマートタグ `jazz` → プリセット `Jazz` の自動切替ルールを設定済み。
+- **検証手順**:
+  1. `IAudioService.TrackChanged` イベントを発火して `EqualizerAutoSwitchService.StatusChanged` 完了を待機する。
+  2. `IAudioService.TrackPlaybackEnded` イベントを発火する。
+  3. 別インスタンスの `JsonListeningStatsRepository` から統計および最近再生履歴を再読込する。
+- **期待結果**: EQ プリセットが `Jazz` へ自動切替され、統計（再生回数 1・累計時間一致・二重計上なし）および最近再生履歴が JSON へ永続化・再読込できること。
+- **対応テストクラス**:
+  - `AudioEffector.Infrastructure.Tests/Integration/PlaybackCrossDomainEventIntegrationTests.cs` (`PlaybackCrossDomainEventIntegrationTests`)
 
 ### `IT-DI-006` 設定変更・データ保存先移行後の `DataDirectoryProvider` 更新〜全リポジトリ再初期化結合
-- **ステータス**: 未カバー（#1072 対象）
 - **関連原典 ID**: `CN-SET-005`, `CN-SET-INV-001`, `CN-SET-INV-004`, `CN-APP-009`
-- **ギャップ内容**: `DataDirectoryMigrationService` による実ファイル移行完了後、`DataDirectoryProvider` の動的パス切替を通じて DI 登録済みの全 JSON リポジトリ（トラック・プレイリスト・お気に入り・タグ・統計・最近再生した曲）が新ディレクトリから即座にデータを読み出せること、および `settings.json` が既定ディレクトリへ残留することを一貫検証する結合テストが未整備。
+- **前提条件**: `AddInfrastructureServices` で DI フル登録した全 JSON リポジトリ（トラック・プレイリスト・お気に入り・タグ・統計・最近再生）へ初期データを保存し、既定ディレクトリに `settings.json` を作成済み。
+- **検証手順**:
+  1. `DataDirectoryMigrationService.ChangeDataDirectoryAsync` を `DataMigrationMode.Copy` で実行し、新ディレクトリへ移行する。
+  2. 移行元の管理対象 JSON ファイルを削除したうえで、同一 DI インスタンスの全リポジトリから再読込する。
+- **期待結果**: 全管理対象 JSON ファイルが新ディレクトリへコピーされ、`settings.json` は既定ディレクトリへ残留したまま、DI 登録済みの全リポジトリが新ディレクトリから即座に全データを読み出せること。
+- **対応テストクラス**:
+  - `AudioEffector.Infrastructure.Tests/Integration/DataDirectoryMigrationReloadIntegrationTests.cs` (`DataDirectoryMigrationReloadIntegrationTests`)
