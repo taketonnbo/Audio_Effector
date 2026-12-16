@@ -26,6 +26,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="AlbumDetailView"/> のUI仮想化・テーマ対応・バインディング・操作分離を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AlbumDetailViewTests
 {
     private sealed class MainWindowHostStub

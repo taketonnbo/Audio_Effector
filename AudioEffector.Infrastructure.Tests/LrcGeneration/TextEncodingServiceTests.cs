@@ -7,6 +7,7 @@ using AudioEffector.Infrastructure.LrcGeneration;
 
 namespace AudioEffector.Infrastructure.Tests.LrcGeneration;
 
+[Trait("Category", "Integration")]
 public sealed class TextEncodingServiceTests : IDisposable
 {
     private readonly string _tempDir;

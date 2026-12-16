@@ -11,6 +11,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// <see cref="WasapiExclusiveWavePlayer"/> の一時停止時 DMA 停止変換・正常停止イベント抑止・例外停止転送・冪等性・スレッド安全性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class WasapiExclusiveWavePlayerTests
 {
     private sealed class DummyWaveProvider : IWaveProvider

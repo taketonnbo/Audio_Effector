@@ -11,6 +11,7 @@ using Moq;
 
 namespace AudioEffector.Infrastructure.Tests.Ipc;
 
+[Trait("Category", "Integration")]
 public sealed class PlaybackIpcCommandHandlerTests
 {
     /// <summary>

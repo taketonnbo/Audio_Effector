@@ -12,6 +12,7 @@ namespace AudioEffector.Domain.Tests.Entities.DataTransfer;
 /// <summary>
 /// <see cref="DeviceAlbum"/> ドメインエンティティの純粋性・カプセル化操作・等価性に関する単体テスト
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DeviceAlbumTests
 {
     /// <summary>

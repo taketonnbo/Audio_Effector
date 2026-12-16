@@ -9,6 +9,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="EnumToBoolConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class EnumToBoolConverterTests
 {
     /// <summary>

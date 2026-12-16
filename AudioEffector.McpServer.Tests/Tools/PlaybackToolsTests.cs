@@ -13,6 +13,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
+[Trait("Category", "Unit")]
 public sealed class PlaybackToolsTests
 {
     /// <summary>

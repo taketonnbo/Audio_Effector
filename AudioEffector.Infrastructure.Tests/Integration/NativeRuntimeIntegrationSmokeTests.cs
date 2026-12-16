@@ -19,6 +19,7 @@ namespace AudioEffector.Infrastructure.Tests.Integration;
 /// .NET 10 移行後におけるネイティブ連携ライブラリ（NAudio / MediaDevices / TagLibSharp + CodePagesEncodingProvider / Whisper.net）の
 /// 実行時互換性およびスモーク動作を継続検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class NativeRuntimeIntegrationSmokeTests : IDisposable
 {
     private readonly string _tempDirectory;

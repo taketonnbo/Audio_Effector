@@ -22,6 +22,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <see cref="SmartTagsViewModel"/> のタグ編集（単曲／アルバム全曲・オートコンプリート）・
 /// タグクラウド選択・AND/OR リアルタイム集計・スマートミックス即時再生・対象曲ピン留めを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SmartTagsViewModelTests
 {
     private sealed class ImmediateUiDispatcherStub : IUiDispatcher

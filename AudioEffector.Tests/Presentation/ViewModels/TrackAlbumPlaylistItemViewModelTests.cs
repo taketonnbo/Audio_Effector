@@ -20,6 +20,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <see cref="TrackItemViewModel"/>、<see cref="AlbumItemViewModel"/>、<see cref="PlaylistItemViewModel"/>
 /// および <see cref="TrackDisplayFormatter"/> の UI 状態管理・表示整形・アルバム⇔トラック連動を検証する単体テスト
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TrackAlbumPlaylistItemViewModelTests
 {
     [Theory]

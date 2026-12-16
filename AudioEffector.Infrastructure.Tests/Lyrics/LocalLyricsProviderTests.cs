@@ -20,6 +20,7 @@ namespace AudioEffector.Infrastructure.Tests.Lyrics;
 /// <summary>
 /// LocalLyricsProvider の外部 .lrc 優先探索・文字コードフォールバック・埋め込み歌詞フォールバック・例外安全性・DI 解決を検証するテストクラスです。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class LocalLyricsProviderTests : IDisposable
 {
     private readonly string _tempDirectory;

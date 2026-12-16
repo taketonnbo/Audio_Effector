@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="TabBackgroundImageLoader"/> の画像読み込み、キャッシュ、および WIC 例外（COMException を含む）の安全フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TabBackgroundImageLoaderTests
 {
     /// <summary>

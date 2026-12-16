@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="DeviceAlbumItemViewModel"/>・<see cref="DeviceTrackItemViewModel"/>・<see cref="DeviceSyncViewModel"/> の UI ラッパー動作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class DeviceItemViewModelTests
 {
     /// <summary>

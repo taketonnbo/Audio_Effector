@@ -16,6 +16,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="McpServerStatusDialog"/> の稼働中／停止中表示、IPC パイプ名未接続フォールバック、
 /// コピー操作・最新状態更新・閉じる操作、およびダーク／ライト両テーマ描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class McpServerStatusDialogTests
 {
     /// <summary>

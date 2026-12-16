@@ -10,6 +10,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="AutoEqProfileParser"/> および <see cref="EqualizerPresetTransferService"/> の解析・変換・エラーハンドリングを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AutoEqProfileParserTests
 {
     /// <summary>

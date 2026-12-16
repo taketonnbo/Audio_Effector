@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// PositionTrackingSampleProviderのロックフリー再生位置積算、シーク原子リセット、クランプおよびスレッド安全性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class PositionTrackingSampleProviderTests
 {
     private sealed class EndlessTestSampleProvider : ISampleProvider

@@ -13,6 +13,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// 不変ルート設定モデル <see cref="AppSettings"/> および関心事別不変設定 VO 群の
 /// 既定値・不変条件・正規化・コレクション保護・ドメイン責務純粋性を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AppSettingsTests
 {
     /// <summary>

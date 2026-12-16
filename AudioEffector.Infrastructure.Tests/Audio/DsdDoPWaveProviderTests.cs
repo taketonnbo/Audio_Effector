@@ -14,6 +14,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// DoP v1.1 パケット生成（DsdDoPWaveProvider）、WASAPI 排他／共有／WaveOut フォールバック（AudioOutputFactory）、
 /// およびソースサンプルレート自動追従・DoP 判定（AudioService）を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DsdDoPWaveProviderTests : IDisposable
 {
     private readonly string _tempDirectory;

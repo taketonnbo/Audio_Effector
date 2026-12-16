@@ -6,6 +6,7 @@ using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Tests.Services;
 
+[Trait("Category", "Unit")]
 public sealed class LyricsForcedAlignerTests
 {
     /// <summary>

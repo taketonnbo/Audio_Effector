@@ -23,6 +23,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// RecentViewModelの履歴記録・重複制御・上限トリミング・検索・削除・再生・ライブラリ同期を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class RecentViewModelTests : IDisposable
 {
     private readonly List<IDisposable> _disposables = new();

@@ -11,6 +11,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// SampleToPcmWaveProvider および PcmWaveFormatExtensible の量子化精度・クリッピング境界・
 /// ゼロアロケーション動作・NAudio WaveBuffer 互換性・Win32 マーシャリングレイアウトを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SampleToPcmWaveProviderTests
 {
     private sealed class ArraySampleProvider : ISampleProvider

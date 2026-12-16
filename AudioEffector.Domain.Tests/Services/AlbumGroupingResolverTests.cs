@@ -10,6 +10,7 @@ namespace AudioEffector.Domain.Tests.Services;
 /// <summary>
 /// AlbumGroupingResolverの作品単位AlbumId割り当て・既存ID引き継ぎ・コンピレーションフォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AlbumGroupingResolverTests
 {
     /// <summary>

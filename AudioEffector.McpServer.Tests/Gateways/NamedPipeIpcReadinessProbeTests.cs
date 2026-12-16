@@ -7,6 +7,7 @@ namespace AudioEffector.McpServer.Tests.Gateways;
 /// <summary>
 /// <see cref="NamedPipeIpcReadinessProbe"/> と <see cref="AppIpcServer"/> の Named Pipe 準備完了プローブ結合動作を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class NamedPipeIpcReadinessProbeTests
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(300);

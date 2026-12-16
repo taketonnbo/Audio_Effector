@@ -12,6 +12,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="TransferConfirmationDialog"/> の容量不足警告・形式変換確認・統合表示、ボタン操作、およびダーク／ライト両テーマでの描画整合を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class TransferConfirmationDialogTests
 {
     /// <summary>

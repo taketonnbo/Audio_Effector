@@ -13,6 +13,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// 各 JSON リポジトリが <see cref="IDataDirectoryProvider"/> の動的ディレクトリ切替へ即座に追従し、旧ディレクトリのキャッシュを返却しないことを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonRepositoryDynamicPathTests : IDisposable
 {
     private readonly string _tempRoot;

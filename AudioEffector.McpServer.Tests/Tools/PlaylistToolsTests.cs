@@ -15,6 +15,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
+[Trait("Category", "Integration")]
 public sealed class PlaylistToolsTests
 {
     /// <summary>

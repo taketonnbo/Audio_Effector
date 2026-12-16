@@ -13,6 +13,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="ListeningStatsApplicationService"/> の再生完了カウント記録・日時毎再生履歴永続化・TOP N 集計・購読解除を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class ListeningStatsApplicationServiceTests
 {
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository

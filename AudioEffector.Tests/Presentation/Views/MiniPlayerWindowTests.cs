@@ -37,6 +37,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="MiniPlayerWindow"/> の最大化ショートカット（Win+↑ / Aero Snap / SC_MAXIMIZE）有効化・抑止および通常位置保護挙動を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MiniPlayerWindowTests
 {
     private const int GWL_STYLE = -16;

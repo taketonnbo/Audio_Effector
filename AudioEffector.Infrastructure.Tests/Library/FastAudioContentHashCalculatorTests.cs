@@ -6,6 +6,7 @@ using Xunit;
 
 namespace AudioEffector.Infrastructure.Tests.Library;
 
+[Trait("Category", "Integration")]
 public class FastAudioContentHashCalculatorTests : IDisposable
 {
     private readonly string _tempDir;

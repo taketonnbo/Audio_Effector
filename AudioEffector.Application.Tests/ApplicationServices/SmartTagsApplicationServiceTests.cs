@@ -17,6 +17,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <see cref="SmartTagsApplicationService"/> のタグ管理・一括適用・オートコンプリート・AND/OR フィルタリング・
 /// シャッフルミックス・再生リスト名生成を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class SmartTagsApplicationServiceTests
 {
     private sealed class InMemoryTagRepository : ITagRepository

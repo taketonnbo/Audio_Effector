@@ -23,6 +23,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="PlaylistViewModel"/> の選択、非同期競合制御、およびコマンド処理を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class PlaylistViewModelTests
 {
     private readonly Mock<ITrackRepository> _trackRepoMock = new();

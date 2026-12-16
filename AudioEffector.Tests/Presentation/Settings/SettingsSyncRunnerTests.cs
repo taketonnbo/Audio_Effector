@@ -17,6 +17,7 @@ namespace AudioEffector.Tests.Presentation.Settings;
 /// <see cref="SettingsSyncRunner"/> が WPF STA スレッド（<see cref="DispatcherSynchronizationContext"/> 環境）上で
 /// 実体 <see cref="SettingsApplicationService"/> をデッドロックなしで同期実行できることを検証する回帰テストです
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SettingsSyncRunnerTests
 {
     /// <summary>

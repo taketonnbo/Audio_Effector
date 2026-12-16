@@ -6,6 +6,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="BandViewModel"/> のゲイン設定、変更通知、コールバック呼び出しおよび表示ラベルを検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class BandViewModelTests
 {
     /// <summary>

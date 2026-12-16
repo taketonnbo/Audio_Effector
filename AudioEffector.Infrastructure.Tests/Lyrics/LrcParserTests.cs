@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Lyrics;
 /// <summary>
 /// LrcParser のタイムタグ解析・複数タグ展開・メタデータ抽出・不正行フォールバック・Format ラウンドトリップを検証するテストクラスです。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LrcParserTests
 {
     /// <summary>

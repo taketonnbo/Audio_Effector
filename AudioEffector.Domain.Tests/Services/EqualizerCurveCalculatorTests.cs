@@ -8,6 +8,7 @@ namespace AudioEffector.Domain.Tests.Services;
 /// <summary>
 /// <see cref="EqualizerCurveCalculator"/> の対数周波数・dB 座標変換および合成周波数特性応答計算を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class EqualizerCurveCalculatorTests
 {
     /// <summary>

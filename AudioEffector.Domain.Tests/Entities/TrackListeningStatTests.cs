@@ -9,6 +9,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// <see cref="TrackListeningStat"/>・<see cref="TrackPlayRecord"/>・<see cref="ListeningStatsSnapshot"/> のドメイン振る舞いを検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TrackListeningStatTests
 {
     /// <summary>

@@ -21,6 +21,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="LyricsViewModel"/> の読み込み・レース防止・同期ハイライト・行クリックシーク・手動スクロール一時停止・イベント購読・解放を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LyricsViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

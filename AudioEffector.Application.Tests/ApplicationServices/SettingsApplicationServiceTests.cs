@@ -20,6 +20,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// SettingsApplicationServiceの設定読み込み、型シリアライズ保存、デフォルト値フォールバックを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SettingsApplicationServiceTests
 {
     private sealed record WindowBounds(double Width, double Height);

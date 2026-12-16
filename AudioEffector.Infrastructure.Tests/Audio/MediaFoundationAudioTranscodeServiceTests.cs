@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// MediaFoundationAudioTranscodeService および TranscodedAudioResult の変換判定・ファイル名解決・一時ファイル後始末を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class MediaFoundationAudioTranscodeServiceTests
 {
     /// <summary>

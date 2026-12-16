@@ -16,6 +16,7 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
+[Trait("Category", "Integration")]
 public sealed class AppToolsTests
 {
     private static Mock<ISettingsService> CreateSettingsServiceMock(McpLaunchMode defaultLaunchMode = McpLaunchMode.MiniPlayer)

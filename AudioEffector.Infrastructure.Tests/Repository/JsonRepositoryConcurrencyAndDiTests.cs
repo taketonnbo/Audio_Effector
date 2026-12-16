@@ -18,6 +18,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// 全JSONリポジトリのプロセス間鮮度検知、並行書き込み整合性、ロックタイムアウト、およびデータディレクトリDI注入を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
 {
     private readonly string _tempDirectory;

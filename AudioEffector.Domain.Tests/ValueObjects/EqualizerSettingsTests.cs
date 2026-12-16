@@ -7,6 +7,7 @@ namespace AudioEffector.Domain.Tests.ValueObjects;
 /// <summary>
 /// <see cref="EqualizerSettings"/> の純粋計算ロジック（Auto Gain 推奨プリアンプ算出等）を検証する単体テストです
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class EqualizerSettingsTests
 {
     /// <summary>

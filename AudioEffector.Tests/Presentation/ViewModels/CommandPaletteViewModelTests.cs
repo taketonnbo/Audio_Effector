@@ -14,6 +14,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="CommandPaletteViewModel"/> の3モード検索・実行・キーボード選択遷移・件数上限・ショートカット競合抑止を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class CommandPaletteViewModelTests
 {
     /// <summary>

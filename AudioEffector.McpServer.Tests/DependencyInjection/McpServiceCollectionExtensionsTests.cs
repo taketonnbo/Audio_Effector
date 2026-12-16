@@ -16,6 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace AudioEffector.McpServer.Tests.DependencyInjection;
 
+[Trait("Category", "Integration")]
 public sealed class McpServiceCollectionExtensionsTests : IDisposable
 {
     private readonly string _tempDataDir;

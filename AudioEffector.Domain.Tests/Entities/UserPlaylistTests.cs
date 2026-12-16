@@ -6,6 +6,7 @@ using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
 
+[Trait("Category", "Unit")]
 public class UserPlaylistTests
 {
     /// <summary>

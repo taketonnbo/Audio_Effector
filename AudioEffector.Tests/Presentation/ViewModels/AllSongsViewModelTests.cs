@@ -23,6 +23,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// AllSongsViewModelのフィルタリング・ソート・サマリー計算・再生コマンド・破棄およびViewバインディングを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AllSongsViewModelTests
 {
     private static Track CreateTrack(

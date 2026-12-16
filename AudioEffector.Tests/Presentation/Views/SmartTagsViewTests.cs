@@ -22,6 +22,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="SmartTagsView"/> の実 WPF 描画・Dark/Light テーマ適用・XAML バインディングエラー 0 件・
 /// コマンド活性の即時反映および軽量設計（Blur/DropShadow 不使用）を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SmartTagsViewTests
 {
     private sealed class DispatcherUiDispatcherStub : IUiDispatcher

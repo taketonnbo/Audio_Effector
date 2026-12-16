@@ -13,6 +13,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="WindowShortcutHandler"/> のメディアキー・カスタムショートカット発火、二重発火防止およびフォーカスガードを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class WindowShortcutHandlerTests
 {
     private sealed class FakeShortcutCommandTarget : IShortcutCommandTarget

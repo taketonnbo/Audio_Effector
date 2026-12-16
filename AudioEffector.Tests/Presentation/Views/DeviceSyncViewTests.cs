@@ -16,6 +16,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <summary>
 /// <see cref="DeviceSyncView"/> の実 WPF 描画・詳細進捗パネル・ProgressBar OneWay バインディング・中止ボタン活性遷移を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DeviceSyncViewTests
 {
     /// <summary>

@@ -4,6 +4,7 @@ using Xunit;
 
 namespace AudioEffector.Domain.Tests.ValueObjects;
 
+[Trait("Category", "Unit")]
 public class AudioContentHashTests
 {
     private const string VALID_HEX_UPPER = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";

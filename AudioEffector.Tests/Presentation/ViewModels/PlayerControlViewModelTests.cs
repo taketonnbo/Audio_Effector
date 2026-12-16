@@ -16,6 +16,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="PlayerControlViewModel"/> の再生制御コマンド、音量・ミュート制御、再生モードおよびイベント購読を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class PlayerControlViewModelTests
 {
     private readonly Mock<IAudioService> _audioServiceMock = new();

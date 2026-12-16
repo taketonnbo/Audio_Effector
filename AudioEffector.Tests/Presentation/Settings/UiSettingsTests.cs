@@ -8,6 +8,7 @@ namespace AudioEffector.Tests.Presentation.Settings;
 /// <summary>
 /// <see cref="UiSettings"/> および <see cref="ShortcutKeyConfig"/> の JSON シリアライズ後方互換性・正規化・複製を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class UiSettingsTests
 {
     /// <summary>

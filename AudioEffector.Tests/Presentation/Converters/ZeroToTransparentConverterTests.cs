@@ -8,6 +8,7 @@ namespace AudioEffector.Tests.Presentation.Converters;
 /// <summary>
 /// <see cref="ZeroToTransparentConverter"/> の単体テストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class ZeroToTransparentConverterTests
 {
     /// <summary>

@@ -23,6 +23,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <see cref="FolderViewModel"/> のフォルダ選択、新規フォルダ指定スキャン、指定済みフォルダ再スキャン、
 /// およびスキャン進捗・ステータス同期を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class FolderViewModelTests : IDisposable
 {
     private readonly Mock<ISettingsService> _settingsServiceMock = new();

@@ -8,6 +8,7 @@ namespace AudioEffector.Application.Tests.Common;
 /// <summary>
 /// <see cref="DataDirectoryProvider"/> の既定パス解決、動的切替、既定復帰および変更イベント発火を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class DataDirectoryProviderTests : IDisposable
 {
     private readonly string _tempRoot;

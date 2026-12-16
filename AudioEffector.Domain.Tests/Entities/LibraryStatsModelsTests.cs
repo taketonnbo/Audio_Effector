@@ -8,6 +8,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// <see cref="StatsDateRange"/> およびライブラリ全体統計ドメインモデルの境界値・期間判定を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class LibraryStatsModelsTests
 {
     /// <summary>

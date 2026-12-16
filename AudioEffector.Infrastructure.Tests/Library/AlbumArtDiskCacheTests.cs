@@ -9,6 +9,7 @@ namespace AudioEffector.Infrastructure.Tests.Library;
 /// <summary>
 /// AlbumArtDiskCacheのサムネイル保存・取得・更新検知・破損処理・LRUクレンジングを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AlbumArtDiskCacheTests : IDisposable
 {
     private readonly string _tempRoot;

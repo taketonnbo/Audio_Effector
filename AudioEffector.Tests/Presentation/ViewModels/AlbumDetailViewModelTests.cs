@@ -19,6 +19,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="AlbumDetailViewModel"/> のメタデータ集計・コマンド操作・高解像度アートワーク非同期読込・ライブラリ同期を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AlbumDetailViewModelTests
 {
     // 1x1 白ピクセルの有効な最小 PNG バイナリ

@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 /// <summary>
 /// JsonRecentTrackRepositoryの保存・読み込み・破損JSONフォールバック・削除・クリアを検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class JsonRecentTrackRepositoryTests
 {
     /// <summary>

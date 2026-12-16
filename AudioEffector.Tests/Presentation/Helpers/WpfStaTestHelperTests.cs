@@ -15,6 +15,7 @@ namespace AudioEffector.Tests.Presentation.Helpers;
 /// <summary>
 /// <see cref="WpfStaTestHelper"/> の STA 実行・Application 初期化・DispatcherFrame 非同期待機・テーマ読み込み・コンバーターリソース復元を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class WpfStaTestHelperTests
 {
     /// <summary>

@@ -10,6 +10,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// <summary>
 /// EqualizerDspの10バンドBiQuadイコライザー処理およびゲイン制御を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class EqualizerDspTests
 {
     private static readonly float[] DefaultFrequencies = [31.25f, 62.5f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f];

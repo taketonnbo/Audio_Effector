@@ -9,6 +9,7 @@ namespace AudioEffector.Tests.Presentation.Diagnostics;
 /// <see cref="BindingErrorDebugListener"/> の動作を検証する単体テストクラス。
 /// デバッグログ出力、メッセージ判定、破棄処理の整合性を検証します。
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BindingErrorDebugListenerTests : IDisposable
 {
     private readonly string _testLogFile;

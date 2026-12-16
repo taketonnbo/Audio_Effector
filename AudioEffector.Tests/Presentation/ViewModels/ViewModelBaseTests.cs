@@ -7,6 +7,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="ViewModelBase"/> のプロパティ変更通知機能を検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public class ViewModelBaseTests
 {
     private sealed class TestViewModel : ViewModelBase

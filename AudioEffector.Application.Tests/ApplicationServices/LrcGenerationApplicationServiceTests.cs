@@ -15,6 +15,7 @@ using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Tests.ApplicationServices;
 
+[Trait("Category", "Integration")]
 public sealed class LrcGenerationApplicationServiceTests
 {
     /// <summary>

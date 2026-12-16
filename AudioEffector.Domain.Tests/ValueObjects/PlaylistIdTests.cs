@@ -4,6 +4,7 @@ using Xunit;
 
 namespace AudioEffector.Domain.Tests.ValueObjects;
 
+[Trait("Category", "Unit")]
 public class PlaylistIdTests
 {
     /// <summary>

@@ -14,6 +14,7 @@ namespace AudioEffector.Infrastructure.Tests.DataTransfer;
 /// <see cref="PortableDeviceStorageGateway"/> およびファイルシステム用 <see cref="IDeviceStorageClient"/> の
 /// クライアント解決・アップロード／ダウンロード・既存ファイル保護・キャンセル時後始末・切断検知を検証するテストクラス
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class PortableDeviceStorageGatewayTests
 {
     /// <summary>

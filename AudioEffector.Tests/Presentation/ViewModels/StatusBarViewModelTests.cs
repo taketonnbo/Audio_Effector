@@ -22,6 +22,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="StatusBarViewModel"/> の各ステータス表示更新・インタラクション・高頻度更新抑止・リソース解放を検証する単体テスト
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class StatusBarViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

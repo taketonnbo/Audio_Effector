@@ -12,6 +12,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 /// Issue #225 で導入された再生キューのセクション分離モデル（予約キュー／アルバムの残り曲）の
 /// 順序制御、優先消費、統合、シャッフル適用範囲限定、クリア動作を網羅的に検証するテストクラス。
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class AudioServiceSectionQueueTests
 {
     private static List<Track> CreateSampleTracks(string prefix, int count)

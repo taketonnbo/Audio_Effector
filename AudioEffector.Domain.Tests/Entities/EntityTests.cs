@@ -10,6 +10,7 @@ namespace AudioEffector.Domain.Tests.Entities;
 /// <summary>
 /// <see cref="Entity{TId}"/> 基底クラスの同一性判定・演算子・ハッシュコード統一を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class EntityTests
 {
     /// <summary>

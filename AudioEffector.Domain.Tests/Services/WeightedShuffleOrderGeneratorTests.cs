@@ -12,6 +12,7 @@ namespace AudioEffector.Domain.Tests.Services;
 /// <summary>
 /// <see cref="WeightedShuffleOrderGenerator"/> および <see cref="ShuffleContext"/> の基本動作・決定論的再現性・境界条件を検証するテストクラス
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class WeightedShuffleOrderGeneratorTests
 {
     private static List<Track> CreateSampleTracks(int count) =>
