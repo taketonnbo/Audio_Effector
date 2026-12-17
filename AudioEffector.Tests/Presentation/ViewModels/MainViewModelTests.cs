@@ -20,6 +20,7 @@ using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Helpers;
 using AudioEffector.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -1520,14 +1521,10 @@ public sealed class MainViewModelTests
     {
         // Arrange
         System.Windows.Threading.Dispatcher? shutdownDispatcher = null;
-        var staThread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             shutdownDispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-            shutdownDispatcher.InvokeShutdown();
         });
-        staThread.SetApartmentState(ApartmentState.STA);
-        staThread.Start();
-        staThread.Join();
 
         Assert.NotNull(shutdownDispatcher);
         Assert.True(shutdownDispatcher!.HasShutdownFinished);

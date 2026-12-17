@@ -22,6 +22,18 @@ internal static class WpfStaTestHelper
     private const string ThemesDirectoryPrefix = "Presentation/Themes/";
 
     /// <summary>
+    /// <see cref="System.Windows.Application.Current"/> が未初期化の場合に <see cref="ShutdownMode.OnExplicitShutdown"/> で生成して返します。
+    /// </summary>
+    /// <returns>現在の <see cref="System.Windows.Application"/> インスタンス。</returns>
+    public static System.Windows.Application EnsureApplication()
+    {
+        return System.Windows.Application.Current ?? new System.Windows.Application
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown
+        };
+    }
+
+    /// <summary>
     /// STA スレッド上で <see cref="DispatcherSynchronizationContext"/> および <see cref="System.Windows.Application"/>（<see cref="ShutdownMode.OnExplicitShutdown"/>）を初期化したうえで処理を実行し、
     /// 終了時に必ず <see cref="Dispatcher.InvokeShutdown"/> を呼び出します。
     /// </summary>
@@ -38,13 +50,7 @@ internal static class WpfStaTestHelper
                 SynchronizationContext.SetSynchronizationContext(
                     new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
 
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
+                _ = EnsureApplication();
 
                 action();
             }
@@ -66,6 +72,70 @@ internal static class WpfStaTestHelper
         {
             ExceptionDispatchInfo.Capture(threadEx).Throw();
         }
+    }
+
+    /// <summary>
+    /// STA スレッド上で <see cref="DispatcherSynchronizationContext"/> および <see cref="System.Windows.Application"/>（<see cref="ShutdownMode.OnExplicitShutdown"/>）を初期化したうえで
+    /// 非同期テスト処理を <see cref="DispatcherFrame"/> ポンプ付きで実行し、終了時に必ず <see cref="Dispatcher.InvokeShutdown"/> を呼び出します。
+    /// </summary>
+    /// <param name="action">STA スレッド上で実行する非同期テスト処理。</param>
+    /// <returns>STA スレッド上の非同期処理完了を表す <see cref="Task"/>。</returns>
+    public static Task RunInStaThreadAsync(Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+
+            Exception? capturedException = null;
+            var frame = new DispatcherFrame();
+            async void RunAsync()
+            {
+                try
+                {
+                    _ = EnsureApplication();
+                    await action();
+                }
+                catch (Exception ex)
+                {
+                    capturedException = ex;
+                }
+                finally
+                {
+                    frame.Continue = false;
+                }
+            }
+
+            try
+            {
+                dispatcher.BeginInvoke(new Action(RunAsync));
+                Dispatcher.PushFrame(frame);
+            }
+            catch (Exception ex)
+            {
+                capturedException ??= ex;
+            }
+            finally
+            {
+                dispatcher.InvokeShutdown();
+
+                if (capturedException != null)
+                {
+                    tcs.TrySetException(capturedException);
+                }
+                else
+                {
+                    tcs.TrySetResult();
+                }
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
     }
 
     /// <summary>
@@ -380,10 +450,7 @@ internal static class WpfStaTestHelper
     /// <returns>破棄時に <see cref="System.Windows.Application.Resources"/> を元に戻す <see cref="IDisposable"/> スコープ。</returns>
     public static IDisposable EnsureAppConverterResources()
     {
-        var app = System.Windows.Application.Current ?? new System.Windows.Application
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown
-        };
+        var app = EnsureApplication();
 
         var appResources = app.Resources;
         var entries = new (string Key, Func<object> Factory)[]

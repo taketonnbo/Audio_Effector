@@ -812,124 +812,74 @@ public sealed class RecentViewModelTests : IDisposable
     [Fact]
     public void RecentView_実WPFホストでバインディングエラー0件かつIsPlayingとIsFavoriteの動的変更が反映されること()
     {
-        Exception? threadException = null;
-        var thread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            var bindingErrors = new List<string>();
+            using var listener = new BindingErrorCaptureListener(bindingErrors);
+            PresentationTraceSources.Refresh();
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+            PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
+
             try
             {
-                var bindingErrors = new List<string>();
-                using var listener = new BindingErrorCaptureListener(bindingErrors);
-                PresentationTraceSources.Refresh();
-                PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
-                PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
+                using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+
+                var track = CreateTrack("Binding Verified Song");
+                var (sut, repo, audio, library) = CreateSut(isActiveView: false);
+                using var _libDisp = library;
+                using var _sutDisp = sut;
+                library.Tracks.Add(track);
+                var sharedItem = library.GetOrCreateTrackItem(track);
+                repo.Seed([new RecentTrackEntry(track.Id, new DateTime(2026, 9, 10, 12, 0, 0))]);
+                sut.IsActiveView = true;
+
+                var view = new RecentView { DataContext = sut };
+                var host = new Window
+                {
+                    Width = 800,
+                    Height = 400,
+                    Opacity = 0,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Content = view,
+                };
 
                 try
                 {
-                    EnsureGlobalConverterResources();
+                    host.Show();
+                    host.UpdateLayout();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
-                    var track = CreateTrack("Binding Verified Song");
-                    var (sut, repo, audio, library) = CreateSut(isActiveView: false);
-                    using var _libDisp = library;
-                    using var _sutDisp = sut;
-                    library.Tracks.Add(track);
-                    var sharedItem = library.GetOrCreateTrackItem(track);
-                    repo.Seed([new RecentTrackEntry(track.Id, new DateTime(2026, 9, 10, 12, 0, 0))]);
-                    sut.IsActiveView = true;
+                    var entry = Assert.Single(sut.FilteredEntries);
+                    Assert.Same(sharedItem, entry.Track);
+                    Assert.False(entry.Track.IsPlaying);
+                    Assert.False(entry.Track.IsFavorite);
 
-                    var view = new RecentView { DataContext = sut };
-                    var host = new Window
-                    {
-                        Width = 800,
-                        Height = 400,
-                        Opacity = 0,
-                        ShowInTaskbar = false,
-                        ShowActivated = false,
-                        Content = view,
-                    };
+                    var notifiedProps = new List<string?>();
+                    entry.Track.PropertyChanged += (_, e) => notifiedProps.Add(e.PropertyName);
 
-                    try
-                    {
-                        host.Show();
-                        host.UpdateLayout();
-                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    sharedItem.IsPlaying = true;
+                    sharedItem.SetFavorite(true);
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
-                        var entry = Assert.Single(sut.FilteredEntries);
-                        Assert.Same(sharedItem, entry.Track);
-                        Assert.False(entry.Track.IsPlaying);
-                        Assert.False(entry.Track.IsFavorite);
-
-                        var notifiedProps = new List<string?>();
-                        entry.Track.PropertyChanged += (_, e) => notifiedProps.Add(e.PropertyName);
-
-                        sharedItem.IsPlaying = true;
-                        sharedItem.SetFavorite(true);
-                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
-
-                        Assert.True(entry.Track.IsPlaying);
-                        Assert.True(entry.Track.IsFavorite);
-                        Assert.Contains(nameof(TrackItemViewModel.IsPlaying), notifiedProps);
-                        Assert.Contains(nameof(TrackItemViewModel.IsFavorite), notifiedProps);
-                        Assert.Empty(bindingErrors);
-                    }
-                    finally
-                    {
-                        view.DataContext = null;
-                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                        host.Close();
-                    }
+                    Assert.True(entry.Track.IsPlaying);
+                    Assert.True(entry.Track.IsFavorite);
+                    Assert.Contains(nameof(TrackItemViewModel.IsPlaying), notifiedProps);
+                    Assert.Contains(nameof(TrackItemViewModel.IsFavorite), notifiedProps);
+                    Assert.Empty(bindingErrors);
                 }
                 finally
                 {
-                    PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
+                    view.DataContext = null;
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    host.Close();
                 }
-            }
-            catch (Exception ex)
-            {
-                threadException = ex;
             }
             finally
             {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
+                PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
             }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadException != null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadException).Throw();
-        }
-    }
-
-    private static readonly object AppResourcesLock = new();
-
-    private static void EnsureGlobalConverterResources()
-    {
-        lock (AppResourcesLock)
-        {
-            if (System.Windows.Application.Current == null)
-            {
-                _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            }
-
-            var resources = System.Windows.Application.Current!.Resources;
-            if (!resources.Contains("BoolToVis"))
-            {
-                resources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
-            }
-
-            if (!resources.Contains("InvertBool"))
-            {
-                resources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
-            }
-
-            if (!resources.Contains("NullToVis"))
-            {
-                resources["NullToVis"] = new AudioEffector.Presentation.Converters.NullToVisConverter();
-            }
-        }
     }
 
     private sealed class BindingErrorCaptureListener : TraceListener

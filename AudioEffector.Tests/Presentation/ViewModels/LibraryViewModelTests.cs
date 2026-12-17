@@ -3677,9 +3677,9 @@ public sealed class LibraryViewModelTests : IDisposable
                 if (isFolderB)
                 {
                     int n = Interlocked.Increment(ref folderBParsedCount);
-                    if (n > 3)
+                    if (n > 2)
                     {
-                        releaseFolderB.Wait(TimeSpan.FromSeconds(5));
+                        releaseFolderB.Wait(TimeSpan.FromSeconds(15));
                     }
                 }
 
@@ -3709,11 +3709,19 @@ public sealed class LibraryViewModelTests : IDisposable
 
         // Act: フォルダ B スキャンを開始し仮アルバム B が表示された途中で元フォルダ A（差分 0 件）へ戻す
         Task<LibrarySyncResult> scanBTask = sut.LoadLibraryAsync(folderB);
-        Assert.True(folderBChunkObserved.Wait(TimeSpan.FromSeconds(5)));
+        Task<LibrarySyncResult>? revertATask = null;
+        try
+        {
+            Assert.True(folderBChunkObserved.Wait(TimeSpan.FromSeconds(15)));
 
-        Task<LibrarySyncResult> revertATask = sut.LoadLibraryAsync(folderA);
-        releaseFolderB.Set();
-        await Task.WhenAll(scanBTask, revertATask);
+            revertATask = sut.LoadLibraryAsync(folderA);
+        }
+        finally
+        {
+            releaseFolderB.Set();
+        }
+
+        await Task.WhenAll(scanBTask, revertATask!);
 
         // Assert: 仮アルバム B が Albums に残留せず、フォルダ A の正規状態と完全一致すること
         Assert.Equal(2, sut.Tracks.Count);

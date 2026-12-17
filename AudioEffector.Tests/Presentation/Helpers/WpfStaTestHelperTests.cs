@@ -66,6 +66,59 @@ public sealed class WpfStaTestHelperTests
     }
 
     /// <summary>
+    /// RunInStaThreadAsync が STA アパートメント・DispatcherSynchronizationContext・Application.Current を準備して非同期処理を実行し、終了時に Dispatcher をシャットダウンすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RunInStaThreadAsync_非同期処理実行時_STAスレッドとApplicationが初期化され終了時にDispatcherがシャットダウンされること()
+    {
+        // Arrange
+        ApartmentState? observedApartment = null;
+        bool hasDispatcherSyncContext = false;
+        bool hasApplicationCurrent = false;
+        Dispatcher? capturedDispatcher = null;
+        bool resumedOnStaThread = false;
+
+        // Act
+        await WpfStaTestHelper.RunInStaThreadAsync(async () =>
+        {
+            int staThreadId = Environment.CurrentManagedThreadId;
+            observedApartment = Thread.CurrentThread.GetApartmentState();
+            hasDispatcherSyncContext = SynchronizationContext.Current is DispatcherSynchronizationContext;
+            hasApplicationCurrent = System.Windows.Application.Current != null;
+            capturedDispatcher = Dispatcher.CurrentDispatcher;
+
+            await Task.Yield();
+            resumedOnStaThread = Environment.CurrentManagedThreadId == staThreadId;
+        });
+
+        // Assert
+        Assert.Equal(ApartmentState.STA, observedApartment);
+        Assert.True(hasDispatcherSyncContext);
+        Assert.True(hasApplicationCurrent);
+        Assert.True(resumedOnStaThread);
+        Assert.NotNull(capturedDispatcher);
+        Assert.True(capturedDispatcher!.HasShutdownFinished);
+    }
+
+    /// <summary>
+    /// RunInStaThreadAsync 内で発生した例外が型およびメッセージを保持したまま呼び出し元へ再送出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RunInStaThreadAsync_非同期処理内で例外発生時_元の例外型とメッセージが再送出されること()
+    {
+        // Arrange & Act
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await WpfStaTestHelper.RunInStaThreadAsync(async () =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("STA 非同期テスト例外");
+            }));
+
+        // Assert
+        Assert.Equal("STA 非同期テスト例外", ex.Message);
+    }
+
+    /// <summary>
     /// WaitForTaskWithDispatcherPump が Dispatcher ポンプを回しながらバックグラウンドからの完了通知をデッドロックせず待機できることを検証します。
     /// </summary>
     [Fact]

@@ -2966,10 +2966,20 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return dispatcher;
     }
 
-    private static void RunOnUiThread(Action action)
+    private void RunOnUiThread(Action action)
     {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished || dispatcher.CheckAccess())
+        var dispatcher = GetActiveUiDispatcher();
+        if (dispatcher == null)
+        {
+            lock (_headlessChunkSyncLock)
+            {
+                action();
+            }
+
+            return;
+        }
+
+        if (dispatcher.CheckAccess())
         {
             action();
         }
@@ -2981,7 +2991,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             }
             catch (TaskCanceledException)
             {
-                action();
+                lock (_headlessChunkSyncLock)
+                {
+                    action();
+                }
             }
         }
     }

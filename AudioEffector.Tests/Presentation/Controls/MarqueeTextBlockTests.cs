@@ -6,6 +6,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Controls;
 using AudioEffector.Presentation.Settings;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -23,7 +24,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void Constructor_初期化時_既定プロパティとコンテナ構造が正しく設定されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange & Act
             var sut = new MarqueeTextBlock();
@@ -48,7 +49,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void IsOverflowing_テキスト幅が表示枠幅以下の場合_Falseを返すこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -75,7 +76,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void IsOverflowing_テキスト幅が表示枠幅を超える場合_Trueを返すこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -102,7 +103,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void MeasureTextWidth_文字列設定時_正の描画幅を計測できること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -126,7 +127,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void Text変更時_プロパティ更新_新しい値が設定されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock();
@@ -145,7 +146,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void IsHovered変更時_ホバー状態_プロパティ値が正しく更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock();
@@ -170,7 +171,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void IsHovered_見切れ状態でホバー時_スクロールが開始されIsScrollingがTrueになること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -216,7 +217,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void IsHovered_見切れていない状態でホバー時_スクロールは開始されずIsScrollingがFalseであること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -256,7 +257,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void Constructor_ビジュアルツリー構造_初期時は静止用TextBlockのみ生成されスクロール用Canvasは遅延生成されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange & Act
             var sut = new MarqueeTextBlock();
@@ -277,7 +278,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void Text変更時_全内部TextBlock_新しいテキストが反映されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -323,7 +324,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void スクロール開始時_静止用TextBlockはHiddenでレイアウト維持され_スクロールCanvasが表示されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -384,7 +385,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void MiniPlayerWindow_トラック情報_MarqueeTextBlockが適用されていること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange & Act
             var settings = Mock.Of<IUiSettingsService>(service => service.LoadSettings() == new UiSettings());
@@ -403,7 +404,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void スクロールアニメーション_逆再生なし_等速シームレスループおよび一時静止が正しく設定されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -449,7 +450,7 @@ public class MarqueeTextBlockTests
     [Fact]
     public void スクロール用TextBlock_親コンテナ幅による制限を受けず_全文の描画幅を保持すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new MarqueeTextBlock
@@ -498,37 +499,5 @@ public class MarqueeTextBlockTests
             }
         }
         return list;
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 }
