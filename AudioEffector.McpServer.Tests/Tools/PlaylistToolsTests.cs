@@ -15,12 +15,12 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
-[Trait("Category", "Integration")]
 public sealed class PlaylistToolsTests
 {
     /// <summary>
     /// search_playlists ツールでキーワード検索と includeTracks=true を指定した場合、一致プレイリストと収録トラック詳細が返ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchPlaylistsAsync_キーワード検索とincludeTracks有効_プレイリストと収録トラック一覧を返す()
     {
@@ -73,6 +73,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// search_playlists ツールで includeTracks=false（既定値）の場合、tracks プロパティが省略され ITrackRepository へアクセスしないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchPlaylistsAsync_includeTracks無効_tracksプロパティが省略されトラックリポジトリを参照しない()
     {
@@ -97,6 +98,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// search_playlists ツールで検索結果が 0 件の場合、空配列と totalCount=0 の正常応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchPlaylistsAsync_検索結果0件_空配列とtotalCount0の正常応答を返す()
     {
@@ -121,6 +123,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// search_playlists ツールで limit または offset に範囲外の値を指定した場合、INVALID_PARAMETER エラーを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(0, 0, "limit")]
     [InlineData(201, 0, "limit")]
@@ -150,6 +153,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// search_playlists 実行中に未捕捉例外が発生した場合、INTERNAL_ERROR に変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchPlaylistsAsync_リポジトリ例外発生時_INTERNAL_ERRORを返し内部詳細を露出しない()
     {
@@ -182,6 +186,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// search_playlists 実行中にファイルロックタイムアウトが発生した場合、CONFLICT_LOCK_TIMEOUT を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchPlaylistsAsync_ファイルロックタイムアウト発生時_CONFLICT_LOCK_TIMEOUTを返す()
     {
@@ -205,6 +210,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// 実 JsonPlaylistRepository / JsonTrackRepository を使用し、別インスタンス経由で追加されたプレイリストが再起動なしで検索に反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchPlaylistsAsync_実リポジトリで外部更新発生時_最新プレイリストを反映して検索できる()
     {
@@ -265,6 +271,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// WPF 側の保存経路（PlaylistApplicationService.SavePlaylists）および TrackIds ベースの playlists.json から、別インスタンスの search_playlists で収録順・ID・お気に入り状態を正しく取得できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchPlaylistsAsync_WPF保存経路とTrackIds形式および初回お気に入り照合_ID維持と最新isFavoriteで検索できる()
     {
@@ -361,6 +368,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールでプレイリスト名のみを指定した場合、空のプレイリストが作成され統一応答が返ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_名前のみ指定_空のプレイリストを作成し正常応答を返す()
     {
@@ -394,6 +402,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールで trackIds を指定した場合、指定順に収録されたプレイリストが作成されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_trackIds指定_指定順で収録されたプレイリストを作成する()
     {
@@ -442,6 +451,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールで filePaths 指定および trackIds との重複指定を行った場合、初出順で登録し重複分を skippedItems へ返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_filePaths指定と重複混在_初出順で登録し重複をskippedItemsへ返す()
     {
@@ -475,6 +485,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールで空名・空白名・最大長超過を指定した場合、INVALID_PARAMETER エラーを返しリポジトリへアクセスしないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -514,6 +525,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールで不正 GUID や相対パスを指定した場合、INVALID_PARAMETER エラーを返し保存しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_不正GUIDまたは相対パス指定_INVALID_PARAMETERを返し保存しない()
     {
@@ -549,6 +561,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist ツールでライブラリに存在しないトラック ID またはファイルパスを指定した場合、NOT_FOUND エラーを返し不完全なプレイリストを保存しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_存在しないトラック指定_NOT_FOUNDを返し不完全プレイリストを保存しない()
     {
@@ -584,6 +597,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist 実行中にリポジトリ例外やファイルロックタイムアウトが発生した場合、適切なエラーコードへ変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_リポジトリ例外またはロックタイムアウト発生時_適切なエラーコードを返し内部詳細を露出しない()
     {
@@ -628,6 +642,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// 実 JsonPlaylistRepository を用いて create_playlist で作成したプレイリストが playlists.json へ永続化され、別インスタンス（WPF 相当）および search_playlists から取得できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task CreatePlaylistAsync_実リポジトリ使用時_永続化され別インスタンスとsearch_playlistsから取得できる()
     {
@@ -710,6 +725,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// add_tracks_to_playlist ツールで trackIds と filePaths を併用した場合、既存曲の後に重複を除外して一括追加し統一応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AddTracksToPlaylistAsync_trackIdsとfilePaths指定_一括追加と重複スキップの統一応答を返す()
     {
@@ -750,6 +766,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// add_tracks_to_playlist ツールで不正パラメータ・存在しないプレイリスト・存在しないトラックを指定した場合に適切なエラーコードを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AddTracksToPlaylistAsync_異常系パラメータおよび未存在対象_適切なエラーコードを返す()
     {
@@ -787,6 +804,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// remove_tracks_from_playlist ツールで複数インデックスを指定した際、ずれなく削除され統一応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RemoveTracksFromPlaylistAsync_複数インデックス指定_ずれなく削除し統一応答を返す()
     {
@@ -821,6 +839,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// remove_tracks_from_playlist ツールで対象未指定・負数/範囲外インデックス・存在しないプレイリストを指定した場合に適切なエラーコードを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RemoveTracksFromPlaylistAsync_異常系パラメータおよび未存在プレイリスト_適切なエラーコードを返す()
     {
@@ -859,6 +878,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// reorder_playlist_track ツールで曲順を並び替えた際、変更後の順序で統一応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderPlaylistTrackAsync_有効インデックス指定_順序変更後のプレイリストを返す()
     {
@@ -890,6 +910,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// reorder_playlist_track ツールで負数・範囲外インデックス・未存在プレイリストを指定した場合に適切なエラーコードを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderPlaylistTrackAsync_異常系パラメータおよび未存在プレイリスト_適切なエラーコードを返す()
     {
@@ -928,6 +949,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// rename_playlist ツールで正常系・空名/長すぎ・未存在プレイリスト・内部例外発生時の応答と内部詳細非露出を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RenamePlaylistAsync_正常系および異常系とサービス例外_期待通りの応答を返す()
     {
@@ -991,6 +1013,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// 実 JsonPlaylistRepository を用いて add_tracks_to_playlist → reorder_playlist_track → remove_tracks_from_playlist → rename_playlist の一連の編集が原子的に永続化され、別インスタンス（WPF 相当）から整合した状態で読み込めることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task PlaylistEditTools_実リポジトリ使用時_追加並び替え削除名称変更が永続化されWPF互換読込できる()
     {
@@ -1059,6 +1082,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで playlistId を指定した場合、対象プレイリストが削除され削除結果 JSON が返ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_playlistId指定_プレイリストを削除し削除結果JSONを返す()
     {
@@ -1088,6 +1112,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで playlistId と playlistName の両方を指定した場合、playlistId が優先して削除されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_playlistIdとplaylistName両方指定_playlistIdを優先して削除する()
     {
@@ -1116,6 +1141,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで playlistName を指定し一意に一致した場合（大文字・小文字区別なし）、対象プレイリストを削除することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_playlistName一意一致_大文字小文字区別なしで削除し削除結果JSONを返す()
     {
@@ -1149,6 +1175,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで playlistName のみ指定した際に同名のプレイリストが複数存在する場合、誤削除を防ぐため削除を実行せず INVALID_PARAMETER を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_同名プレイリスト複数存在_削除を実行せずINVALID_PARAMETERを返す()
     {
@@ -1179,6 +1206,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで不正な GUID の playlistId と有効な playlistName を同時指定した場合、playlistName へフォールバックせず即座に INVALID_PARAMETER を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_不正playlistIdと有効playlistName同時指定_playlistNameへフォールバックせずINVALID_PARAMETERを返す()
     {
@@ -1207,6 +1235,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist ツールで両方未指定・不正 GUID・存在しない対象を指定した場合に適切なエラーコードを返し削除を実行しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_異常系パラメータおよび未存在対象_適切なエラーコードを返す()
     {
@@ -1250,6 +1279,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// delete_playlist 実行中にリポジトリ例外やファイルロックタイムアウトが発生した場合、適切なエラーコードへ変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePlaylistAsync_リポジトリ例外またはロックタイムアウト発生時_適切なエラーコードを返し内部詳細を露出しない()
     {
@@ -1295,6 +1325,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// 実 JsonPlaylistRepository を用いて delete_playlist で削除したプレイリストが playlists.json から永続的に削除され、別インスタンス（WPF 相当）および search_playlists に反映され、ライブラリ楽曲データへ副作用がないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task DeletePlaylistAsync_実リポジトリ使用時_削除が永続化され別インスタンスとsearch_playlistsに反映される()
     {
@@ -1373,6 +1404,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// プレイリストの作成・編集・削除ツール成功時に IPC 同期通知が呼び出されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task MutationTools_成功時_IPCプレイリスト同期通知が呼び出される()
     {
@@ -1486,6 +1518,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// WPF 本体未起動または IPC 通知失敗・例外時でも永続化および成功応答に影響しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_WPF未起動またはIPC例外発生時_永続化と成功応答に影響しない()
     {
@@ -1578,6 +1611,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// カスタム --data-dir 使用時は WPF 本体への IPC 同期通知をスキップすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsync_カスタムデータディレクトリ指定時_IPC同期通知をスキップする()
     {
@@ -1658,6 +1692,7 @@ public sealed class PlaylistToolsTests
     /// <summary>
     /// create_playlist および rename_playlist でトリム後 100 文字は成功し、101 文字は INVALID_PARAMETER（maxLength: 100）で拒否されることを検証します（#1014）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CreatePlaylistAsyncとRenamePlaylistAsync_名称文字数境界_トリム後100文字は成功し101文字はINVALID_PARAMETERを返す()
     {

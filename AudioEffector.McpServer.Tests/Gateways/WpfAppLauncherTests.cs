@@ -7,12 +7,12 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Gateways;
 
-[Trait("Category", "Integration")]
 public sealed class WpfAppLauncherTests
 {
     /// <summary>
     /// WpfAppPath 未指定時はベースディレクトリ配下の AudioEffector.exe を既定パスとして解決することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResolveExecutablePath_WpfAppPath未指定時_ベースディレクトリ配下のAudioEffectorExeを返す()
     {
@@ -30,6 +30,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// WpfAppPath 明示指定時は指定されたパスを解決することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResolveExecutablePath_WpfAppPath指定時_指定パスを返す()
     {
@@ -50,6 +51,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// MiniPlayer モード指定時に --mini-player 引数付きでプロセスを起動し IPC 準備完了後に launched=true, ipcReady=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_MiniPlayerモード指定時_MiniPlayer引数付きで起動しlaunchedTrueとipcReadyTrueを返す()
     {
@@ -84,6 +86,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// Normal モード指定時に --normal 引数付きでプロセスを起動し launched=true, ipcReady=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_Normalモード指定時_Normal引数付きで通常起動しlaunchedTrueとipcReadyTrueを返す()
     {
@@ -117,6 +120,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// すでに起動済みの場合に新規プロセスを起動せず、waitForReady=true では IPC 接続可能になるまで待機して alreadyRunning=true, ipcReady=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_すでに起動済みかつwaitForReadyTrueの場合_IPC準備完了まで待機しalreadyRunningTrueを返す()
     {
@@ -151,6 +155,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// すでに起動済みかつ waitForReady=true で IPC が応答しない場合、タイムアウトして TimeoutException をスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_すでに起動済みかつIPC未応答でwaitForReadyTrueの場合_TimeoutExceptionをスローする()
     {
@@ -171,6 +176,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 新規起動後に Mutex が確立されても IPC が応答しない場合、タイムアウトして TimeoutException をスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_Mutex確立後もIPCが応答しない場合_TimeoutExceptionをスローする()
     {
@@ -196,6 +202,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// waitForReady=true で IPC プローブが遅延成功する場合、プローブ成功までリトライ待機し ipcReady=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_IPCプローブが遅延成功する場合_待機後にipcReadyTrueを返す()
     {
@@ -223,6 +230,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// waitForReady=false の場合、準備完了を待たずに即座に launched=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_waitForReadyがFalseの場合_待機せず即座にlaunchedTrueを返す()
     {
@@ -249,6 +257,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// Mutex の確立が遅れている状態で waitForReady=false を 2 回連続で呼び出しても、起動中プロセス追跡により起動回数が 1 回に抑止されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_Mutex未確立のままwaitForReadyFalseで2回呼び出した場合_起動回数が1回になり2回目はalreadyRunningTrueを返す()
     {
@@ -282,6 +291,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 1 回目が waitForReady=false で起動直後の Mutex 未確立状態に 2 回目が waitForReady=true で呼ばれた場合、同じ起動に合流して IPC 準備完了まで待機することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_waitForReadyFalse直後にMutex未確立でwaitForReadyTrueを呼んだ場合_既存起動へ合流しIPC準備完了まで待機する()
     {
@@ -318,6 +328,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 追跡中の起動プロセスが終了した後は、次回呼び出しで再度新規起動できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_追跡中プロセス終了後に再呼び出しした場合_新規プロセスを起動する()
     {
@@ -347,6 +358,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 実行ファイルが存在しない場合に FileNotFoundException をスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_実行ファイル未存在時_FileNotFoundExceptionをスローする()
     {
@@ -365,6 +377,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 起動直後に子プロセスが終了した場合、InvalidOperationException をスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_起動したプロセスが準備完了前に終了した場合_InvalidOperationExceptionをスローする()
     {
@@ -385,6 +398,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 連続した並行呼び出しが発生した場合でも排他制御によりプロセスが多重起動されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAsync_並行呼び出し発生時_排他制御により多重起動されない()
     {
@@ -433,6 +447,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 独立した 2 つのランチャー（別 MCP サーバプロセス相当）から Mutex 未確立のまま waitForReady=false で同時呼び出しした場合、セッション調停により起動回数が 1 回となり 1 つだけ launched=true・もう 1 つは alreadyRunning=true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LaunchAsync_独立した2つのランチャーからMutex未確立でwaitForReadyFalse同時呼び出し時_起動回数が1回になり結果が一致する()
     {
@@ -504,6 +519,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 独立した 2 つのランチャーから Mutex 未確立のまま waitForReady=true で同時呼び出しした場合、起動回数が 1 回に調停され、両者ともエラーにならず ipcReady=true で完了することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LaunchAsync_独立した2つのランチャーからMutex未確立でwaitForReadyTrue同時呼び出し時_先行起動へ合流し両者ともipcReadyTrueで完了する()
     {
@@ -589,6 +605,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// 子プロセス生成直後に 1 回目の要求がキャンセルされても、セッション共有の起動記録が確定され、後続の別ランチャーが二重起動しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LaunchAsync_子プロセス生成直後にキャンセルされた場合_起動記録が確定され別ランチャーが二重起動しない()
     {
@@ -668,6 +685,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// SessionFileAppLaunchCoordinator の既定保存先ディレクトリが TMP/TEMP ではなく LocalApplicationData 配下の共通ディレクトリとなることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GetDefaultCoordinatorDirectory_既定保存先_LocalApplicationData配下の共通ディレクトリを返す()
     {
@@ -712,6 +730,7 @@ public sealed class WpfAppLauncherTests
     /// <summary>
     /// MCP サーバ側の単一インスタンス Mutex 名および起動引数定数が WPF 連携プロトコル契約値と一致することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 定数整合性_MCPサーバ側のMutex名と起動引数_プロトコル契約値と一致する()
     {

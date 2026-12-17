@@ -19,12 +19,12 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
-[Trait("Category", "Integration")]
 public sealed class LibraryToolsTests
 {
     /// <summary>
     /// search_tracks ツールでキーワード検索を実行した場合、タイトル・アーティスト・アルバムに大文字小文字を区別せず一致する楽曲の全メタデータ JSON を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_キーワード検索_一致した楽曲の全メタデータJSONを返す()
     {
@@ -94,6 +94,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks ツールで artist・album・genre・isFavoriteOnly の複合フィルタおよび limit・offset ページネーションが正しく適用されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_複合条件フィルタとページネーション_絞り込みとページ分割結果が正しく返る()
     {
@@ -145,6 +146,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks ツールで検索結果が 0 件の場合、totalCount=0・count=0・空配列 tracks を含む正常応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_検索結果0件_空配列とtotalCount0の正常応答を返す()
     {
@@ -173,6 +175,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks ツールで limit に許容範囲外の値を指定した場合、INVALID_PARAMETER エラーと範囲詳細を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
@@ -204,6 +207,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks ツールで offset に負数を指定した場合、INVALID_PARAMETER エラーを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(-1)]
     [InlineData(-100)]
@@ -232,6 +236,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks 実行中にリポジトリが未捕捉例外を送出した場合、INTERNAL_ERROR へ変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_リポジトリ例外発生時_INTERNAL_ERRORを返し内部詳細を露出しない()
     {
@@ -266,6 +271,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks 実行中にファイルロックタイムアウトが発生した場合、CONFLICT_LOCK_TIMEOUT へ変換されパスが露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_ファイルロックタイムアウト発生時_CONFLICT_LOCK_TIMEOUTを返す()
     {
@@ -290,6 +296,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_tracks が呼び出し元の CancellationToken をリポジトリへ伝播し、キャンセル時は OPERATION_CANCELLED を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchTracksAsync_キャンセル要求時_CancellationTokenを伝播しOPERATION_CANCELLEDを返す()
     {
@@ -316,6 +323,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// 実 JsonTrackRepository / JsonFavoriteRepository を使用し、別インスタンス経由で更新された最新トラックおよびお気に入り状態が再起動なしで検索に反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchTracksAsync_実リポジトリで外部更新発生時_最新トラックとお気に入り状態を反映して検索できる()
     {
@@ -377,6 +385,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// 実リポジトリ上で、お気に入り保存パスの曲が改題され別パスに旧メタデータ一致曲が存在する状態において、改題曲のお気に入り限定検索が 0 件を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchTracksAsync_実リポジトリで元パス改題曲と旧メタデータ一致曲が共存_改題曲のお気に入り限定検索が0件になる()
     {
@@ -452,6 +461,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// 空の一時データディレクトリとタグ付き MP4 を用い、ライブラリ同期経路（LibraryApplicationService.SyncLibraryTracksAsync）から別インスタンス MCP の search_tracks まで、追加・タグ更新（ID 維持）・削除・フォルダ切替が一貫して同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchTracksAsync_ライブラリ同期経路でタグ付きMP4をスキャン後_別インスタンスMCPからアーティスト名と曲名で検索でき更新削除フォルダ切替とID維持も同期される()
     {
@@ -600,6 +610,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_albums ツールで複合条件フィルタおよび includeTracks=true を指定した場合、決定論的 AlbumId と収録トラック一覧を含む JSON を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchAlbumsAsync_複合条件とincludeTracks有効_アルバムサマリと収録トラック一覧を返す()
     {
@@ -689,6 +700,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_albums ツールで includeTracks=false（既定値）を指定した場合、JSON 応答に tracks プロパティが含まれないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchAlbumsAsync_includeTracks無効_tracksプロパティが省略される()
     {
@@ -712,6 +724,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_albums ツールで検索結果が 0 件の場合、空配列と totalCount=0 の正常応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchAlbumsAsync_検索結果0件_空配列とtotalCount0の正常応答を返す()
     {
@@ -736,6 +749,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_albums ツールで limit・offset・year に範囲外の値を指定した場合、INVALID_PARAMETER エラーを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(0, 0, null, "limit")]
     [InlineData(201, 0, null, "limit")]
@@ -767,6 +781,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// search_albums 実行中に未捕捉例外が発生した場合、INTERNAL_ERROR に変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchAlbumsAsync_リポジトリ例外発生時_INTERNAL_ERRORを返し内部詳細を露出しない()
     {
@@ -799,6 +814,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// 実リポジトリ環境で favorites.json.lock が他プロセスにより保持されている状態でも、includeTracks=false の search_albums がロック競合せずアルバム概要を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SearchAlbumsAsync_includeTracks無効かつお気に入りロック保持中_ロック競合せずアルバム概要を返す()
     {
@@ -949,6 +965,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// set_track_favorite が WPF 未起動時でも trackId 指定でお気に入り登録・冪等再登録・解除を行い、favorites.json へプロセス間ロック付きで永続化することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTrackFavoriteAsync_WPF未起動時にtrackId指定_登録と冪等再実行と解除が永続化される()
     {
@@ -1024,6 +1041,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// set_track_favorite で既定データディレクトリかつ WPF 起動中の場合、IPC ゲートウェイ経由で実行・同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetTrackFavoriteAsync_既定ディレクトリかつWPF起動中_IPC経由で結果が返る()
     {
@@ -1067,6 +1085,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// set_track_favorite で既定データディレクトリかつ WPF 未起動（WPF_APP_NOT_RUNNING）の場合、ローカルの LibraryApplicationService へフォールバックして filePath 指定で登録できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetTrackFavoriteAsync_WPF未起動フォールバック時にfilePath指定_ローカル永続化が成功する()
     {
@@ -1113,6 +1132,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// set_track_favorite で対象未指定・不正 GUID・相対パスの場合に INVALID_PARAMETER エラーを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(null, null)]
     [InlineData("   ", "")]
@@ -1137,6 +1157,7 @@ public sealed class LibraryToolsTests
     /// <summary>
     /// set_track_favorite で存在しない trackId または存在しない filePath を指定した場合に NOT_FOUND / FILE_NOT_FOUND を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetTrackFavoriteAsync_未存在トラックや未存在ファイル指定時_対応エラーを返す()
     {

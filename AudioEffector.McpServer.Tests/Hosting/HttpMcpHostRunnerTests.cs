@@ -5,7 +5,7 @@ using AudioEffector.McpServer.Hosting;
 
 namespace AudioEffector.McpServer.Tests.Hosting;
 
-[Trait("Category", "Integration")]
+[Trait("Category", "Unit")]
 public sealed class HttpMcpHostRunnerTests
 {
     /// <summary>
