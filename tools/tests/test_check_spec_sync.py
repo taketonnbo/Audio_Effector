@@ -684,6 +684,13 @@ class SpecMapRegressionTests(unittest.TestCase):
         # Assert
         self.assertEqual(broken, [], f"ルート README.md に相対リンク切れが検出されました: {broken}")
 
+    def test_実リポジトリのルートAGENTS_mdにMarkdown相対リンク切れが0件であること(self) -> None:
+        # Arrange & Act
+        broken = check_spec_sync.validate_markdown_links(target_dirs=["AGENTS.md"])
+
+        # Assert
+        self.assertEqual(broken, [], f"ルート AGENTS.md に相対リンク切れが検出されました: {broken}")
+
     def test_実リポジトリの設計配下から設計外への相対リンクが0件であること(self) -> None:
         # Arrange & Act
         outside = check_spec_sync.validate_outside_spec_links()
@@ -1099,6 +1106,98 @@ class MarkdownLinkValidationTests(unittest.TestCase):
         self.assertEqual(ng_json["broken_links"][0]["source_file"], "README.md")
 
         # --link-dirs 明示指定時は README.md を含めない後方互換挙動を維持
+        self.assertEqual(res_scoped.returncode, 0, msg=res_scoped.stdout + res_scoped.stderr)
+        scoped_json = json.loads(res_scoped.stdout)
+        self.assertTrue(scoped_json["valid"])
+        self.assertEqual(scoped_json["target_dirs"], ["設計"])
+
+    def test_ルートAGENTS_mdの正常リンクとリンク切れが既定検証で検知されlink_dirs明示指定との互換性を維持すること(self) -> None:
+        # Arrange
+        self._write("Directory.Build.props", "<Project />\n")
+        self._write("設計/index.md", "# トップ\n")
+        self._write(
+            "設計/spec_map.json",
+            json.dumps({"mappings": []}, ensure_ascii=False),
+        )
+        self._write(
+            "AGENTS.md",
+            "\n".join([
+                "# Audio Effector — AI Agent Guide",
+                "- [ビルド設定](Directory.Build.props)",
+                "- [設計トップ](設計/index.md)",
+            ]) + "\n",
+        )
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act & Assert (正常ケース)
+        self.assertEqual(check_spec_sync.validate_markdown_links(repo_root=self.root), [])
+        self.assertEqual(check_spec_sync.validate_outside_spec_links(repo_root=self.root), [])
+        res_ok = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + res_ok.stderr)
+        ok_json = json.loads(res_ok.stdout)
+        self.assertTrue(ok_json["valid"])
+        self.assertIn("AGENTS.md", ok_json["target_dirs"])
+        self.assertEqual(ok_json["outside_spec_link_count"], 0)
+
+        # Arrange (AGENTS.md にリンク切れを追加)
+        self._write(
+            "AGENTS.md",
+            "\n".join([
+                "# Audio Effector — AI Agent Guide",
+                "- [ビルド設定](Directory.Build.props)",
+                "- [切れたルール](.agents/rules/存在しないルール.md)",
+            ]) + "\n",
+        )
+
+        # Act (既定検証および --link-dirs 明示指定)
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+        res_ng = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_scoped = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script_path),
+                "--repo-root",
+                str(self.root),
+                "--validate",
+                "--link-dirs",
+                "設計",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert
+        self.assertEqual(len(broken), 1)
+        self.assertEqual(broken[0]["source_file"], "AGENTS.md")
+        self.assertEqual(broken[0]["line"], 3)
+        self.assertEqual(broken[0]["target"], ".agents/rules/存在しないルール.md")
+        self.assertEqual(broken[0]["resolved_path"], ".agents/rules/存在しないルール.md")
+
+        self.assertEqual(res_ng.returncode, 1, msg=res_ng.stdout + res_ng.stderr)
+        ng_json = json.loads(res_ng.stdout)
+        self.assertFalse(ng_json["valid"])
+        self.assertEqual(ng_json["broken_link_count"], 1)
+        self.assertEqual(ng_json["broken_links"][0]["source_file"], "AGENTS.md")
+        self.assertEqual(ng_json["broken_links"][0]["line"], 3)
+        self.assertEqual(ng_json["outside_spec_link_count"], 0)
+
+        # --link-dirs 明示指定時は AGENTS.md を含めない後方互換挙動を維持
         self.assertEqual(res_scoped.returncode, 0, msg=res_scoped.stdout + res_scoped.stderr)
         scoped_json = json.loads(res_scoped.stdout)
         self.assertTrue(scoped_json["valid"])
