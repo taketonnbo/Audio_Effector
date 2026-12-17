@@ -67,7 +67,7 @@ flowchart TD
      3. **保存先変更時の UI リロード連動**: `AudioEffector/Presentation/ViewModels/MainViewModel.cs` のデータ保存先変更時リロード処理（`ReloadDataAfterDirectoryChange()`）へ、対象 ViewModel の `Refresh()` / 再読込呼び出しを追加する。
      4. **DI・並行書き込み回帰テスト**: `AudioEffector.Infrastructure.Tests/Repository/JsonRepositoryConcurrencyAndDiTests.cs` のカスタム `dataDirectory` テストおよび専用リポジトリテストへ検証ケースを追加する。
 2. [test_rules.md](../../rules/test_rules.md) に準拠したテストを追加・更新する（**単体テスト `[Trait("Category", "Unit")]` 先行 → 結合点がある場合は結合テスト `[Trait("Category", "Integration")]` 追加** の標準フローを順守）。
-   - **全テストクラスへの `Trait` 必須付与とシナリオ確認**: 追加・変更したテストクラス（または混在時の全テストメソッド）へ `[Trait("Category", "Unit")]` または `[Trait("Category", "Integration")]` を必須付与し、`python tools/check_test_traits.py --base "<BaseBranch>" --prefer-origin-base` で付与漏れ 0 件を確認する。結合点を追加・改修した場合は `tests/integration/` シナリオ（`scenario_index.md`・`scenarios/*.md`）の更新要否も確認する。
+   - **全テストクラスへの `Trait` 必須付与と古典学派基準の整合確認**: 追加・変更したテストクラス（または混在時の全テストメソッド）へ古典学派基準（[test_rules.md](../../rules/test_rules.md) Section 2.1）に沿って `[Trait("Category", "Unit")]` または `[Trait("Category", "Integration")]` を必須付与し、`python tools/check_test_traits.py --base "<BaseBranch>" --prefer-origin-base` で付与漏れ 0 件を確認する。
    - **既存テストファイルの追記優先ガード（上書き禁止）**: 編集前に対象テストファイルの存在を確認し、既存ファイルがある場合は `write_file(Overwrite: true)` による全体上書きを行わず、`edit_file` 等で既存テストケースを保全したまま追記・更新する。編集後に `git diff` で既存テストの誤欠落がないことを確認する。
 3. 仕様・UI・永続化・アーキテクチャ境界に変更が生じる場合は、[cldd_rules.md](../../rules/cldd_rules.md) に従い該当する **異本仕様書（As-Is）** の本文・表・図を実コードに合わせて直接同期する（必要に応じて [sync-specs](../sync-specs/SKILL.md) を参照）。
    - **確定済み原典（`設計/原典/`）の保護**: 実装ループ中に確定済み原典（`設計/原典/`）を直接変更してはならない（Gate 10 `tools/check_canon_guard.py` でブロック対象）。原典への新要件追加や既存要件の改定が必要と判断した場合は、[distill-canon](../distill-canon/SKILL.md) スキルで `設計/原典_draft/` へドラフト／RFC 提案を作成するか、人間レビュー用 Issue を起票して承認・確定を仰ぐ。
@@ -135,7 +135,7 @@ PR の全指摘が解消・完了（または安全停止）したタイミン�
 ## 完了チェックリスト
 - [ ] Phase 0 で Done 定義・対象ベースブランチ（通常は `develop`、Epic 子 Issue は統合ブランチ）を確定し、既定の専用ワークツリー（`.agent_worktrees/issue-<Issue番号>`）上で親リポジトリ直下に干渉せず作業した
 - [ ] 新規 JSON 永続化リポジトリ／データファイルを追加した場合、必須連動 4 点セット（動的パス解決・DI 登録／`DataDirectoryMigrationService.DefaultManagedFileNames`／`MainViewModel.ReloadDataAfterDirectoryChange()`／`JsonRepositoryConcurrencyAndDiTests` および専用リポジトリテスト）を漏れなく確認した
-- [ ] テストの追加・更新時に `[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` の必須付与（`check_test_traits.py` 合格）と結合点変更時の `tests/integration/` シナリオ要否を確認し、既存テストファイルは `edit_file` 等による追記優先で誤削除・上書きがないことを `git diff` 等で確認した
+- [ ] テストの追加・更新時に古典学派基準に沿った `[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` の必須付与（`check_test_traits.py` 合格）を確認し、既存テストファイルは `edit_file` 等による追記優先で誤削除・上書きがないことを `git diff` 等で確認した
 - [ ] Verifier 保護（テスト改ざん・基準緩和なし）と停止条件を順守した
 - [ ] 最終ゲートとして `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` が終了コード `0`（全 10 ゲート合格・Gate 10 原典保護含む）で通過し、`.agent_build/` が残留していない
 - [ ] パッケージ・外部モデル・外部素材の変更有無を確認し、`THIRD-PARTY-NOTICES.md` のライセンス記載更新要否（更新または更新不要の理由）を PR 本文へ明記した

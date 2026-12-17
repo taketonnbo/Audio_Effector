@@ -159,7 +159,7 @@ python tools/check_test_traits.py --base origin/<baseRefName>
    - **破壊的データ操作・警告文言の三点突合**: UI 仕様書・PR 本文・実 XAML 表示文言／確認ダイアログ文言（削除対象・削除非対象・復元不可の明記）が一致しているか。
 6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)、仕様書・ライセンス・原典保護の機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` / `check_canon_guard.py` へ委譲）:
    - **基本規約**: 5 テストプロジェクト 1 対 1 対称配置、`[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` の必須付与（`check_test_traits.py` で付与漏れ・無効値 0 件、かつ判定基準に沿った適切な区分であること）、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` 破棄、`WpfStaTestHelper` 利用（`test_rules.md` Section 1〜6.2）。
-   - **結合テスト・シナリオ整合確認**: 複数層・DI・永続化・IPC/MCP・実 WPF 描画などの結合点を改修する PR では、単体テスト先行に加えて結合テスト（`Category=Integration`）および `tests/integration/` シナリオ（`scenario_index.md` / `scenarios/*.md`）の追加・更新漏れがないか確認する。
+   - **単体・結合テスト区分整合確認（古典学派基準）**: 実ファイル I/O・永続化・実 UI 層（WPF `Window`/`UserControl`/`Dialog`・STA）・IPC/MCP・ネイティブ DLL/デバイス等のプロセス外依存・実 UI 境界を改修する PR では、単体テスト先行に加えて結合テスト（`Category=Integration`）の追加・更新漏れがないか、および各テストの `Category=Unit` / `Category=Integration` 判定が古典学派基準（`test_rules.md` Section 2.1）と整合しているか確認する。
    - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）:
      - WPF 実ホスト `Window` 検証（非同期コマンドの `CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox` 可視領域・自動スクロール、`Button.IsEnabled` 遷移、破壊的警告文言の `x:Name`＋`FindName` 検証）。
      - `MainViewModel` 変更時の DI フル登録経路＋一時 `DataDirectoryProvider` 隔離の非 DI フォールバック 2 経路テスト、新規 JSON リポジトリ追加時の `JsonRepositoryConcurrencyAndDiTests`＋専用リポジトリテスト。

@@ -21,7 +21,6 @@
 ### 主要ディレクトリ
 
 - `設計/`: CLDD 設計書（`原典/`〔Read-Only〕・`原典_draft/`・`基本設計/`・`詳細設計/`・`spec_map.json`）
-- `tests/integration/`: 結合テストシナリオ管理（`README.md`・`scenario_index.md`・`scenarios/*.md`、原典 ID `CN-*-*` 紐づけ）
 - `tests/system/`: Windows-MCP 実画面システムテスト規約・シナリオ管理・レポート仕様（[README.md](tests/system/README.md)）
 - `tools/`: `verify_loop.ps1`・ワークツリー管理・静的検証・Python テスト
 - `.agents/rules/`・`.agents/skills/`: 運用ルール正本（全 9）・スキル（全 17）

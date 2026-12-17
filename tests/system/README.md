@@ -12,7 +12,7 @@
 | テスト階層 | 配置場所 | 実行手段 | 主な検証対象 |
 | :--- | :--- | :--- | :--- |
 | **単体テスト** | `AudioEffector.*.Tests/` | `dotnet test`（xUnit + Moq） | ドメインロジック、ユースケース、ViewModel、リポジトリ単体の振る舞い |
-| **結合テスト** | `tests/integration/`（Epic #1073 で整備） | `dotnet test` / 自動ハーネス | 複数レイヤー・IPC・永続化・音声パイプライン間の結合動作 |
+| **結合テスト** | 各 `*.Tests` プロジェクト（`[Trait("Category", "Integration")]`） | `dotnet test --filter "Category=Integration"` | 実ファイル I/O・永続化・実 UI 層（WPF 描画/STA）・IPC/MCP・ネイティブ DLL/デバイス境界の結合動作 |
 | **システムテスト** | **`tests/system/`** | Windows-MCP × AI エージェント | 実ビルドした `AudioEffector.exe` の実画面レンダリング、UI 操作フロー、DPI 表示、ログ異常検知、原典要件の E2E 適合性 |
 
 ---
