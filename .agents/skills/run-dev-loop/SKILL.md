@@ -11,7 +11,7 @@ description: Issue 着手から実装・統合検証（tools/verify_loop.ps1）�
 - **必須ルール**: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md)（Verifier 保護・停止条件・ロールバック・コンテキスト分離・改善ループ・並列運用基準）、[cldd_rules.md](../../rules/cldd_rules.md)（原典保護・異本 As-Is 同期・校合原則）
 - **関連ルール**: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [build_rules.md](../../rules/build_rules.md), [test_rules.md](../../rules/test_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)
 - **連携ツール**: `tools/verify_loop.ps1`（全 10 ゲート）, `tools/worktree_manager.ps1`, `tools/sync_branch.ps1`, `tools/check_canon_guard.py`
-- **連携スキル**: `create-pr-from-issue`, `review-pr`, `address-pr-review`, `sync-specs`, `collate-specs`, `distill-canon`, `check-equivalence`, `generate-detailed-issue`（※公式 PR レビュー `review-pr` は独立サブエージェントまたは別セッションで実施）
+- **連携スキル**: `create-pr-from-issue`, `review-pr`, `address-pr-review`, `sync-specs`, `collate-specs`, `distill-canon`, `generate-detailed-issue`（※公式 PR レビュー `review-pr` は独立サブエージェントまたは別セッションで実施）
 
 ---
 
