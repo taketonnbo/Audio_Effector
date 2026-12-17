@@ -13,12 +13,12 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="LrcGenerationHelper"/> のパス解決・存在確認・フォーマット整形を検証する単体テストです
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class LrcGenerationHelperTests
 {
     /// <summary>
     /// ResolveDefaultLrcPath が楽曲ファイルと同階層・同名 .lrc パスを解決し、不正入力時は例外を送出することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResolveDefaultLrcPath_楽曲パスに応じて同名Lrcパスを返すこと()
     {
@@ -36,6 +36,7 @@ public sealed class LrcGenerationHelperTests
     /// <summary>
     /// LrcFileExists が実ファイルの存在有無および明示パス指定を正しく判定することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void LrcFileExists_既定パスおよび明示パスでファイル存在有無を正しく判定すること()
     {
@@ -80,6 +81,7 @@ public sealed class LrcGenerationHelperTests
     /// <summary>
     /// FormatDocument が ILrcParser 未指定時は既定フォーマッターで整形し、指定時は ILrcParser へ委譲することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void FormatDocument_パーサー有無に応じて既定整形またはILrcParser委譲を行うこと()
     {

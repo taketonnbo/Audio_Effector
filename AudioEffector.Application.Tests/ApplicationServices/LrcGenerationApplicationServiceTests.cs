@@ -15,12 +15,12 @@ using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Tests.ApplicationServices;
 
-[Trait("Category", "Integration")]
 public sealed class LrcGenerationApplicationServiceTests
 {
     /// <summary>
     /// テキスト事前検査で未対応拡張子および空ファイルが失敗 Result を返し、有効ファイルで検査結果が返ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task InspectLyricsTextAsync_未対応拡張子と空ファイルと有効ファイル_期待される成否を返す()
     {
@@ -49,6 +49,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 非 UTF-8 テキストの生成で変換未承諾時はエンジンを実行せず拒否し、承諾時は TextAlignment モードで生成成功することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GenerateLrcAsync_非Utf8ファイルの未承諾と承諾_未承諾は拒否し承諾時のみエンジンを実行する()
     {
@@ -78,6 +79,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 音声直接文字起こしモードがテキストファイルなしで AudioTranscription リクエストをエンジンへ委譲することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeAudioToLrcAsync_有効トラック_AudioTranscriptionモードで生成成功する()
     {
@@ -100,6 +102,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 生成処理中にキャンセルされた場合に OperationCanceledException がそのまま伝播することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeAudioToLrcAsync_キャンセル要求時_OperationCanceledExceptionを伝播する()
     {
@@ -118,6 +121,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// LRC 保存成功時に既定パスへ保存され、LyricsApplicationService のキャッシュ無効化および更新通知イベントが発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveLrcAsync_保存成功時_ファイル保存後にLyricsApplicationServiceへ更新通知を発行する()
     {
@@ -152,6 +156,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 既存ファイルがあり上書き未承諾で保存サービスが IOException を投げた場合に失敗 Result が返り通知が発行されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveLrcAsync_上書き未承諾でIOException発生時_失敗Resultを返し更新通知を発行しない()
     {
@@ -177,6 +182,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// GenerateLrcAsync に未対応拡張子ファイルを直接渡した場合にエンジンを実行せず失敗 Result を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GenerateLrcAsync_未対応拡張子ファイル_エンジンを実行せず失敗Resultを返す()
     {
@@ -196,6 +202,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// SaveLrcAsync で既定以外の別フォルダへ保存した場合に LyricsApplicationService のキャッシュ更新通知が発行されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveLrcAsync_既定パス以外の別保存先_ファイル保存は成功しキャッシュ更新通知は発行しない()
     {
@@ -222,6 +229,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 既定パスに既存 .lrc が存在する場合、LoadExistingLrcAsync が透過的に UTF-8 読み込み・パースし、LrcFile ソース付きドキュメントを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadExistingLrcAsync_既存Lrcファイルが存在する場合_パース済みLyricsDocumentを返す()
     {
@@ -276,6 +284,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 既定パスに .lrc が存在しない場合、LoadExistingLrcAsync が成功 Result(null) を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadExistingLrcAsync_既存Lrcファイルが存在しない場合_成功ResultでNullを返す()
     {
@@ -309,6 +318,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// 既存 .lrc ファイルが空または有効な歌詞行を含まない場合、LoadExistingLrcAsync が安全に失敗 Result を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData("")]
     [InlineData("   \r\n  ")]
@@ -348,6 +358,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// 既存 .lrc ファイルがタイムタグのないプレーン歌詞（IsSynced == false）または読み込み時 I/O 例外の場合、
     /// LoadExistingLrcAsync が安全に失敗 Result を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadExistingLrcAsync_非同期歌詞および読み込み例外発生時_失敗Resultを返す()
     {
@@ -399,6 +410,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// 未ラップの英語・システム例外がエンジンから直接到達しても生メッセージを露出せず、
     /// ロガーへ記録したうえで日本語メッセージへ正規化し、既存日本語ドメインメッセージやラップ済み例外は維持することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeAudioToLrcAsync_未ラップ英語例外とラップ済み例外とドメイン例外_期待されるメッセージとログ出力になる()
     {
@@ -453,6 +465,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// SaveLrcAsync で外部ドライブの書き込み保護・取り外し・空き容量不足が発生した場合に、
     /// 生の英語 OS メッセージやドライブパスを露出せず分かりやすい日本語案内を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("AccessDenied", LrcGenerationErrorMessageResolver.SAVE_LRC_ACCESS_DENIED_MESSAGE)]
     [InlineData("UsbRemoved", LrcGenerationErrorMessageResolver.SAVE_LRC_IO_ERROR_MESSAGE)]
@@ -489,6 +502,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// DownloadModelAsync でネットワーク障害・タイムアウトが発生した際に生英語を連結せず日本語案内を返し、
     /// ユーザーキャンセル時は OperationCanceledException をそのまま伝播することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DownloadModelAsync_ネットワーク障害とタイムアウトとユーザーキャンセル_適切に処理する()
     {
@@ -526,6 +540,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// <summary>
     /// InspectLyricsTextAsync・SelectModel・SetCustomModelPath で英語生例外が発生しても露出させず日本語案内を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task テキスト検査とモデル選択_英語システム例外発生時_生メッセージを露出しない()
     {
@@ -561,6 +576,7 @@ public sealed class LrcGenerationApplicationServiceTests
     /// モデル未配置・テキスト未存在・カスタムモデル未存在・未対応モデル識別子・PathTooLongException の各経路で、
     /// 既存の日本語ドメインメッセージ保持およびパス長超過専用メッセージへの分類が機能することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task 各公開メソッド_モデル未配置とテキスト未存在とモデル選択とPathTooLong_期待される日本語メッセージを返す()
     {

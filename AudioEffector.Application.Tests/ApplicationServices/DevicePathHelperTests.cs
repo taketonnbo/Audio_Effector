@@ -11,7 +11,7 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// <see cref="DevicePathHelper"/> のパス解決・ルート境界判定・保存ファイル名正規化を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
+[Trait("Category", "Unit")]
 public sealed class DevicePathHelperTests
 {
     /// <summary>
