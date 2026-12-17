@@ -18,7 +18,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="FavoritesViewModel"/> の検索・ソート・再生・リアルタイム同期・Empty State・破棄動作を検証する単体テスト。
 /// </summary>
-[Trait("Category", "Integration")]
 public class FavoritesViewModelTests
 {
     private static (LibraryViewModel Library, Mock<IAudioService> AudioMock, List<FavoriteTrackEntry> StoredFavorites) CreateTestContext(
@@ -96,6 +95,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// お気に入り楽曲のみが抽出され、連番・サマリー・Empty Stateが正しく構築されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshTracks_お気に入り楽曲あり_お気に入りのみ抽出され連番とサマリーが更新されること()
     {
@@ -123,6 +123,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 検索フィルタとお気に入り0件時・検索結果0件時のEmpty State出し分けを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SearchKeyword_フィルタ適用とクリア_一致曲のみ表示されEmptyStateが適切に切り替わること()
     {
@@ -155,6 +156,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// お気に入りが 0 件の場合に未登録用の Empty State テキストが表示されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshTracks_お気に入り0件_未登録用のEmptyStateが表示されること()
     {
@@ -176,6 +178,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// ソート項目および昇降順切替コマンドにより並び順が正しく反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Sort_タイトルおよび昇降順切替_表示順序が正しく更新されること()
     {
@@ -201,6 +204,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 一括再生・シャッフル再生・個別再生・キュー追加・LRC生成イベントが正しく発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlaybackCommands_一括再生と個別操作_AudioServiceおよびイベントが正しく呼び出されること()
     {
@@ -248,6 +252,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 他画面からのお気に入り追加・解除がリアルタイムに反映され、Dispose後は更新されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void FavoriteToggled_リアルタイム同期およびDispose後抑止_正しく反映されること()
     {
@@ -282,6 +287,7 @@ public class FavoritesViewModelTests
     /// 非表示状態（IsActiveView = false）でお気に入り変更が発生した場合は再構築を遅延し、
     /// 表示遷移時（IsActiveView = true）に 1 回のみ最新一覧が反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void IsActiveView_非表示中の変更_再構築を遅延し表示遷移時に1回だけ一括反映されること()
     {
@@ -312,6 +318,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 実 FavoritesView に FavoritesViewModel をバインドした際に、XAML バインディングエラーが 0 件であることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void FavoritesView_実ビューへのバインド_バインディングエラーが0件であること()
     {
@@ -402,6 +409,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// SortByColumnCommand に 6 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("Title", "タイトル")]
     [InlineData("Artist", "アーティスト")]
@@ -446,6 +454,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 現在ソート中の同一カラムを SortByColumnCommand で再クリックした際、昇順と降順が交互に切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortByColumnCommand_同一カラム再クリック時_昇順と降順が交互に切り替わる()
     {
@@ -479,6 +488,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// 降順ソート中に別カラムへ切り替えた際、昇順へリセットされつつ FilteredTracks の再構築が 1 回のみ実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortByColumnCommand_降順から別カラムへ切替時_昇順へリセットされ再構築が1回のみ実行される()
     {
@@ -506,6 +516,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// SortByColumnCommand に未知キー・空文字・null が渡された場合、例外を送出せず既存のソート状態を維持することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -537,6 +548,7 @@ public class FavoritesViewModelTests
     /// <summary>
     /// FavoritesView の列ヘッダーボタン操作によりソート基準・方向インジケーターおよびツールバー SortComboBox が連動することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void FavoritesView_列ヘッダーボタン操作時_ソート状態とインジケーターおよびSortComboBoxが連動する()
     {
@@ -620,6 +632,7 @@ public class FavoritesViewModelTests
     /// お気に入り一覧にオフライン楽曲が含まれ、オフライン楽曲への単曲再生・キュー追加・プロパティ・ファイル場所参照・LRC生成が抑止され、
     /// 一括再生／シャッフル再生時は利用可能楽曲のみ対象となり、オフライン楽曲のお気に入り解除は引き続き可能であることを検証します（CN-LIB-INV-004）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OfflineFavoriteTracks_一覧含有と操作ガードおよび一括再生フィルタとお気に入り解除_CN_LIB_INV_004を満たすこと()
     {

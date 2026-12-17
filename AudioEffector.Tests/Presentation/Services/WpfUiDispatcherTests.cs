@@ -10,12 +10,12 @@ namespace AudioEffector.Tests.Presentation.Services;
 /// <summary>
 /// <see cref="WpfUiDispatcher"/> のUIスレッドマーシャリング・シャットダウン保護・ヘッドレスフォールバック動作を検証するテストクラス
 /// </summary>
-[Trait("Category", "Unit")]
 public sealed class WpfUiDispatcherTests
 {
     /// <summary>
     /// UIスレッドと同一スレッドから Invoke を呼び出した場合、同一スレッドで直接実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void Invoke_同一UIスレッドから呼び出した場合_同一スレッドで直接実行されること()
     {
@@ -57,6 +57,7 @@ public sealed class WpfUiDispatcherTests
     /// <summary>
     /// バックグラウンドスレッドから Invoke および BeginInvoke を呼び出した場合、UIスレッド（Dispatcherスレッド）へマーシャリングされて実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task InvokeとBeginInvoke_別スレッドから呼び出した場合_UIスレッドへマーシャリング実行されること()
     {
@@ -101,6 +102,7 @@ public sealed class WpfUiDispatcherTests
     /// <summary>
     /// Dispatcher が null（ヘッドレス・単体テスト環境）の場合、Invoke は直接実行され BeginInvoke は Task.Run へフォールバックして非同期実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task InvokeとBeginInvoke_Dispatcherがnullの場合_直接実行およびTaskRunフォールバックすること()
     {
@@ -129,6 +131,7 @@ public sealed class WpfUiDispatcherTests
     /// <summary>
     /// Dispatcher がシャットダウン済みの場合、BeginInvoke は安全に破棄（no-op）され、Invoke は直接実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void BeginInvokeとInvoke_Dispatcherシャットダウン済みの場合_BeginInvokeは破棄されInvokeは直接実行されること()
     {

@@ -21,7 +21,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// DeviceManagerViewModel のアルバム読込・削除・PC逆転送・ダイアログ連携の振る舞いを検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class DeviceManagerViewModelTests
 {
     private static DataTransferApplicationService CreateDataTransferService(
@@ -62,6 +61,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// ファイルシステム上の複数フォルダ結合アルバムをLoadAlbumsAsyncで読み込んだ際、全スキャン後に各アルバム内トラックが楽曲順へ整列されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadAlbumsAsync_ファイルシステム上の複数フォルダ結合アルバム読込時_楽曲順へ整列されること()
     {
@@ -125,6 +125,7 @@ public sealed class DeviceManagerViewModelTests
     /// 既存同名ファイルは上書きされずスキップされ、1 曲欠落エラー時も残り曲が継続取り込みされ、
     /// 結果サマリ通知および PC ライブラリ自動再反映コールバックが発火することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAlbumAsync_ファイルシステム機器からライブラリ配下へ逆転送時_重複スキップとエラー継続のうえライブラリ自動反映されること()
     {
@@ -203,6 +204,7 @@ public sealed class DeviceManagerViewModelTests
     /// 登録済み PC ライブラリフォルダ以外の保存先へ曲単位で逆転送した場合、
     /// ファイルは正しくコピーされる一方でライブラリ自動再反映コールバックは発火しないことを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTrackAsync_ライブラリフォルダ外へ曲単位逆転送時_取り込み成功しライブラリ再反映は発火しないこと()
     {
@@ -267,6 +269,7 @@ public sealed class DeviceManagerViewModelTests
     /// MTP デバイスからのアルバム逆転送中に 2 曲目のダウンロードでキャンセル要求した場合、
     /// 1 曲目は正常保存され、2 曲目の不完全ファイルは残らず WasCancelled=true のサマリが通知されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAlbumAsync_MTP機器からの逆転送中にキャンセル時_不完全ファイルが残らずキャンセルサマリが通知されること()
     {
@@ -351,6 +354,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// MTP 逆転送中にデバイス切断が発生した場合、回復不能エラーとして安全に中断され不完全ファイルが残らないことを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTracksToPcAsync_MTP切断発生時_回復不能エラーで安全中断され不完全ファイルが残らないこと()
     {
@@ -415,6 +419,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// FileSystem 逆転送で転送元ルートが開始前に不在または途中で消失した場合、回復不能エラーとして安全中断されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTracksToPcAsync_FileSystem転送元ルート不在時_回復不能エラーで安全中断されること()
     {
@@ -512,6 +517,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// FileSystem 逆転送の途中でキャンセルした場合、2 曲目の不完全ファイルが残らず WasCancelled=true で安全終了することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTracksToPcAsync_FileSystem逆転送途中キャンセル時_不完全ファイルが残らないこと()
     {
@@ -579,6 +585,7 @@ public sealed class DeviceManagerViewModelTests
     /// CancelImport(suppressResultDialog: true) を呼び出した場合、結果通知およびライブラリ再反映が抑止され、
     /// ActiveImportTask で進行中バックグラウンドタスクの完了を追跡できることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task CancelImport_抑止フラグ有効時_結果通知とライブラリ再反映が抑止されActiveImportTaskで完了追跡できること()
     {
@@ -808,6 +815,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// トラック削除確認ダイアログで「いいえ」を選択した場合、日本語の破壊的操作確認が表示されファイルと一覧が保持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ExecuteDeleteTrackAsync_確認ダイアログでいいえ選択時_ファイルも一覧も削除されないこと()
     {
@@ -862,6 +870,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// トラック削除確認ダイアログで「はい」を選択した場合、ファイルおよび一覧から削除されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ExecuteDeleteTrackAsync_確認ダイアログではい選択時_ファイルと一覧が削除されること()
     {
@@ -915,6 +924,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// アルバム削除確認ダイアログで「いいえ」を選択した場合、日本語確認が表示されアルバムが削除されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ExecuteDeleteAlbum_確認ダイアログでいいえ選択時_アルバムが削除されないこと()
     {
@@ -967,6 +977,7 @@ public sealed class DeviceManagerViewModelTests
     /// <summary>
     /// PC 逆転送が失敗・スキップ 0 件で完全成功した場合、結果ダイアログを開かず IToastService.ShowSuccess で通知されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ExecuteImportTrackAsync_完全成功かつIToastService注入時_Successトーストが発行されること()
     {
@@ -1030,6 +1041,7 @@ public sealed class DeviceManagerViewModelTests
     /// 起動時 LoadAlbumsAsync では GetFiles を呼び出さず、Expander 展開時にのみ対象アルバムの GetFiles が1回呼ばれ、
     /// 再展開時はキャッシュ再利用され、空フォルダ展開時は 0 曲として確定することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LoadAlbumsAsync_展開時オンデマンド読込とキャッシュ再利用および空フォルダ確定が正しく機能すること()
     {
@@ -1110,6 +1122,7 @@ public sealed class DeviceManagerViewModelTests
     /// 未展開（未読み込み）のままアルバム削除を実行した場合でも、対象アルバムフォルダおよび
     /// 空になった親アーティストフォルダが安全に削除されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ExecuteDeleteAlbum_未展開アルバム削除時_アルバムフォルダと空の親アーティストフォルダが削除されること()
     {
@@ -1158,6 +1171,7 @@ public sealed class DeviceManagerViewModelTests
     /// 未展開（未読み込み）のアルバムに対して PC 逆取り込み（ImportAlbumAsync）を実行した場合、
     /// 直前にオンデマンド読み込みが行われて正常にインポートされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAlbumAsync_未展開アルバム指定時_直前にオンデマンド読込して正常に逆取り込みされること()
     {
@@ -1218,6 +1232,7 @@ public sealed class DeviceManagerViewModelTests
     /// アルバム展開時のオンデマンド読み込みで GetFiles() が失敗した場合、エラーダイアログが表示され
     /// IsTracksLoaded が false のまま維持され、再展開によりリトライ成功することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LoadAlbumsAsync_展開時GetFiles失敗時にエラー通知され再展開でリトライ成功すること()
     {
@@ -1288,6 +1303,7 @@ public sealed class DeviceManagerViewModelTests
     /// クライアント一時未解決（client == null による同期完了経路）で展開読み込みが終了した場合でも
     /// 進行中タスク辞書に完了済みタスクが残留せず、復旧後の再展開で正常読み込みできることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task EnsureAlbumTracksLoadedAsync_クライアント解決失敗で同期終了しても再読込不能にならず復旧後に取得できること()
     {
@@ -1342,6 +1358,7 @@ public sealed class DeviceManagerViewModelTests
     /// 折りたたみ詳細エリアに元の例外詳細が渡されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteTrackAndAlbum_英語生例外発生時_本文に生英語を露出せず日本語メッセージと詳細を渡すこと()
     {

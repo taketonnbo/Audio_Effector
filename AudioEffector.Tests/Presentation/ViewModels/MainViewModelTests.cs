@@ -30,7 +30,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="MainViewModel"/> における右側タブの歌詞表示トグル・最大化モード連動・右側タブ開閉連動を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class MainViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher
@@ -158,6 +157,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// 楽曲未再生時は右上の拡大／縮小コマンドおよび3タブ切替がガードされ、右側拡張領域を開けないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleAlbumViewSizeModeCommand_楽曲未再生時の場合_コンパクト拡張領域を開けないこと()
     {
@@ -183,6 +183,7 @@ public sealed class MainViewModelTests
     /// 楽曲再生中に右上の拡大／縮小ボタンでコンパクト表示へ切り替えると既定で歌詞タブが開き、
     /// 3タブ（歌詞・ダッシュボード・タグ）を排他的に切り替えられることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectRightExtensionTabCommand_楽曲再生中にコンパクト表示へ切替時_3タブが排他的に切り替わりIsActiveViewが連動すること()
     {
@@ -239,6 +240,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// 右側プレイリストの右クリックメニューから、再生中以外の曲を対象にダッシュボード・タグ・LRCエディタへ直接遷移できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void プレイリスト右クリック導線_再生中以外の曲を指定した場合_ダッシュボードおよびタグとLRCエディタへ対象曲付きで遷移できること()
     {
@@ -290,6 +292,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// タグタブでピン留め中の楽曲自身が再生開始された場合、ピン留めが自動解除され後続の別楽曲遷移へ自然に追従することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OpenTrackTags_ピン留め中の楽曲が再生開始され次曲へ遷移した場合_ピン留めが自動解除され次曲へ追従すること()
     {
@@ -322,6 +325,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// SmartTagsView 内の ReturnToPlayingTrackCommand を直接実行した場合でも、MainViewModel 側の TagsTargetTrack 状態が同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SmartTagsReturnToPlayingTrackCommand_直接実行時_MainViewModelのタグ対象状態も同期解除されること()
     {
@@ -346,6 +350,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// 右側タブ閉鎖時は選択タブを保持したまま Lyrics.IsActiveView / ListeningStats.IsActiveView が false になり、再展開時に復帰することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void IsRightPanelOpen_拡張パネル表示中に右側タブを閉鎖および再展開した場合_選択タブ維持のままIsActiveViewが連動すること()
     {
@@ -378,6 +383,7 @@ public sealed class MainViewModelTests
     /// 最大化モードかつ右側タブ閉鎖状態から OpenLrcGenerator を呼ぶと右側タブ展開・LRC 生成表示され、
     /// 戻る操作で歌詞タブ、閉じる操作で最大化表示へ戻ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OpenLrcGenerator_最大化状態から展開し歌詞へ戻るおよび閉鎖_期待通り排他切替と最大化復帰すること()
     {
@@ -483,6 +489,7 @@ public sealed class MainViewModelTests
     /// 同一楽曲で自動文字起こし→保存→歌詞表示へ戻る→Lyrics.RequestGenerateLrcCommand で再起動した際に、
     /// LrcGenerator.IsInputState が true となりテキスト生成と自動文字起こしの双方を再開できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task OpenLrcGenerator_自動文字起こし保存後に歌詞パネルのLRC生成コマンドで再起動_入力状態へ復帰しテキスト生成と自動文字起こしを再開できること()
     {
@@ -549,6 +556,7 @@ public sealed class MainViewModelTests
     /// 既存 .lrc ファイルが存在する楽曲に対して歌詞パネルの RequestGenerateLrcCommand から開いた場合、
     /// LRC 編集画面（IsPreviewState == true）がメイン表示され、「↺ 再生成」操作時のみ入力画面へ遷移してテキスト生成・自動文字起こしを再開できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task OpenLrcGenerator_既存Lrcが存在する楽曲を歌詞パネルから再起動_編集画面をメイン表示し再生成押下時のみ入力画面へ遷移すること()
     {
@@ -630,6 +638,7 @@ public sealed class MainViewModelTests
     /// プレイリスト詳細表示中にデータ保存先変更で ReloadDataAfterDirectoryChange が実行された際、
     /// 新ディレクトリに存在しない旧プレイリストがクリアされプレイリスト一覧画面へ安全遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async System.Threading.Tasks.Task ReloadDataAfterDirectoryChange_プレイリスト詳細表示中に新フォルダへ切替時_不在プレイリストをクリアして一覧へ戻ること()
     {
@@ -727,6 +736,7 @@ public sealed class MainViewModelTests
     /// CurrentViewType を ListeningStats へ切り替えた際に LibraryStats.IsActiveView が連動し、
     /// 存在しないアーティストへの遷移要求時は Artists 画面へ誤遷移せず存在アーティスト時のみ遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void LibraryStats統合_ビュー切替およびアーティスト遷移時_IsActiveView連動と未存在アーティスト遷移ガードが機能すること()
     {
@@ -765,6 +775,7 @@ public sealed class MainViewModelTests
     /// DI 構成で ListeningStatsApplicationService.ResetAllStats() を実行した際、
     /// StatsReset イベント単一経路により最近再生した曲・右側リスニング統計・左側ライブラリ統計の 3 画面すべてが即座に空状態へ同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void StatsReset同期_DI構成でResetAllStats実行時_最近再生した曲および左右統計ビューが即座に空状態へ同期されること()
     {
@@ -875,6 +886,7 @@ public sealed class MainViewModelTests
     /// Recent・ListeningStats・LibraryStats が単一のリポジトリおよび ListeningStatsApplicationService を共有し、
     /// ResetAllStats 実行時に 3 画面すべてが即座に空状態へ同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void StatsReset同期_フォールバック生成経路でResetAllStats実行時_共有インスタンス経由で3画面すべてが空状態へ同期されること()
     {
@@ -949,6 +961,7 @@ public sealed class MainViewModelTests
     /// AutoPlayNextAlbum が有効（既定 true）かつリピート OFF の状態でアルバム再生が終了した際、
     /// 次のアルバムが再生キューへ設定され再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void PlaylistEnded_AutoPlayNextAlbumが有効の場合_次のアルバムが再生キューに追加され再生開始されること()
     {
@@ -1043,6 +1056,7 @@ public sealed class MainViewModelTests
     /// AutoPlayNextAlbum が無効（false）の状態でアルバム再生が終了した際、
     /// 次のアルバムへ移行せず再生キュー追加・再生開始が行われないこと、および設定再同期により挙動が切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void PlaylistEnded_AutoPlayNextAlbumが無効および設定切替時_無効時は停止を維持し有効化後に次アルバムへ移行すること()
     {
@@ -1173,6 +1187,7 @@ public sealed class MainViewModelTests
     /// タブ背景設定がタブ切替（共通設定・個別設定・AlbumDetail からの親タブ継承）・カスタム画像読み込み（Freeze 済み＆破損/不存在フォールバック）・
     /// アルバムアート追従・リアルタイム反映に対して正しく動作することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task タブ背景設定_タブ切替カスタム画像およびアルバムアート追従時_有効背景が正しく解決および安全フォールバックされること()
     {
@@ -1359,6 +1374,7 @@ public sealed class MainViewModelTests
     /// 連続したタブ切替や設定変更によって古い非同期背景読み込みが後から完了した場合でも、
     /// 世代番号ガードにより最新タブの背景状態が上書きされないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task タブ背景設定_連続タブ切替で古い非同期読み込みが遅延完了する場合_世代番号ガードで最新状態を維持すること()
     {
@@ -1498,6 +1514,7 @@ public sealed class MainViewModelTests
     /// RunOnUiThreadAsync にシャットダウン済みの Dispatcher が渡された場合、
     /// ワーカースレッド等からアクションを実行せず安全にスキップすることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RunOnUiThreadAsync_シャットダウン済みDispatcher指定時_アクションを実行せず安全にスキップすること()
     {
@@ -1527,6 +1544,7 @@ public sealed class MainViewModelTests
     /// MainViewModel 起動直後は非表示サブ ViewModel の IsActiveView および Playlist 初回ロードが未実行であり、
     /// CurrentViewType 切替に連動して各画面の IsActiveView と Playlist 遅延読み込みが動作することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async System.Threading.Tasks.Task CurrentViewType_ビュー切替時_AllSongsとArtistsとRecentのIsActiveViewとPlaylist遅延ロードが連動すること()
     {
@@ -1634,6 +1652,7 @@ public sealed class MainViewModelTests
     /// お気に入りタブ（ViewType.Favorites）およびプレイリスト内楽曲（ViewType.PlaylistTracks）切替時に、
     /// 個別設定 → すべてのタブ共通設定の優先順で CurrentTabBackgroundImageSource / IsTabBackgroundVisible が反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task タブ背景設定_お気に入りおよびプレイリスト内楽曲タブ切替時_個別設定から全体共通設定の優先順で反映されること()
     {
@@ -1794,6 +1813,7 @@ public sealed class MainViewModelTests
     /// ToggleSidebarPinCommand 実行時に IsSidebarPinned が切り替わり設定へ永続化され、
     /// 次回 MainViewModel 初期化時に永続化済み状態が復元されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ToggleSidebarPinCommand_実行および再初期化時_IsSidebarPinnedが永続化および復元されること()
     {
@@ -1893,6 +1913,7 @@ public sealed class MainViewModelTests
     /// SetSidebarModeCommand による直接切替、常時閉（PinnedCollapsed）状態での Zen Mode 退避・復元、
     /// および ResetLayout による AutoExpand への永続リセットを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void SetSidebarModeCommand_ZenModeおよびResetLayout_常時閉モードの直接切替と退避復元およびリセットが正しく動作すること()
     {
@@ -1986,6 +2007,7 @@ public sealed class MainViewModelTests
     /// ヘッダー右上のクイックレイアウトトグルが使用する各コマンド（サイドバー固定・スペクトラム・右パネル・再生キュー）を実行した際、
     /// 対応状態プロパティが正しく反転し、右パネル開閉連動（IsRightExtensionAreaVisible）も維持されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void クイックレイアウトトグルコマンド_各ペイン切替実行時_状態プロパティと右パネル連動が正しく動作すること()
     {
@@ -2068,6 +2090,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// ToggleAlwaysOnTopCommand 実行時に IsAlwaysOnTop が反転し AppSettings へ永続化されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ToggleAlwaysOnTopCommand_実行時_最前面表示フラグが反転しAppSettingsへ保存されること()
     {
@@ -2113,6 +2136,7 @@ public sealed class MainViewModelTests
     /// ResetLayoutCommand 実行時に各ペイン開閉状態・幅・スペクトラム表示・パンくず表示が初期値へリセットされ、
     /// LayoutResetRequested イベントが発火することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ResetLayoutCommand_ペイン展開後に実行時_初期状態へ戻りLayoutResetRequestedが発火すること()
     {
@@ -2163,6 +2187,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// ToggleThemeCommand 実行時に Dark と Light が交互に切り替わり、AppSettings への保存とテーマ適用フックが呼ばれることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ToggleThemeCommand_実行時_DarkとLightが切り替わり設定保存とテーマ適用が行われること()
     {
@@ -2213,6 +2238,7 @@ public sealed class MainViewModelTests
     /// メニューコマンド（コマンドパレット・ミニプレイヤー・終了・パンくず切替・データ保存先フォルダ・MCP状態表示）が
     /// 各フックおよび状態プロパティと正しく連動することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void 上部メニューコマンド_各アクション実行時_フックイベントと状態更新が正しく動作すること()
     {
@@ -2280,6 +2306,7 @@ public sealed class MainViewModelTests
     /// ShowMcpServerStatusCommand 実行時に McpServerStatusDialog 用スナップショット（稼働状態・IPC パイプ名・
     /// 既定起動モード・データ保存先）が構築され、更新コールバック実行で最新状態と StatusBar 表示が同期されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ShowMcpServerStatusCommand_専用ダイアログ表示と更新コールバック実行時_スナップショット構築とステータスバー同期が行われること()
     {
@@ -2346,6 +2373,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// IsBreadcrumbVisible の初期値が AppSettings.IsBreadcrumbBarVisible から復元され、トグル切替時に設定へ永続化されて BreadcrumbBar へ連動することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void IsBreadcrumbVisible_設定読み込みとトグル切替時_AppSettingsへ永続化されBreadcrumbBarへ連動すること()
     {
@@ -2387,6 +2415,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// MainViewModel 経由でアルバム詳細へ遷移した際に BreadcrumbBar が 3 階層へ追従し、親階層クリックでアルバム一覧へ戻れることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void BreadcrumbBar_MainViewModelのアルバム詳細遷移時_階層追従と親クリック戻りが連動すること()
     {
@@ -2435,6 +2464,7 @@ public sealed class MainViewModelTests
     /// Zen Mode の開始から終了までを往復した際、開始前の全ペイン状態（サイドバー固定・右パネル・最大化/拡張タブ・再生キュー・スペクトラム・パンくず）が
     /// 完全に復元され、ユーザーの永続サイドバー固定設定およびパンくず表示設定も破壊されないことを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ToggleZenModeCommand_開始と終了を往復した場合_退避した全ペイン状態が完全に復元されること()
     {
@@ -2510,6 +2540,7 @@ public sealed class MainViewModelTests
     /// すでに Zen Mode 有効中に EnterZenMode を再呼び出ししても初回退避スナップショットが上書きされず、
     /// 終了時に初回開始前のペイン状態へ復帰できることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void EnterZenMode_すでにZenMode有効時に再呼び出しした場合_初回退避スナップショットが上書きされないこと()
     {
@@ -2556,6 +2587,7 @@ public sealed class MainViewModelTests
     /// ApplyLayoutPresetCommand に鑑賞モード・歌詞/タグ編集モード・初期レイアウトを適用した際、
     /// それぞれの仕様通りのペイン構成へ一括切替され、Zen Mode 中であれば解除されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ApplyLayoutPresetCommand_各レイアウトプリセット適用時_仕様通りのペイン構成へ一括切替されること()
     {
@@ -2633,6 +2665,7 @@ public sealed class MainViewModelTests
     /// 楽曲未再生時に Editing プリセットを適用しても例外を発生させず、
     /// 既存の拡張領域未再生ガードを尊重しつつサイドバー固定・右パネル開・スペクトラム閉が適用されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ApplyLayoutPreset_楽曲未再生時にEditing適用時_ガードを尊重しつつペイン構成が適用されること()
     {
@@ -2673,6 +2706,7 @@ public sealed class MainViewModelTests
     /// コマンドパレットのコマンドモード（&gt;）から Zen Mode 切替および各レイアウトプリセット（Listening / Editing / Default）が
     /// 検索・実行できることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void CommandPalette_コマンドモード実行時_ZenModeとレイアウトプリセット3種が検索および実行できること()
     {
@@ -2725,6 +2759,7 @@ public sealed class MainViewModelTests
     /// Zen Mode 中から Listening / Editing プリセットを直接適用した場合、Zen Mode による一時非表示の副作用を受けていた
     /// IsBreadcrumbVisible が退避前の状態へ復元され、開始前から非表示だった場合は非表示を維持することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ApplyLayoutPreset_ZenMode中からListeningおよびEditing適用時_パンくず表示が退避前の状態へ復元されること()
     {
@@ -2778,6 +2813,7 @@ public sealed class MainViewModelTests
     /// サイドバー固定（IsSidebarPinned=true）の状態で Zen Mode へ移行した後、Zen Mode 中のまま ResetLayout または
     /// ApplyLayoutPreset(Listening) を実行した場合に、AppSettings.IsSidebarPinned も確実に false へ永続同期されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ZenMode中からのResetLayoutおよびListening適用_サイドバー固定の永続設定がFalseへ同期されること()
     {
@@ -2840,6 +2876,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// 下部ステータスバーの表示 ON/OFF が設定から復元・切替・永続化され、Zen Mode や ResetLayout とも連動することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void IsStatusBarVisible_トグルとZenModeおよびResetLayoutで期待どおりに永続化および復元されること()
     {
@@ -2904,6 +2941,7 @@ public sealed class MainViewModelTests
     /// DI 登録経路で MainViewModel を構築した場合、共有 IToastService が接続され
     /// ToastNotifications と DismissToastCommand が機能し、MainViewModel 破棄後も共有 IToastService が維持されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void トースト連携_DI登録経路でMainViewModel構築時_共有IToastServiceへ接続されDismissToastCommandが機能すること()
     {
@@ -2952,6 +2990,7 @@ public sealed class MainViewModelTests
     /// 非 DI フォールバック経路（IToastService 未登録）で MainViewModel を構築した場合、
     /// 独自の ToastService が生成・接続され、MainViewModel.Dispose 時に破棄されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void トースト連携_非DIフォールバック経路でMainViewModel構築時_独自ToastServiceが生成されDisposeで解放されること()
     {
@@ -2993,6 +3032,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// DI 登録経路で MainViewModel を構築した場合、DeviceBrowser に DI 共有の DataTransferApplicationService および IDeviceStorageGateway が注入され、RefreshDrives がゲートウェイ経由でデバイスを検出することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void 機器転送連携_DI登録経路でMainViewModel構築時_共有DataTransferApplicationServiceがDeviceBrowserへ注入されること()
     {
@@ -3058,6 +3098,7 @@ public sealed class MainViewModelTests
     /// 非 DI フォールバック経路（DataTransferApplicationService 未登録）で MainViewModel を構築した場合でも、
     /// フォールバックコンテナ経由で IDeviceStorageGateway 注入済みの DataTransferApplicationService が DeviceBrowser へ設定されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void 機器転送連携_非DIフォールバック経路でMainViewModel構築時_IDeviceStorageGateway注入済みサービスが設定されること()
     {
@@ -3190,6 +3231,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// 非 DI フォールバック経路の MainViewModel において、Library・AllSongs からの EnqueueRequested が共有 AudioApplicationService を経由して IAudioService へ委譲されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void EnqueueRequested連携_非DIフォールバック経路のMainViewModel_共有AudioApplicationService経由でキュー追加されること()
     {
@@ -3259,6 +3301,7 @@ public sealed class MainViewModelTests
     /// RefreshWorkspaceAsync 実行時にお気に入り・プレイリスト・スマートタグ・EQプリセット一覧・再生履歴・統計が再同期され、
     /// 再生状態と適用中 EQ ゲインを維持したまま完了トーストが通知されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_実行時_各画面の永続化データが最新化され再生状態とEQゲインを維持して完了トーストが表示されること()
     {
@@ -3440,6 +3483,7 @@ public sealed class MainViewModelTests
     /// プレイリスト詳細画面（ViewType.PlaylistTracks）表示中に対象プレイリストが外部から削除された状態で RefreshWorkspaceAsync を実行したとき、
     /// 選択を解除してプレイリスト一覧画面（ViewType.Playlists）へ安全にフォールバックすることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_選択中プレイリストが外部削除された場合_PlaylistTracks画面からPlaylists画面へフォールバックすること()
     {
@@ -3489,6 +3533,7 @@ public sealed class MainViewModelTests
     /// <summary>
     /// RefreshWorkspaceAsync 実行時、機器同期画面（ViewType.DeviceSync）表示中のみ接続ドライブ一覧の再読込が呼ばれることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_機器同期画面表示中と非表示中_表示中のみ接続ドライブ一覧が再読込されること()
     {
@@ -3535,6 +3580,7 @@ public sealed class MainViewModelTests
     /// RefreshWorkspaceAsync の実行中（IsRefreshing == true）に再入呼び出しやコマンド連打が行われても多重実行が抑止され、
     /// 完了後に再実行可能へ復帰することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_実行中の多重呼び出し時_IsRefreshingがTrueとなり再入が抑止されること()
     {
@@ -3599,6 +3645,7 @@ public sealed class MainViewModelTests
     /// リフレッシュ処理中に一部リポジトリの読み込み例外が発生した場合でも例外でクラッシュせず画面状態を破壊せず、
     /// エラートーストを通知して IsRefreshing が false へ復帰することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_一部読み込み失敗時_画面を破壊せずエラートーストを通知しIsRefreshingがFalseへ戻ること()
     {
@@ -3652,6 +3699,7 @@ public sealed class MainViewModelTests
     /// コマンドパレットのコマンドモードに「表示を最新の状態に更新（リフレッシュ）」項目（ShortcutHint="F5"）が登録され、
     /// refresh / リフレッシュ / 更新 キーワードで検索および実行できることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task CommandPalette_コマンドモード実行時_画面リフレッシュコマンドが検索および実行できること()
     {
@@ -3800,6 +3848,7 @@ public sealed class MainViewModelTests
     /// お気に入りリポジトリの読み込みが I/O 例外で失敗した場合、既存トラックのお気に入り表示状態が破壊されず、
     /// エラートーストが通知されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_お気に入り読み込み失敗時_既存お気に入り状態を破壊せずエラートーストが通知されること()
     {
@@ -3928,6 +3977,7 @@ public sealed class MainViewModelTests
     /// RefreshWorkspaceAsync を実行した際、外部更新時は検索キーワード維持かつトラック二重読込が発生せず、
     /// 外部削除時は ViewType.PlaylistTracks から ViewType.Playlists へ確実にフォールバックすることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void RefreshWorkspaceAsync_実PlaylistSelectorView結合時_TwoWayバインディング下で検索語維持と削除済みフォールバックが機能すること()
     {
@@ -4110,6 +4160,7 @@ public sealed class MainViewModelTests
     /// 非 DI フォールバック経路（App.ServiceProvider が未登録で一時 DataDirectoryProvider のみを注入）においても
     /// RefreshWorkspaceAsync が例外なく完走し完了トーストが通知されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RefreshWorkspaceAsync_非DIフォールバック経路_一時データディレクトリ隔離下で例外なく完走すること()
     {
@@ -4166,6 +4217,7 @@ public sealed class MainViewModelTests
     /// 実 AudioService 連携でリピート OFF かつ次アルバム自動移行が無効（または次アルバム不在）のまま末尾終了した際、
     /// MainViewModel / PlayerControlViewModel の再生状態が停止・キューが空となりつつ CurrentTrack が最後の楽曲のまま維持されることを検証します（CN-PQ-012）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task PlaylistEnded_実AudioService連携で自動移行無効または次アルバム不在時_停止かつキュー空でCurrentTrackが最後の楽曲のまま維持されること()
     {

@@ -16,12 +16,12 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
-[Trait("Category", "Integration")]
 public sealed class SystemToolsTests
 {
     /// <summary>
     /// ping ツールに message を指定した場合、正常エンベロープ内にエコー・サーバ情報・UTC タイムスタンプが含まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Ping_メッセージ指定あり_エコーとサーバ情報を含む正常応答を返す()
     {
@@ -54,6 +54,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// ping ツールに message を省略した場合、echo プロパティが JSON から省略されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Ping_メッセージ未指定_echoプロパティが省略された正常応答を返す()
     {
@@ -75,6 +76,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールがリポジトリから楽曲件数を取得し、構成情報および WPF IPC 状態を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_正常取得時_構成情報と楽曲件数を返す()
     {
@@ -109,6 +111,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールで IPC 疎通プローブが true を返す場合、wpfIpcStatus に "connected" を返し CancellationToken を伝播することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_IPC疎通成功時_wpfIpcStatusにconnectedを返す()
     {
@@ -141,6 +144,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールで IPC 疎通プローブが false を返す場合、wpfIpcStatus に "disconnected" を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_IPC未接続時_wpfIpcStatusにdisconnectedを返す()
     {
@@ -168,6 +172,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールで IPC 疎通プローブが例外を送出した場合、クラッシュせず "disconnected" へフォールバックし内部詳細を露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_IPCプローブ例外発生時_disconnectedへフォールバックし内部詳細を露出しない()
     {
@@ -207,6 +212,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールで IPC 疎通プローブ実行中に呼び出し元キャンセルが要求された場合、OPERATION_CANCELLED を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_IPCプローブ実行中にキャンセル要求時_OPERATION_CANCELLEDを返す()
     {
@@ -237,6 +243,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info ツールが呼び出し元の CancellationToken をリポジトリへ伝播し、キャンセル時は OPERATION_CANCELLED を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_キャンセル要求時_CancellationTokenを伝播しOPERATION_CANCELLEDを返す()
     {
@@ -264,6 +271,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info 実行中にリポジトリが未捕捉例外を送出した場合、INTERNAL_ERROR へ変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_リポジトリ例外発生時_INTERNAL_ERRORを返し内部詳細を露出しない()
     {
@@ -298,6 +306,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// get_server_info 実行中にファイルロックタイムアウトが発生した場合、CONFLICT_LOCK_TIMEOUT へ変換されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetServerInfoAsync_ファイルロックタイムアウト発生時_CONFLICT_LOCK_TIMEOUTを返す()
     {
@@ -322,6 +331,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// 実 JsonTrackRepository を使用し、tracks.json 未作成および空配列 JSON の正常な空ライブラリでは 0 件として成功応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -367,6 +377,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// 実 JsonTrackRepository を使用し、破損した tracks.json が存在する場合は 0 件と誤認せず INTERNAL_ERROR を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task GetServerInfoAsync_実JsonTrackRepositoryで破損tracksJsonの場合_INTERNAL_ERRORを返しパスを露出しない()
     {
@@ -418,6 +429,7 @@ public sealed class SystemToolsTests
     /// <summary>
     /// 実 JsonTrackRepository を使用し、tracks.json と同名のディレクトリが存在する場合は空ライブラリと誤認せず INTERNAL_ERROR を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task GetServerInfoAsync_実JsonTrackRepositoryでtracksJsonが同名ディレクトリの場合_INTERNAL_ERRORを返しパスを露出しない()
     {

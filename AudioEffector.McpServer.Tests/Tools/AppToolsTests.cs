@@ -16,7 +16,6 @@ using Moq;
 
 namespace AudioEffector.McpServer.Tests.Tools;
 
-[Trait("Category", "Integration")]
 public sealed class AppToolsTests
 {
     private static Mock<ISettingsService> CreateSettingsServiceMock(McpLaunchMode defaultLaunchMode = McpLaunchMode.MiniPlayer)
@@ -30,6 +29,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// launch_app ツールで mode 省略かつアプリ設定が既定値（MiniPlayer）の場合、MiniPlayer モードでランチャーを呼び出し正常応答 JSON を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_mini_player指定時_MiniPlayerモードで起動しlaunchedTrueのJSONを返す()
     {
@@ -71,6 +71,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// launch_app ツールで mode="normal"（大文字小文字・前後空白含む）および waitForReady=false を指定した場合、Normal モードで起動することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_normal指定時_Normalモードで起動し正常応答JSONを返す()
     {
@@ -107,6 +108,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// Audio Effector 本体がすでに起動済みの場合、launched=false・alreadyRunning=true・mode="existing" の正常応答を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_すでに起動済みの場合_alreadyRunningTrueの正常応答を返す()
     {
@@ -142,6 +144,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// launch_app ツールで不正な mode 文字列を指定した場合、INVALID_PARAMETER エラーを返しランチャーを呼び出さないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("minimized")]
     [InlineData("fullscreen")]
@@ -175,6 +178,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// launch_app ツールで mode を省略（null または空白）した場合、AppSettings.McpDefaultLaunchMode の設定値に従って起動モードが選択されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(null, McpLaunchMode.Normal, AppLaunchMode.Normal, WpfAppLauncher.MODE_NORMAL)]
     [InlineData("", McpLaunchMode.Normal, AppLaunchMode.Normal, WpfAppLauncher.MODE_NORMAL)]
@@ -219,6 +223,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// launch_app ツールで mode を明示指定した場合、AppSettings.McpDefaultLaunchMode の設定値に関わらず引数の指定が優先されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("mini_player", McpLaunchMode.Normal, AppLaunchMode.MiniPlayer, WpfAppLauncher.MODE_MINI_PLAYER)]
     [InlineData("normal", McpLaunchMode.MiniPlayer, AppLaunchMode.Normal, WpfAppLauncher.MODE_NORMAL)]
@@ -261,6 +266,7 @@ public sealed class AppToolsTests
     /// 実 SettingsApplicationService を通じて settings.json の McpDefaultLaunchMode を変更した場合、
     /// MCP サーバ（AppTools）を再生成・再起動せずに最新の既定起動モードが反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LaunchAppAsync_設定ファイル更新後_再起動なしで最新の既定起動モードが反映される()
     {
@@ -326,6 +332,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// mode 省略時の設定読み込みで FileLockTimeoutException が発生した場合、CONFLICT_LOCK_TIMEOUT エラーへ変換されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_設定読み込みロックタイムアウト時_CONFLICT_LOCK_TIMEOUTを返す()
     {
@@ -352,6 +359,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// AudioEffector.exe が見つからず FileNotFoundException が発生した場合、FILE_NOT_FOUND エラーへ変換しファイルパスを露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_実行ファイル未存在時_FILE_NOT_FOUNDを返しパスを露出しない()
     {
@@ -381,6 +389,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// 起動待機がタイムアウトして TimeoutException が発生した場合、IPC_CONNECTION_FAILED エラーへ変換されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_起動待機タイムアウト時_IPC_CONNECTION_FAILEDを返す()
     {
@@ -410,6 +419,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// プロセス起動失敗等で InvalidOperationException が発生した場合、INTERNAL_ERROR へ変換され内部詳細が露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_プロセス起動失敗時_INTERNAL_ERRORを返し内部詳細を露出しない()
     {
@@ -439,6 +449,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// キャンセル要求時に CancellationToken がランチャーへ伝播され OPERATION_CANCELLED を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_キャンセル要求時_CancellationTokenを伝播しOPERATION_CANCELLEDを返す()
     {
@@ -469,6 +480,7 @@ public sealed class AppToolsTests
     /// <summary>
     /// 実 WpfAppLauncher を経由し、Mutex が確立された後も IPC が応答しない状態で waitForReady=true を指定した場合、IPC_CONNECTION_FAILED エラーを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LaunchAppAsync_実ランチャーでMutex確立後もIPC未応答の場合_IPC_CONNECTION_FAILEDを返す()
     {

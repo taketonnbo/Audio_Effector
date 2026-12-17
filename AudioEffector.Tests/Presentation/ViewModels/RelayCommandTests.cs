@@ -10,12 +10,12 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="RelayCommand"/> のコマンド実行および実行可否判定を検証するテストクラス。
 /// </summary>
-[Trait("Category", "Integration")]
 public class RelayCommandTests
 {
     /// <summary>
     /// パラメータ付きコンストラクタで初期化されたコマンドが、渡されたパラメータで実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Execute_パラメータ付きアクション_正しく実行される()
     {
@@ -33,6 +33,7 @@ public class RelayCommandTests
     /// <summary>
     /// 引数なしアクションで初期化されたコマンドが実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Execute_引数なしアクション_正しく実行される()
     {
@@ -50,6 +51,7 @@ public class RelayCommandTests
     /// <summary>
     /// canExecute述語が指定された場合、その判定結果を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -68,6 +70,7 @@ public class RelayCommandTests
     /// <summary>
     /// canExecute述語が未指定の場合、常にtrueを返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CanExecute_述語が未指定の場合_常にTrueを返す()
     {
@@ -84,6 +87,7 @@ public class RelayCommandTests
     /// <summary>
     /// executeアクションにnullが渡された場合、ArgumentNullExceptionをスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_ExecuteがNullの場合_ArgumentNullExceptionをスローする()
     {
@@ -94,6 +98,7 @@ public class RelayCommandTests
     /// <summary>
     /// RaiseCanExecuteChanged 呼び出し時に、購読中の CanExecuteChanged イベントが確実に発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RaiseCanExecuteChanged_イベント購読中に呼び出した場合_CanExecuteChangedが発火すること()
     {
@@ -121,6 +126,7 @@ public class RelayCommandTests
     /// <summary>
     /// CanExecuteChanged の購読解除後に RaiseCanExecuteChanged を呼び出してもイベントが発火しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RaiseCanExecuteChanged_イベント購読解除後に呼び出した場合_CanExecuteChangedが発火しないこと()
     {
@@ -141,6 +147,7 @@ public class RelayCommandTests
     /// <summary>
     /// 購読者が存在しない状態で RaiseCanExecuteChanged を呼び出しても例外が発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RaiseCanExecuteChanged_購読者が存在しない場合_例外をスローせず完了すること()
     {
@@ -157,6 +164,7 @@ public class RelayCommandTests
     /// <summary>
     /// 非 UI スレッド（スレッドプール）から RaiseCanExecuteChanged を呼び出した場合でも、安全かつ即時に CanExecuteChanged が発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RaiseCanExecuteChanged_非UIスレッドから呼び出した場合_安全かつ即時にCanExecuteChangedが発火すること()
     {
@@ -176,6 +184,7 @@ public class RelayCommandTests
     /// 実 WPF Button にバインドされた RelayCommand で RaiseCanExecuteChanged を呼び出した際、
     /// 追加のユーザー入力なしで Button.IsEnabled が即時再評価されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void RaiseCanExecuteChanged_WPFボタンへバインドされた状態で実行可否が変化した場合_ButtonIsEnabledが即時更新されること()
     {

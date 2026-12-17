@@ -23,7 +23,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// RecentViewModelの履歴記録・重複制御・上限トリミング・検索・削除・再生・ライブラリ同期を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class RecentViewModelTests : IDisposable
 {
     private readonly List<IDisposable> _disposables = new();
@@ -97,6 +96,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 楽曲再生イベントが発生した際、履歴先頭に追加され同一曲の再再生時は重複せず先頭へ移動することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RecordTrack_同一曲を再再生した場合_重複せず先頭へ更新される()
     {
@@ -128,6 +128,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 履歴件数が上限100件を超えた場合、古い履歴が削除され100件に維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RecordTrack_上限100件を超えた場合_古い履歴が削除され100件に維持される()
     {
@@ -156,6 +157,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 検索キーワードを入力した際、該当する履歴エントリのみに絞り込まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SearchKeyword_キーワード入力時_該当する履歴のみに絞り込まれる()
     {
@@ -183,6 +185,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 個別削除および全クリアを実行した際、表示と永続化データの双方から削除され選択状態もクリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RemoveEntryAndClearHistory_削除実行時_一覧と保存先から削除される()
     {
@@ -219,6 +222,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 検索フィルタで選択中エントリが表示対象外になった場合、SelectedEntryがnullへクリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SearchKeyword_選択中エントリが絞り込み対象外になった場合_SelectedEntryがnullになる()
     {
@@ -249,6 +253,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// PlayFromHistoryを実行した際、SetPlaylist→PlaybackRequested→PlayTrackの順に表示履歴先頭から再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayFromHistory_履歴存在時_先頭曲から規定の順序で再生が開始される()
     {
@@ -301,6 +306,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// PlayEntryで履歴の2曲目を指定した際、SetPlaylist→PlaybackRequested→PlayTrackの順に指定曲から再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayEntry_2曲目の履歴エントリ指定時_指定曲を開始位置として規定の順序で再生される()
     {
@@ -345,6 +351,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// 履歴読み込み後にライブラリへ同一ファイルパスのトラックが追加された際、履歴エントリが新しいイミュータブルインスタンスでライブラリ実体へ差し替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OnLibraryTracksChanged_ライブラリへ同一ファイルパスの曲追加時_新しいエントリでTrack実体が同期される()
     {
@@ -388,6 +395,7 @@ public sealed class RecentViewModelTests : IDisposable
     }
 
     /// <summary>別画面で追加された履歴を曲の追加と削除で保持し、全消去で削除することを検証します</summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 履歴の更新_画面の読み込み後に別インスタンスが追加した曲を保持する()
     {
@@ -423,6 +431,7 @@ public sealed class RecentViewModelTests : IDisposable
     }
 
     /// <summary>ロック作成が拒否されても画面を初期化し再生を継続できることを検証します</summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 履歴の読込_アクセス拒否でも表示を初期化できる()
     {
@@ -446,6 +455,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// 統合リスニング統計リポジトリ（IListeningStatsRepository）使用時、100件を超えて記録しても表示側のみ100件に絞り、
     /// 永続化側の全曲統計や日時毎再生イベントは切り捨てられず履歴削除でも保持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 統合リポジトリ連携_100件超記録および履歴クリア実行時_表示100件制限と全曲統計保全を両立すること()
     {
@@ -503,6 +513,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// ListeningStatsApplicationService.ResetAllStats 実行時、StatsReset イベント経由で最近再生した曲一覧が即座に空状態へ同期され、
     /// Dispose 後は再通知されても例外や不要更新が発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void StatsResetイベント受信時_統合リポジトリと最近再生した曲一覧が即座に空状態へ同期されDispose後は影響しないこと()
     {
@@ -723,6 +734,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// コンストラクタ実行時に履歴リポジトリを同期読み込みせず、初回表示遷移（IsActiveView = true）時に
     /// 遅延読み込みされること、および初回表示前の再生記録で既存履歴が欠損しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void IsActiveView_コンストラクタで同期読込せず初回表示と先行再生記録で履歴が正しく維持されること()
     {
@@ -765,6 +777,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// <summary>
     /// ClearHistory 実行時に再生履歴が空になり、IToastService.ShowInfo でクリア完了トーストが発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ClearHistory_履歴クリア完了時_IToastServiceでInfoトーストが発行されること()
     {
@@ -795,6 +808,7 @@ public sealed class RecentViewModelTests : IDisposable
     /// RecentView を実 WPF ウィンドウにホストした際、Track.IsPlaying / Track.IsFavorite のデータバインディングエラーが 0 件であり、
     /// 共有 TrackItemViewModel の状態更新が RecentTrackItemViewModel 経由でライブ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void RecentView_実WPFホストでバインディングエラー0件かつIsPlayingとIsFavoriteの動的変更が反映されること()
     {

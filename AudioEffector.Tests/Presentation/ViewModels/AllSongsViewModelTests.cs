@@ -23,7 +23,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// AllSongsViewModelのフィルタリング・ソート・サマリー計算・再生コマンド・破棄およびViewバインディングを検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class AllSongsViewModelTests
 {
     private static Track CreateTrack(
@@ -73,6 +72,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// ライブラリに楽曲が追加された際、FilteredTracksに自動反映されサマリーが更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshTracks_ライブラリへ楽曲追加時_FilteredTracksとサマリーが更新される()
     {
@@ -98,6 +98,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 検索キーワードを設定した際、曲名・アーティスト・アルバム・ジャンルで絞り込まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SearchKeyword_キーワード入力時_該当楽曲のみに絞り込まれる()
     {
@@ -119,6 +120,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// デバウンスが有効な状態で連続して検索キーワードを入力した際、待機後に最新キーワードの結果のみ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchKeyword_デバウンス有効時の連続入力_待機後に最新キーワードの結果のみ反映される()
     {
@@ -147,6 +149,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 検索キーワードを空にクリアした際、デバウンス待機なしで即座に全件表示へ戻ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchKeyword_クリア時_デバウンス待機せず即座に全件表示へ戻る()
     {
@@ -170,6 +173,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// ソート選択肢に内部キーと日本語表示ラベルのペアが提供されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortOptions_初期化時_日本語表示ラベルを持つ選択肢が提供される()
     {
@@ -194,6 +198,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// ソート基準と昇降順を変更した際、楽曲リストが正しく並び替えられることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedSortOption_再生時間降順を指定した場合_長い曲順に並ぶ()
     {
@@ -216,6 +221,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// アーティスト降順およびアルバム降順でトラック番号が同一の楽曲が存在する場合、タイトル昇順のタイブレーカーで安定ソートされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("Artist")]
     [InlineData("Album")]
@@ -240,6 +246,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// PlayAllを実行した際、表示中の全楽曲がAudioServiceのプレイリストに1回だけセットされ再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayAll_楽曲が存在する場合_全曲をプレイリストにセットし再生開始する()
     {
@@ -266,6 +273,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// ShufflePlayを実行した際、表示中の全楽曲が漏れなく含まれてプレイリスト設定・再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShufflePlay_楽曲が存在する場合_全曲を含めてプレイリスト設定し再生開始する()
     {
@@ -302,6 +310,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 楽曲が空の状態でShufflePlayを実行した際、AudioServiceやPlaybackRequestedが呼ばれないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShufflePlay_楽曲が空の場合_再生処理を実行しない()
     {
@@ -324,6 +333,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// PlayTrackを実行した際、選択された楽曲を開始トラックとして再生開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayTrack_特定トラックを指定した場合_対象トラックを開始曲として再生する()
     {
@@ -348,6 +358,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// EnqueueRequestedが購読されている場合、PlayNextCommandおよびEnqueueTrackCommandがイベント経由で正しいplayNextフラグを通知することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnqueueCommands_EnqueueRequested購読ありの場合_イベント経由で通知される()
     {
@@ -375,6 +386,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// EnqueueRequestedが未購読の場合、PlayNextCommandおよびEnqueueTrackCommandがAudioServiceへ直接委譲されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnqueueCommands_EnqueueRequested購読なしの場合_AudioServiceへ直接委譲される()
     {
@@ -399,6 +411,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 楽曲数が0件の時はPlayAllCommandとShufflePlayCommandが実行不可となり、1件以上追加されると実行可能になることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CanExecute_楽曲数0件と1件以上の場合_PlayAllとShufflePlayの実行可否が切り替わる()
     {
@@ -422,6 +435,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// Dispose後にライブラリへ楽曲が追加されても、FilteredTracksが更新されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Dispose_破棄後にライブラリへ楽曲追加した場合_FilteredTracksが更新されない()
     {
@@ -443,6 +457,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// AudioServiceのシャッフルモードが有効な状態でShufflePlayを実行した際、UI通知リストの先頭が開始曲となり全曲が重複なく含まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShufflePlay_AudioServiceのシャッフルが有効な場合_開始曲とAlbumQueueが重複なく同期される()
     {
@@ -480,6 +495,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// PlayerControlViewModel.SetPlaybackListでupdateAudioServiceにfalseを指定した際、AudioService.SetPlaylistが再呼び出しされないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SetPlaybackList_updateAudioServiceがFalseの場合_AudioServiceのSetPlaylistを再呼び出ししない()
     {
@@ -504,6 +520,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// ソート条件や昇降順を切り替えた際、DisplayTracksの連番（DisplayNumber）が常に1始まりの連続番号に再採番され、SelectedSortOptionItemの表示名も同期することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DisplayTracks_ソート変更および昇降順切替時_連番が常に1始まりで整合しソート表示名も更新される()
     {
@@ -535,6 +552,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// AllSongsViewの実体でソートComboBoxの選択を「アルバム」へ変更した際、SelectionBoxItemの表示ラベルが「アルバム」へ更新され、バインディングエラーも0件であることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void AllSongsView_ソート設定変更時_ComboBoxの表示名称が選択項目へ更新されること()
     {
@@ -607,6 +625,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// AllSongsViewの実体へAllSongsViewModelと楽曲データをバインドしてレイアウト更新した際、WPFバインディングエラーが0件であることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void AllSongsView_実体へバインドしてレイアウト更新した場合_バインディングエラーが0件であること()
     {
@@ -885,6 +904,7 @@ public sealed class AllSongsViewModelTests
     /// 非表示状態（IsActiveView = false）でのライブラリ更新時は再構築をスキップし、
     /// 画面表示遷移時（IsActiveView = true）に一括通知（Reset 1 回）で最新状態へ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void IsActiveView_非表示中のライブラリ更新時_再構築を遅延し表示遷移時に一括反映されること()
     {
@@ -916,6 +936,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// SortByColumnCommand に 6 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("Title", "タイトル")]
     [InlineData("Artist", "アーティスト")]
@@ -966,6 +987,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 現在ソート中の同一カラムを SortByColumnCommand で再クリックした際、昇順と降順が交互に切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortByColumnCommand_同一カラム再クリック時_昇順と降順が交互に切り替わる()
     {
@@ -999,6 +1021,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 降順ソート中に別カラムへ切り替えた際、昇順へリセットされつつ FilteredTracks の再構築が 1 回のみ実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortByColumnCommand_降順から別カラムへ切替時_昇順へリセットされ再構築が1回のみ実行される()
     {
@@ -1025,6 +1048,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// SortByColumnCommand に未知キー・空文字・null が渡された場合、例外を送出せず既存のソート状態を維持することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -1056,6 +1080,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// 検索フィルタ適用中に SortByColumnCommand を実行した際、絞り込み結果を維持したまま並び替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortByColumnCommand_検索フィルタ適用中_絞り込み結果を維持したまま並び替わる()
     {
@@ -1082,6 +1107,7 @@ public sealed class AllSongsViewModelTests
     /// <summary>
     /// AllSongsView の列ヘッダーボタン操作によりソート基準・方向インジケーターおよびツールバー SortComboBox が連動することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void AllSongsView_列ヘッダーボタン操作時_ソート状態とインジケーターおよびSortComboBoxが連動する()
     {

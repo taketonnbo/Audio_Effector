@@ -18,7 +18,6 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// DataTransferApplicationServiceのデバイス接続確認、ファイル転送、進捗通知、削除を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class DataTransferApplicationServiceTests
 {
     private static Track CreateTestTrack(string title = "Song 1")
@@ -35,6 +34,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// コンストラクタ引数にnullを指定した場合、ArgumentNullExceptionがスローされるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_必須引数null指定_ArgumentNullExceptionをスローすること()
     {
@@ -45,6 +45,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// IsDeviceConnectedAsync呼び出し時に、IDeviceTransferGatewayの結果をそのまま返すかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task IsDeviceConnectedAsync_呼び出し時_IDeviceTransferGatewayの結果を返すこと()
     {
@@ -65,6 +66,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// ScanDeviceAlbumsAsync（ゲートウェイ経路）呼び出し時に、リポジトリのアルバム・トラック一覧をそのまま返すかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ScanDeviceAlbumsAsync_ゲートウェイ経路呼び出し時_リポジトリのアルバムとトラックを返すこと()
     {
@@ -99,6 +101,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// 複数トラックを指定してTransferTracksAsyncを呼び出した際、順次転送が実行され成功件数が返るかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksAsync_複数トラック指定_順次転送が呼び出され成功件数を返すこと()
     {
@@ -129,6 +132,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// 空コレクションを指定してTransferTracksAsyncを呼び出した際、転送を行わず0を返すかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksAsync_空コレクション指定_転送を実行せず0を返すこと()
     {
@@ -148,6 +152,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// 転送中にIProgressに進捗率が通知されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksAsync_進捗通知_IProgressに進捗率が通知されること()
     {
@@ -177,6 +182,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// DeleteDeviceTrackAsyncを呼び出した際、リポジトリの削除メソッドが実行され結果を返すかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteDeviceTrackAsync_指定パス_リポジトリの削除メソッドを呼び出し結果を返すこと()
     {
@@ -199,6 +205,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ConvertMp4ToM4aが有効な場合、MP4トラックが変換サービス経由で一時M4Aファイルとして転送され、転送後に一時ファイルが自動削除されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_ConvertMp4ToM4a有効時_一時M4Aファイルが転送され転送後に削除されること()
     {
@@ -251,6 +258,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ConvertMp4ToM4aが無効な場合、MP4トラックは変換サービスを介さず元パスのまま転送されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksAsync_ConvertMp4ToM4a無効時_変換せず元MP4ファイルが転送されること()
     {
@@ -289,6 +297,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ConvertFlacToMp3が有効な場合、FLACトラックが変換サービス経由で一時MP3ファイルとして転送され、転送後に一時ファイルが自動削除されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_ConvertFlacToMp3有効時_一時MP3ファイルが転送され転送後に削除されること()
     {
@@ -341,6 +350,7 @@ public sealed class DataTransferApplicationServiceTests
     /// LRC 同梱設定が有効な種別の .lrc のみが変換後ファイル名ベースで TransferCompanionFileAsync へ渡され、無効な種別はスキップされることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_Lrc同梱設定有効時_該当種別のみ変換後同名ベースで同梱転送されること()
     {
@@ -422,6 +432,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 同梱 .lrc の転送処理で例外が発生しても音声トラックの転送成功件数および後続トラック転送が妨げられないことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_Lrc同梱転送で例外発生時_音声転送成功と後続トラック転送が継続されること()
     {
@@ -471,6 +482,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ISettingsService.LoadSettings が例外送出または null を返却した場合でも、既定オプションへフォールバックして音声転送が継続されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksAsync_設定読み込み例外またはNull返却時_既定値へフォールバックし音声転送を継続すること()
     {
@@ -504,6 +516,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 成功件数と失敗曲一覧がサマリへ正確に記録されることを検証します
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksWithResultAsync_1曲目で例外発生時_残り曲が継続転送され結果サマリに失敗理由が記録されること()
     {
@@ -533,6 +546,7 @@ public sealed class DataTransferApplicationServiceTests
     /// TransferTracksWithResultAsync の途中でキャンセルされた場合、WasCancelled が true で結果サマリが返却されることを検証します
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferTracksWithResultAsync_途中キャンセル時_後続曲が処理されずWasCancelledがTrueになること()
     {
@@ -563,6 +577,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// GetConnectedDevices がゲートウェイ経由で接続デバイス一覧を返し、未設定時は空配列を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GetConnectedDevices_ゲートウェイ設定時と未設定時_接続デバイス一覧または空を返すこと()
     {
@@ -588,6 +603,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// GetDirectoryEntries および GetParentDirectoryPath がディレクトリ・ファイル一覧取得と親階層解決を正しく行うことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GetDirectoryEntriesおよびGetParentDirectoryPath_正常パス指定時_一覧と親パスを返すこと()
     {
@@ -619,6 +635,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// 既定転送先フォルダの登録・取得・解除および存在しない既定フォルダからのルートフォールバックを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 既定転送先フォルダ操作_登録取得解除と不在時フォールバック_期待通り動作すること()
     {
@@ -655,6 +672,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// 外部から設定が変更・リセットされた場合でも、GetDefaultTransferFolder が古いキャッシュではなく最新の設定値を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GetDefaultTransferFolder_外部設定変更時_最新の設定値を返すこと()
     {
@@ -681,6 +699,7 @@ public sealed class DataTransferApplicationServiceTests
     /// <summary>
     /// BuildTransferPrecheckSummary が必要容量・空き容量不足・変換件数内訳を正確に集計することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void BuildTransferPrecheckSummary_複数形式トラックと空き容量指定時_内訳と容量不足を正確に算出すること()
     {
@@ -712,6 +731,7 @@ public sealed class DataTransferApplicationServiceTests
     /// BuildDeviceAudioIndexAsync と EvaluateTracksOnDevice がデバイス既存曲を正確に判定することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task BuildDeviceAudioIndexAsyncおよびEvaluateTracksOnDevice_既存曲存在時_該当トラックのみOnDeviceと判定すること()
     {
@@ -745,6 +765,7 @@ public sealed class DataTransferApplicationServiceTests
     /// TransferTracksToDeviceAsync が重複スキップ・形式変換・LRC 同梱を正しく行うことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToDeviceAsync_重複スキップ変換LRC同梱時_期待通りに動作すること()
     {
@@ -817,6 +838,7 @@ public sealed class DataTransferApplicationServiceTests
     /// TransferTracksToDeviceAsync で途中キャンセルが発生した場合、不完全ファイルが削除され WasCancelled が true になることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToDeviceAsync_途中キャンセル時_不完全ファイルを削除して中断すること()
     {
@@ -869,6 +891,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ScanDeviceAlbumsAsync と DeleteDeviceAlbumAsync がデバイス内アルバムを走査・整列し、削除時に空になった親アーティストフォルダも削除することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ScanDeviceAlbumsAsyncおよびDeleteDeviceAlbumAsync_正常構成時_整列取得と空親フォルダ削除を行うこと()
     {
@@ -920,6 +943,7 @@ public sealed class DataTransferApplicationServiceTests
     /// ImportTracksFromDeviceAsync が重複スキップ・安全なファイル名サニタイズ・正常ダウンロードを行うことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTracksFromDeviceAsync_重複既存ファイルと新規曲混在時_既存スキップと新規取り込みを行うこと()
     {
@@ -972,6 +996,7 @@ public sealed class DataTransferApplicationServiceTests
     /// アルバム一覧・Various Artists 統合・システムフォルダ除外を構築することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ScanDeviceAlbumSummariesAsync_GetFilesを呼ばずにアルバム概要とVariousArtists統合を構築すること()
     {
@@ -1028,6 +1053,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 対応音声ファイルの抽出・PC 側トラック番号優先＋自然順整列・空フォルダ 0 曲確定を行うことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LoadDeviceAlbumTracksAsync_複数フォルダ統合アルバムと空フォルダをオンデマンド読込し整列すること()
     {
@@ -1077,6 +1103,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 空になった親アーティストフォルダを削除し、ルート境界外・パストラバーサル指定時は例外で拒否することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteDeviceContentAsync_未展開アルバムの削除と境界外パスの拒否が正しく機能すること()
     {
@@ -1122,6 +1149,7 @@ public sealed class DataTransferApplicationServiceTests
     /// AreTracksLoaded を false のまま維持して後続リトライで正常取得できることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task LoadDeviceAlbumTracksAsync_GetFiles失敗時_例外が伝播しAreTracksLoadedがfalseのまま再試行できること()
     {
@@ -1162,6 +1190,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 事前一括検証により 1 件目の正常フォルダも一切削除せずに拒否することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteDeviceContentAsync_複数フォルダの2件目が境界外パスの場合_1件目も削除せず事前に拒否すること()
     {
@@ -1189,6 +1218,7 @@ public sealed class DataTransferApplicationServiceTests
     /// FailedItems.ErrorReason および FatalErrorMessage に生英語が露出せず日本語メッセージが格納され、ロガーへ元例外が記録されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAndTransfer_英語生例外発生時_失敗理由と致命的中断文言に生英語を露出せずロガーへ記録すること()
     {
@@ -1275,6 +1305,7 @@ public sealed class DataTransferApplicationServiceTests
     /// 全体転送を中断せず該当曲のみ失敗記録して後続曲の転送を継続することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_MTP変換でMediaFoundation起因COMException発生時_1曲失敗記録して後続曲の転送を継続すること()
     {
@@ -1361,6 +1392,7 @@ public sealed class DataTransferApplicationServiceTests
     /// MTP 通信切断系 COMException 発生時は安全中断することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportTracksFromDeviceAsync_MTPでMediaFoundation起因COMException発生時_後続曲を継続し切断時のみ中断すること()
     {
@@ -1435,6 +1467,7 @@ public sealed class DataTransferApplicationServiceTests
     /// または生成された destPath にトラバーサルが含まれる場合、1 ファイルも書き込まず InvalidOperationException で拒否することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_FileSystemでルート境界外またはトラバーサル指定時_1ファイルも書き込まず拒否すること()
     {
@@ -1516,6 +1549,7 @@ public sealed class DataTransferApplicationServiceTests
     /// または生成された destPath にトラバーサルが含まれる場合、1 ファイルも書き込まず InvalidOperationException で拒否することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_MTPでルート境界外またはトラバーサル指定時_1ファイルも書き込まず拒否すること()
     {
@@ -1592,6 +1626,7 @@ public sealed class DataTransferApplicationServiceTests
     /// FileSystem / MTP 双方で正常に転送が完了することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksAsync_デバイスルート直下およびルート配下サブフォルダ指定時_FileSystemとMTP双方で正常転送できること()
     {

@@ -18,7 +18,6 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// EqualizerApplicationServiceのイコライザー適用、バンドゲイン調整、カスタムプリセット永続化、イベント発行を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class EqualizerApplicationServiceTests
 {
     private static EqualizerPreset CreateSamplePreset(string name = "MyPreset", bool isCustom = true)
@@ -32,6 +31,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// コンストラクタ引数にnullを指定した場合、ArgumentNullExceptionがスローされるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_必須引数null指定_ArgumentNullExceptionをスローすること()
     {
@@ -49,6 +49,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// ApplyPresetAsync呼び出し時、オーディオエンジンへ全バンドゲインが設定され、EqualizerPresetChangedEventが発行されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ApplyPresetAsync_プリセット適用_DSPエンジンへ全ゲインが設定されEqualizerPresetChangedEventが発行されること()
     {
@@ -72,6 +73,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// ApplyPresetAsyncにnullを指定した場合、ArgumentNullExceptionがスローされるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ApplyPresetAsync_nullプリセット指定_ArgumentNullExceptionをスローすること()
     {
@@ -88,6 +90,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// UpdateBandGainAsync呼び出し時、オーディオエンジンへ単一バンドのゲインが設定され、EqualizerPresetChangedEventが発行されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task UpdateBandGainAsync_特定バンドゲイン変更_DSPエンジンへ単一ゲインが設定されイベントが発行されること()
     {
@@ -111,6 +114,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// GetPresetsAsync呼び出し時、9つの標準プリセットと設定リポジトリから取得したカスタムプリセットが結合されて返るかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetPresetsAsync_呼び出し時_標準9プリセットとリポジトリのカスタムプリセットが結合されて返ること()
     {
@@ -143,6 +147,7 @@ public sealed class EqualizerApplicationServiceTests
     }
 
     /// <summary>同じ設定ストアを共有する2サービスの並行保存・削除で別名のプリセットが残ることを検証します</summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task カスタムプリセット_別インスタンスの並行保存と削除で他の名前の変更が残る()
     {
@@ -170,6 +175,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// 新規カスタムプリセットをSaveCustomPresetAsyncで保存した際、リポジトリへJSONシリアライズされて保存されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveCustomPresetAsync_新規カスタムプリセット_リポジトリへJSONシリアライズして保存されること()
     {
@@ -193,6 +199,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// 既存の同名カスタムプリセットが存在する場合、SaveCustomPresetAsyncで上書き保存されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveCustomPresetAsync_既存同名カスタムプリセット_上書き更新されて保存されること()
     {
@@ -227,6 +234,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// 登録済みのカスタムプリセットをDeleteCustomPresetAsyncで削除した際、リポジトリが更新されtrueが返るかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteCustomPresetAsync_存在するプリセット名_リポジトリから削除されtrueを返すこと()
     {
@@ -258,6 +266,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// IDataDirectoryProvider が注入された場合、カスタムプリセットが presets.json へ保存され、データディレクトリ切替後に新フォルダのプリセットが読み込まれることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task DataDirectoryProvider連携時_presetsJsonへ保存されディレクトリ切替で動的追従すること()
     {
@@ -308,6 +317,7 @@ public sealed class EqualizerApplicationServiceTests
     /// settings.json 側に旧カスタムプリセットが残っている状態で空のカスタムディレクトリへ切り替えても、
     /// 旧プリセットが読み込まれず、新規保存時にも混入しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task カスタムディレクトリ切替時_旧settingsJsonのカスタムプリセットが復活または混入しないこと()
     {
@@ -353,6 +363,7 @@ public sealed class EqualizerApplicationServiceTests
     /// 既定ディレクトリで presets.json が未作成かつ旧 settings.json にカスタムプリセットが存在する場合、
     /// 初回読み込み時に presets.json へ自動移行され旧キーが削除されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 既定ディレクトリ初回読込時_旧settingsJsonのカスタムプリセットがpresetsJsonへ移行され旧キーが削除されること()
     {
@@ -399,6 +410,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// CalculateAutoGainPreampDb が全バンドの最大正ゲインに応じて -maxGain を算出し、負ゲインのみの場合は 0dB を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CalculateAutoGainPreampDb_各種バンドゲイン指定時_最大正ブーストに応じた減衰値を返すこと()
     {
@@ -416,6 +428,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// SetEnabledAsync・SetPreampAsync・SetLimiterEnabledAsync が IAudioEngine およびレガシーオーディオサービスへ状態を伝播することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task バイパスプリアンプおよびリミッター更新_オーディオエンジンとレガシーサービスへ伝播すること()
     {
@@ -456,6 +469,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// JSON エクスポート・インポート往復時に同名プリセットが存在する場合は連番リネームで安全に保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task JSONエクスポートおよびインポート_同名プリセット存在時に連番リネームで保存されること()
     {
@@ -505,6 +519,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// カスタムプリセットの保存・再読込およびリネーム後の再保存で EqualizerPresetId が永続化・維持され、同一 ID エントリが重複しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SaveCustomPresetAsync_保存とリネーム再保存時_EqualizerPresetIdが維持され重複しないこと()
     {
@@ -552,6 +567,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// 起動直後の CurrentPreset が GetPresetsAsync で返却される標準 Flat プリセットと同一の EqualizerPresetId を持つことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CurrentPreset_初期状態_標準Flatプリセットと同一Idを持つこと()
     {
@@ -573,6 +589,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// overwriteExisting: true でインポートした際、組み込みプリセット ID の流用や別名カスタムプリセットの上書き消滅・同名重複が発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportPresetsFromJsonAsync_上書き有効で組み込みIDおよび別名ID衝突時_新規ID採番され既存プリセットを破壊しないこと()
     {
@@ -668,6 +685,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// ImportAutoEqProfileAsync で AutoEQ テキストを取り込むとカスタムプリセット保存・即時適用・プリアンプ反映が行われることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAutoEqProfileAsync_正常テキスト入力時_保存およびDSP即時適用が行われること()
     {
@@ -713,6 +731,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// overwriteExisting が true でも標準プリセット名（Rock）と衝突した場合は連番リネームされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ImportAutoEqProfileAsync_標準プリセット同名かつ上書き指定時_連番リネームされること()
     {
@@ -750,6 +769,7 @@ public sealed class EqualizerApplicationServiceTests
     /// 組み込み 9 プリセット名または非カスタムプリセットを SaveCustomPresetAsync へ渡した場合、
     /// InvalidOperationException で拒否されることを検証します（CN-EQ-INV-001）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("Flat")]
     [InlineData("Rock")]
@@ -778,6 +798,7 @@ public sealed class EqualizerApplicationServiceTests
     /// <summary>
     /// IsCustom = false のプリセットを SaveCustomPresetAsync へ渡した場合、InvalidOperationException をスローすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveCustomPresetAsync_非カスタムプリセット_InvalidOperationExceptionをスローすること()
     {
@@ -796,6 +817,7 @@ public sealed class EqualizerApplicationServiceTests
     /// RenameCustomPresetAsync でカスタムプリセットを正常リネームした場合、
     /// presets.json 永続化・現在プリセット名・自動切替ルール参照名・LastUsedEffectPreset がすべて追従更新されることを検証します（CN-EQ-009）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RenameCustomPresetAsync_正常リネーム_永続化と自動切替ルールおよびLastUsedEffectPresetが追従更新されること()
     {
@@ -866,6 +888,7 @@ public sealed class EqualizerApplicationServiceTests
     /// RenameCustomPresetAsync で空名称・組み込み名・既存カスタム重複名・未存在プリセットを指定した場合に失敗 Result を返し、
     /// 既存のカスタムプリセットが破壊されないことを検証します（CN-EQ-INV-001, CN-EQ-INV-006）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RenameCustomPresetAsync_不正条件指定時_失敗Resultを返し既存データを破壊しないこと()
     {
@@ -905,6 +928,7 @@ public sealed class EqualizerApplicationServiceTests
     /// カスタムプリセットの保存・名称変更・削除成功時に <see cref="EqualizerPresetsCatalogChangedEvent"/> が適切な種別で発行され、
     /// 存在しないプリセットの削除時は発行されないことを検証します（CN-EQ-INV-005）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task カスタムプリセットの保存名称変更削除時_EqualizerPresetsCatalogChangedEventが適切に発行されること()
     {

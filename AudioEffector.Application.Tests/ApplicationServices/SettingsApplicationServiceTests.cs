@@ -20,7 +20,6 @@ namespace AudioEffector.Application.Tests.ApplicationServices;
 /// <summary>
 /// SettingsApplicationServiceの設定読み込み、型シリアライズ保存、デフォルト値フォールバックを検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class SettingsApplicationServiceTests
 {
     private sealed record WindowBounds(double Width, double Height);
@@ -28,6 +27,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// コンストラクタ引数にnullを指定した場合、ArgumentNullExceptionがスローされるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_必須引数null指定_ArgumentNullExceptionをスローすること()
     {
@@ -38,6 +38,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 未設定キーに対してGetSettingAsyncを呼び出した際、指定したデフォルト値が返るかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetSettingAsync_未設定キー_デフォルト値を返すこと()
     {
@@ -58,6 +59,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 文字列型の設定値が存在する場合、型変換を行わず文字列をそのまま返すかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetSettingAsync_文字列値設定済み_文字列をそのまま返すこと()
     {
@@ -78,6 +80,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 複合オブジェクト型の設定値が存在する場合、JSONデシリアライズして正しく復元されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetSettingAsync_オブジェクト型設定済み_JSONデシリアライズして復元すること()
     {
@@ -103,6 +106,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 文字列型の値を保存する際、そのままリポジトリのSetValueAsyncへ渡されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveSettingAsync_文字列値指定_そのままリポジトリのSetValueAsyncへ渡すこと()
     {
@@ -120,6 +124,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// オブジェクト型の値を保存する際、JSONシリアライズされてリポジトリのSetValueAsyncへ渡されるかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveSettingAsync_オブジェクト型指定_JSONシリアライズしてSetValueAsyncへ渡すこと()
     {
@@ -141,6 +146,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// GetAllSettingsAsyncを呼び出した際、リポジトリの全設定ディクショナリが返るかを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetAllSettingsAsync_呼び出し時_リポジトリの全設定ディクショナリを返すこと()
     {
@@ -169,6 +175,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// LoadSettingsAsyncを連続呼び出しした際、ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadSettingsAsync_システム設定とドメイン設定の連続呼び出し時_初回のみファイルロック取得し2回目以降はメモリキャッシュから返すこと()
     {
@@ -204,6 +211,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// LoadSettingsAsyncを連続呼び出しした際、非同期ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadSettingsAsync_連続呼び出し時_初回のみ非同期ファイルロック取得し2回目以降はメモリキャッシュから返すこと()
     {
@@ -237,6 +245,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// SaveSettings・UpdateSettings・Async版で保存した後、再度のディスク読み込みなしで最新値が返却されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SaveAndUpdateSettings_保存成功後_ファイルロックなしで最新キャッシュ値を返すこと()
     {
@@ -282,6 +291,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// LoadSettingsが返したAppSettingsのプロパティ・EqualizerDevicePresetMappings・DeviceDefaultTransferFoldersを変更しても内部キャッシュが汚染されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadSettingsAsync_戻り値の各種プロパティを変更しても内部キャッシュが汚染されないこと()
     {
@@ -325,6 +335,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// InvalidateCacheを呼び出した後、ディスク上で外部更新されたsettings.jsonの内容が再読み込みされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task InvalidateCache_呼び出し後_外部変更されたsettingsJsonから最新値が再読込されること()
     {
@@ -361,6 +372,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// ファイル未変更状態でもInvalidateCacheを呼び出すと次回LoadSettingsAsyncで強制的に再読み込み（ファイルロック取得）されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task InvalidateCache_ファイル未変更時でも_次回LoadSettingsAsyncで再読込が実行されること()
     {
@@ -394,6 +406,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// SaveSettingsAsyncで原子的書き込みがIOExceptionにより失敗した場合、既存のメモリキャッシュが破壊されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SaveSettingsAsync_書き込み失敗時_既存メモリキャッシュが書き換わらず維持されること()
     {
@@ -429,6 +442,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// settings.json破損時に既定値へフォールバックし、破損状態をキャッシュ固定しないためファイル復旧後に正常値が読み込めることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadSettingsAsync_settingsJson破損時_既定値を返しつつキャッシュ固定せず復旧後に正常値を読み込めること()
     {
@@ -463,6 +477,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 複数タスクからLoadSettingsAsyncおよびUpdateSettingsAsyncを同時実行しても例外・データ破損が発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadAndUpdateSettingsAsync_マルチスレッド同時実行時_例外なく整合性を維持すること()
     {
@@ -508,6 +523,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// 旧 UI 設定キーを含む旧 settings.json を読み込んだ際に未知プロパティを安全に無視してドメイン設定のみを復元し、保存後もドメイン設定が保持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadAndSaveSettingsAsync_旧settingsJson後方互換とドメイン設定永続化が動作すること()
     {
@@ -552,6 +568,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// QuickAccessFolders と RecentScannedFolders の永続化・再読み込み・キャッシュクローン独立性・旧 settings.json 後方互換を検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadAndSaveSettingsAsync_クイックアクセスと最近スキャン履歴が永続化されクローン独立性が保たれること()
     {
@@ -624,6 +641,7 @@ public sealed class SettingsApplicationServiceTests
     /// 既存の全 36 プロパティを含む旧フラット形式 settings.json の読み込み・保存・ラウンドトリップおよび
     /// ドメイン設定とシステム運用設定の独立更新（相互非干渉）が完全に後方互換であることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadAndSaveSettingsAsync_既存フラットJSON全項目読み込みとラウンドトリップおよびシステム設定分離が完全互換であること()
     {
@@ -769,6 +787,7 @@ public sealed class SettingsApplicationServiceTests
     /// <summary>
     /// <see cref="SystemAppSettings"/> の既定値・未定義 enum フォールバック・空白ログレベル正規化・不変更新を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SystemAppSettings_既定値と正規化および不変更新が正しく動作すること()
     {
@@ -810,6 +829,7 @@ public sealed class SettingsApplicationServiceTests
     /// 破損した settings.json（不正 JSON・0 バイト・非オブジェクト）が存在する状態で SaveSettingsAsync を実行した際、
     /// 正常な JSON で上書き回復され、別インスタンスからの再読込でも保存値が復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData("{ invalid json")]
     [InlineData("")]
@@ -851,6 +871,7 @@ public sealed class SettingsApplicationServiceTests
     /// 破損した settings.json が存在する状態で UpdateSettingsAsync を実行した際、
     /// 既定値ベースで更新内容が正常な JSON へ回復保存され、再読込で復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task UpdateSettingsAsync_破損settingsJson存在時_既定値ベースで更新回復され再読込で復元されること()
     {
@@ -884,6 +905,7 @@ public sealed class SettingsApplicationServiceTests
     /// 破損した settings.json が存在する状態で SaveSystemSettingsAsync を実行した際、
     /// 正常な JSON で上書き回復され、再読込で保存値が復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData("{ invalid json")]
     [InlineData("")]
@@ -922,6 +944,7 @@ public sealed class SettingsApplicationServiceTests
     /// 破損した settings.json が存在する状態で UpdateSystemSettingsAsync を実行した際、
     /// 既定値ベースで更新内容が正常な JSON へ回復保存され、再読込で復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task UpdateSystemSettingsAsync_破損settingsJson存在時_既定値ベースで更新回復され再読込で復元されること()
     {

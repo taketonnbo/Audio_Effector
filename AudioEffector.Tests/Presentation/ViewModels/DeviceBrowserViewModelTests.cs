@@ -21,7 +21,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// DeviceBrowserViewModel の重複判定インデックス化・曲単位非活性・転送対象抽出・非同期キャンセル制御を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class DeviceBrowserViewModelTests
 {
     private static DataTransferApplicationService CreateDataTransferService(
@@ -131,6 +130,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// インデックス照合により、別アルバムの同名ファイルと衝突せず、拡張子違いの既転送トラックのみIsOnDevice=trueとなることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ApplyDeviceTrackIndex_別アルバム同名ファイルと一部転送済みアルバム_衝突せず正しく判定されること()
     {
@@ -179,6 +179,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 転送対象収集時に、IsOnDeviceがtrueの楽曲が除外され未転送曲のみが重複なく抽出されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CollectTransferTargetTracks_既転送曲と未転送曲が混在する場合_未転送曲のみ抽出されること()
     {
@@ -199,6 +200,7 @@ public sealed class DeviceBrowserViewModelTests
     /// デバイス未選択（SelectedDevice == null）状態でCheckDeviceAlbumsAsyncを実行すると、既転送フラグがfalseへリセットされることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task CheckDeviceAlbumsAsync_デバイス未選択時_全トラックのIsOnDeviceがFalseへリセットされること()
     {
@@ -220,6 +222,7 @@ public sealed class DeviceBrowserViewModelTests
     /// CheckDeviceAlbumsAsyncを異なるフォルダに対して連続呼び出しした場合、最新フォルダのスキャン結果が最終的に反映されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task CheckDeviceAlbumsAsync_連続呼び出し時_最新フォルダのスキャン結果が反映されること()
     {
@@ -271,6 +274,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// DeviceViewModelのUpdateStorageSpaceおよびClearStorageSpaceにより、使用量・使用率・サマリ文字列が正しく算出されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DeviceViewModel_ストレージ容量更新およびクリア_使用量とサマリ表示が正しく計算されること()
     {
@@ -308,6 +312,7 @@ public sealed class DeviceBrowserViewModelTests
     /// アルバムおよびトラックの選択状態変化に応じて、選択件数・合計サイズ・空き容量判定（空き十分／容量不足）がリアルタイム更新されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task UpdateSelectionSummary_選択状態変更時_合計サイズと空き容量判定がリアルタイム更新されること()
     {
@@ -372,6 +377,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 接続機器一覧が空の場合と追加された場合でHasConnectedDevicesが正しく切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void HasConnectedDevices_接続機器一覧の増減時_状態とPropertyChanged通知が正しく連動すること()
     {
@@ -400,6 +406,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 機器ごとに既定転送先フォルダを登録・永続化でき、再選択時に各機器の既定フォルダへ独立して自動遷移することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 既定転送先フォルダ_複数機器で登録して再選択時_各機器の既定フォルダへ自動遷移すること()
     {
@@ -490,6 +497,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 登録済みの既定転送先フォルダが機器上から削除されていた場合、例外なくルートフォルダへフォールバックし通知メッセージが表示されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 既定転送先フォルダ_登録先フォルダ削除済みの場合_ルートへフォールバックし通知すること()
     {
@@ -540,6 +548,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ToggleDefaultFolderCommandおよびClearDefaultFolderCommandにより、既定フォルダ登録・解除が正常に切り替わることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ToggleDefaultFolderCommand_登録済みフォルダで実行時_設定解除されること()
     {
@@ -597,6 +606,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ResolveDeviceKeyがMTP/FileSystem/明示DeviceKeyを正しく解決し、パス末尾区切りや大文字小文字の違いを吸収してIsCurrentFolderDefaultを判定することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ResolveDeviceKeyおよびパス正規化_各種機器形式とパス表記ゆれ_正しく識別および既定判定されること()
     {
@@ -651,6 +661,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ルートフォールバック通知が表示された後、ユーザーが手動で別フォルダへ移動すると通知がクリアされることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task NavigateDirectory_フォールバック通知表示後に手動移動時_通知がクリアされること()
     {
@@ -745,6 +756,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ConvertMp4ToM4aが有効な場合、.mp4トラックが.m4aへ変換されて転送され、変換用一時ファイルが転送後に自動クリーンアップされることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAsync_ConvertMp4ToM4a有効時_M4Aへ変換転送され一時ファイルが削除されること()
     {
@@ -803,6 +815,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ConvertMp4ToM4aが無効な場合は変換を行わず元拡張子(.mp4)のまま転送され、転送先に既存(.m4a/.mp4)が存在する場合は変換をスキップすることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAsync_設定OFF時および既存ファイル重複時_不要な変換を行わず正しく処理されること()
     {
@@ -863,6 +876,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ConvertFlacToMp3が有効な場合、.flacトラックが.mp3へ変換されて転送され一時ファイルが削除されること、および既存.mp3がある場合は重複スキップされることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAsync_ConvertFlacToMp3有効時_MP3へ変換転送され一時ファイル削除と重複スキップが行われること()
     {
@@ -922,6 +936,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 末尾がピリオドのアルバムおよび通常名アルバムをファイルシステムのサブフォルダへ転送した場合、完了通知時点で再走査結果が反映されチェック解除・非活性となり、ライブラリの表示名が維持されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_末尾ピリオドのアルバムをサブフォルダへ転送時_再走査完了後に通知され非活性となり表示名を維持すること()
     {
@@ -1022,6 +1037,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 機器ルートを転送先として通常名および末尾ピリオド名のアルバムを転送した場合、ルート全域の再帰走査を行わずに既知転送先のみを照合し、再読込後も非活性状態が維持されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_機器ルートへ転送時_ルート全域を再帰走査せず既知パスのみ照合し再読込後も維持されること()
     {
@@ -1114,6 +1130,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 一部の曲のみ転送したアルバム、ソース欠落曲、別アルバムの同名曲、および拡張子変換を伴う転送で、成功した実在曲のみが非活性となり残りの未転送曲を選択できることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_一部曲転送と欠落曲および拡張子変換混在時_成功曲のみ非活性となり残り曲を選択できること()
     {
@@ -1209,6 +1226,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 書き込み可能な転送先を持つ MTP 機器のルートおよびサブフォルダへの転送において、再走査完了まで完了通知を待機し、無関係フォルダを走査せず既知パスおよび旧末尾ピリオド配置を認識して再読込後も非活性状態を維持することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_書き込み可能なMTP機器のルートおよびサブフォルダ転送時_再走査完了後に通知され再読込後も非活性を維持すること()
     {
@@ -1351,6 +1369,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 未接続状態の MTP 機器に対して転送コマンドが無効化され、TransferSelectedAsync を直接呼び出しても通知・転送を行わず安全に終了することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_未接続のMTP機器で実行時_転送コマンド無効かつ通知や転送を行わず安全に終了すること()
     {
@@ -1414,6 +1433,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 転送途中で例外が発生し後続のディレクトリ再読込も失敗した場合、部分転送成功分のみ IsOnDevice=true が反映され、エラー通知が二重発火せず 1 回のみ行われることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_転送途中失敗かつ再読込例外発生時_部分転送分を反映しエラー通知が1回のみ行われること()
     {
@@ -1498,6 +1518,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 複数演奏者が含まれるアルバムを一括転送・1曲ずつ追加転送・FLAC→MP3変換転送した場合、いずれも代表アーティスト配下の同一フォルダへ保存され、各曲の演奏者タグが保持され再走査で非活性になることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_複数演奏者アルバムの一括転送と1曲追加およびFLAC変換時_代表アーティスト配下に揃い演奏者タグを保持すること()
     {
@@ -1617,6 +1638,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 明示的な AlbumArtist がないコンピレーション作品（AlbumGroupingResolver により Various Artists 解決）および代表アーティストが異なる同名アルバムについて、PCライブラリの作品判定に従って保存・分離されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_コンピレーションおよび同名異アーティストアルバム_PCライブラリ判定に従い分離配置されること()
     {
@@ -1709,6 +1731,7 @@ public sealed class DeviceBrowserViewModelTests
     /// MTP 機器で複数演奏者アルバムを転送した場合（FLAC→MP3変換有無を含む）、FileSystem と同じ代表アーティスト配下へ保存され再走査で全曲非活性になることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_MTP機器で複数演奏者アルバムとFLAC変換転送時_FileSystemと同じ代表アーティスト規則で配置されること()
     {
@@ -1781,6 +1804,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 旧版の曲別アーティスト配下に一部の曲が転送済みの機器（FileSystem ルート／サブフォルダおよび MTP ルート）において、既存曲を認識して再選択不可にし、残りの未転送曲だけを代表アーティスト配下へ追加転送して変換ON/OFF双方で二重転送を防ぐことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_旧配置に一部転送済みの機器で再走査および追加転送時_既存曲を認識し残り曲のみ新配置へ追加転送されること()
     {
@@ -1933,6 +1957,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 同名アルバム・異代表アーティストの 2 作品（例: Various Artists / Best と Artist X / Best）で演奏者名が重複する場合、一方を転送しても他方の未転送曲が旧配置フォールバックで誤衝突せず分離管理できることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_同名アルバム異代表アーティストで演奏者重複時_旧配置誤衝突せず分離管理できること()
     {
@@ -2057,6 +2082,7 @@ public sealed class DeviceBrowserViewModelTests
     /// albums 内と別インスタンスの Track（同一 TrackId または同一 FilePath）を 1 曲だけ転送対象に渡した場合でも、所属アルバムの解決済み代表アーティスト（コンピレーション含む）へ配置されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAsync_別インスタンスのトラック1曲のみ渡した場合_所属アルバムの代表アーティストへ解決されること()
     {
@@ -2126,6 +2152,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 末尾がピリオドのアルバムにゲスト参加曲が含まれる複合ケース（Epic #399 完了条件）において、全曲が代表アーティスト配下の同一フォルダへ保存され、再走査後に全曲およびアルバムが選択不可になることを FileSystem・MTP 双方で検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_末尾ピリオドのアルバムにゲスト参加曲がある複合ケース_同一フォルダ保存と再走査後の全曲非活性が機能すること()
     {
@@ -2234,6 +2261,7 @@ public sealed class DeviceBrowserViewModelTests
     /// ファイル名禁止文字を含むアーティスト名・アルバム名を新規転送した場合、FileSystem・MTP 双方かつサブフォルダ・機器ルート直下のいずれでもアンダースコア置換フォルダへ保存され、再走査で非活性・チェック解除となることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_ファイル名禁止文字を含む名称を新規転送時_アンダースコア置換フォルダへ保存され再走査で非活性になること()
     {
@@ -2368,6 +2396,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 機器上にアンダースコア置換済みフォルダが既に存在する場合（他ソフトで転送済みを含む）、FileSystem・MTP およびサブフォルダ・ルート直下のいずれでも再走査で非活性となり二重転送されないことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_アンダースコア置換済みフォルダが既存の場合_再走査で非活性となり二重転送されないこと()
     {
@@ -2499,6 +2528,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 旧版 Audio Effector の禁止文字除去フォルダ（代表アーティストおよび旧曲別アーティスト配置）が機器上に存在する場合、後方互換により転送済み認識され、未転送曲のみアンダースコア置換フォルダへ追加転送され二重転送されないことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_旧版の禁止文字除去フォルダが既存の場合_後方互換により転送済み認識され二重転送されないこと()
     {
@@ -2674,6 +2704,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 禁止文字除去の互換候補フォルダが別アルバムの正規新配置フォルダと一致する場合、別アルバムの転送によって誤って転送済み判定されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ApplyDeviceTrackIndex_禁止文字除去互換候補が別アルバムの正規配置と衝突する場合_誤って転送済み判定されないこと()
     {
@@ -2710,6 +2741,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <param name="enableTextAligned">テキスト自動生成 LRC 同梱設定</param>
     /// <param name="enableTranscribed">音声自動文字起こし LRC 同梱設定</param>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
@@ -2858,6 +2890,7 @@ public sealed class DeviceBrowserViewModelTests
     /// および音声ファイル既存スキップ時には .lrc が転送されず .lrc のみ存在する機器上で曲が誤って転送済み判定されないことを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracks_Lrc転送失敗時継続および音声既存スキップ時非同梱とLrc単独非重複判定が正しく動作すること()
     {
@@ -2973,6 +3006,7 @@ public sealed class DeviceBrowserViewModelTests
     /// FileSystem 側で .lrc コピーが失敗しても音声本体・後続トラック転送が継続すること、および設定読み込み例外時に既定値へフォールバックすることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracks_MTP孤立Lrc上書きと既存スキップ非同梱およびFileSystemコピー失敗時継続と設定例外フォールバックが動作すること()
     {
@@ -3079,6 +3113,7 @@ public sealed class DeviceBrowserViewModelTests
     /// Artist/Title 確定済みの複数トラックアルバム・空白メタデータでフォールバック解決を要するアルバム・空アルバムが混在しても
     /// 別アルバム衝突防止が従来と完全に等価に動作することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ApplyDeviceTrackIndex_確定済みアルバムと空白フォールバックアルバム混在時_所有者マップによる別アルバム衝突防止が等価に動作すること()
     {
@@ -3148,6 +3183,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 選択楽曲の合計サイズが接続機器の空き容量を超える場合、転送前に容量不足警告ダイアログが呼ばれ、
     /// キャンセル選択時はファイルが転送されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_空き容量不足でキャンセル選択時_警告確認が呼ばれ転送が開始されないこと()
     {
@@ -3222,6 +3258,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 形式変換（MP4→M4A および FLAC→MP3）が ON で変換対象曲が含まれ、かつ空き容量も不足している場合、
     /// 二重表示にならず 1 回の確認コールバックに両方の情報と変換内訳が集約され、続行選択で転送されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_容量不足と形式変換が同時該当し続行選択時_1回のみ統合確認され転送されること()
     {
@@ -3313,6 +3350,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 空き容量が十分かつ形式変換対象がない通常転送では、確認ダイアログが表示されず即座に転送が実行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_空き容量十分かつ形式変換対象なしの場合_確認ダイアログを表示せず転送されること()
     {
@@ -3385,6 +3423,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 空き容量は十分だが形式変換対象曲が含まれる場合、形式変換確認ダイアログが表示され、
     /// キャンセル選択時は転送されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_空き容量十分で形式変換対象ありかつキャンセル選択時_変換確認が呼ばれ転送されないこと()
     {
@@ -3461,6 +3500,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 必要容量と空き容量が完全に一致する境界値、および容量情報未取得の機器において、
     /// 形式変換対象がなければ容量不足として誤検知せず確認ダイアログなしで転送が開始されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(true, 100L * 1024 * 1024, 100L * 1024 * 1024)]
     [InlineData(false, 0L, 100L * 1024 * 1024)]
@@ -3532,6 +3572,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 複数曲の転送中に 1 曲目の変換・転送完了後に CancelTransfer を実行した場合、
     /// 2 曲目以降が安全に中止され、一時ファイルや不完全ファイルが残らず、成功済み曲のみ IsOnDevice が反映されてキャンセル結果サマリが通知されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_転送中にCancelTransfer呼び出し時_安全に中止され一時ファイルが残らずキャンセルサマリが通知されること()
     {
@@ -3648,6 +3689,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 転送対象のうち 1 曲で変換エラー・1 曲でファイル不在が発生しても残りの曲の転送が継続され、
     /// 成功件数・スキップ件数・失敗曲一覧（曲名・エラー理由）および詳細進捗（変換中／コピー中／スキップ中）が正しく通知されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAsync_個別曲エラーおよび重複スキップ混在時_残り曲が継続転送され結果サマリと詳細進捗が正確であること()
     {
@@ -3735,6 +3777,7 @@ public sealed class DeviceBrowserViewModelTests
     /// アプリ終了時の CancelTransfer(suppressResultDialog: true) または転送中の Dispose() 呼び出し時に、
     /// 転送が安全に中断され、結果サマリ通知および再走査が抑止されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -3820,6 +3863,7 @@ public sealed class DeviceBrowserViewModelTests
     /// MTP 転送中にデバイス切断が発生した場合、回復不能エラーとして残りの転送を安全に中断し、
     /// WasAbortedByFatalError とエラーメッセージが結果サマリに記録されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToMtpAsync_転送中にデバイス切断発生時_回復不能エラーとして安全中断されること()
     {
@@ -3943,6 +3987,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 100 アルバム規模の BulkObservableCollection.ReplaceAll 反映時に UpdateSelectionSummary がアルバム件数に比例して連続発火せず 1 回のみ実行され、
     /// 選択件数・合計容量・容量不足判定および購読再構築が正確に動作することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OnAlbumsCollectionChanged_100アルバムのBulkReplaceAll時_UpdateSelectionSummaryが1回のみ実行され選択件数と合計容量が正確に算出されること()
     {
@@ -4001,6 +4046,7 @@ public sealed class DeviceBrowserViewModelTests
     /// UpdateSelectionSummary の 1 パス走査が、アルバム選択・トラック個別選択・IsOnDevice（既転送）の全境界組み合わせにおいて
     /// CollectTransferTargetTracks と完全に一致する件数および合計容量を算出することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void UpdateSelectionSummary_1パス走査の境界条件_アルバム選択とトラック選択とIsOnDeviceの組み合わせがCollectTransferTargetTracksと完全一致すること()
     {
@@ -4063,6 +4109,7 @@ public sealed class DeviceBrowserViewModelTests
     /// BulkObservableCollection.ReplaceAll（Reset）で入れ替えられた旧アルバムおよび旧トラックのイベント購読が確実に解除され、
     /// 置換後に旧インスタンスのプロパティを変更しても集計が発火しない（イベントリークしない）ことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OnAlbumsCollectionChanged_Resetによる置換後_旧アルバムと旧トラックの購読が解除されイベントリークしないこと()
     {
@@ -4110,6 +4157,7 @@ public sealed class DeviceBrowserViewModelTests
     /// WPF Dispatcher が稼働する STA スレッド上で複数回の選択変更やコレクション追加が連続発生した場合、
     /// ScheduleSelectionSummaryUpdate が DispatcherPriority.Background で 1 回にコアレッシングされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ScheduleSelectionSummaryUpdate_STAディスパッチャ上で連続変更時_DispatcherPriorityBackgroundで1回にコアレッシングされること()
     {
@@ -4171,6 +4219,7 @@ public sealed class DeviceBrowserViewModelTests
     /// WPF Dispatcher へサマリ更新コールバックを予約した直後に Dispose を実行した場合、
     /// ディスパッチャ実行時に予約済みコールバックによる集計が抑止されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ScheduleSelectionSummaryUpdate_ディスパッチャ予約後にDispose実行時_予約済みコールバックによる集計が抑止されること()
     {
@@ -4494,6 +4543,7 @@ public sealed class DeviceBrowserViewModelTests
     /// showMessage 未指定かつ IDialogService 注入時に MTP 未接続状態となった場合、
     /// 事前チェック用の不要なエラーダイアログを表示せず、転送コマンド無効化とインラインヒントで案内されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TransferSelectedAsync_IDialogService注入でMTP未接続時_エラーダイアログを出さず転送無効とインラインヒントになること()
     {
@@ -4547,6 +4597,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 転送結果サマリに対して完全成功時はモーダルダイアログ不要（トーストのみ）、
     /// スキップ・失敗・キャンセル・致命的エラー・成功0件時は結果ダイアログ表示となることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(3, 0, 0, false, false, false)]
     [InlineData(2, 1, 0, false, false, true)]
@@ -4583,6 +4634,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 失敗・スキップ 0 件の完全成功で転送が完了した場合、モーダル結果ダイアログを開かず IToastService.ShowSuccess で通知されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_完全成功かつIToastService注入時_結果ダイアログを開かずSuccessトーストが発行されること()
     {
@@ -4652,6 +4704,7 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 機器未選択・ドライブ外パス・トラック未選択・転送可能の各状態において、TransferSelectedCommand.CanExecute とインラインヒントが正しく遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedCommand_事前条件の状態遷移時_CanExecuteとインラインヒントが正しく切り替わること()
     {
@@ -4736,6 +4789,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 同一 AlbumId / TrackId を持つ別インスタンスの AlbumItemViewModel / TrackItemViewModel へ差し替えた際、
     /// 参照等価比較により旧インスタンスの購読を解除し新インスタンスを購読して選択サマリが更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SyncAlbumSubscriptions_同一IDの別インスタンスへ差し替え時_旧購読を解除し新インスタンスを購読すること()
     {
@@ -4788,6 +4842,7 @@ public sealed class DeviceBrowserViewModelTests
     /// MTP デバイス接続失敗およびフォルダ読み込み失敗時に英語生例外メッセージがユーザー通知へ露出せず、
     /// 日本語の対処案内メッセージが表示されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedDeviceAndLoadDirectories_英語生例外発生時_生英語を露出せず日本語メッセージを通知すること()
     {
@@ -4858,6 +4913,7 @@ public sealed class DeviceBrowserViewModelTests
     /// DeviceStorageClientBridge の MTP アダプタが Media Foundation 起因の COMException（0xC00Dxxxx、直接およびネスト）を致命的エラーから除外し、
     /// MTP 通信切断系 COMException および未接続時のみ true を返すことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DeviceStorageClientBridge_IsFatalTransferException_MediaFoundation起因COMExceptionを除外し切断系のみTrueを返すこと()
     {
@@ -4891,6 +4947,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 全体転送が中断されず 1 曲失敗として記録され 2 曲目の転送が継続されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_MTP転送でMediaFoundation起因COMException発生時_1曲失敗記録して後続曲を継続すること()
     {
@@ -4979,6 +5036,7 @@ public sealed class DeviceBrowserViewModelTests
     /// 境界外・トラバーサルパスを 1 ファイルも書き込まずに拒否し、ルート直下・配下サブフォルダは正常転送できることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferTracksToFileSystemAndMtpAsync_DeviceRootPathが渡され境界外パスが拒否されること()
     {
@@ -5079,6 +5137,7 @@ public sealed class DeviceBrowserViewModelTests
     /// Application 層へ DeviceRootPath が渡されて 1 ファイルも書き込まずにエラー通知されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task TransferSelectedAsync_MTPで境界外パス指定時_1ファイルも書き込まずエラー通知すること()
     {

@@ -26,7 +26,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="LibraryViewModel"/> のアルバム収録曲展開（ソケット表示）および排他制御を検証するテストクラス。
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class LibraryViewModelTests : IDisposable
 {
     private readonly DirectoryInfo _tempDirectory = Directory.CreateTempSubdirectory();
@@ -70,6 +69,7 @@ public sealed class LibraryViewModelTests : IDisposable
             uiSettingsService: _uiSettingsServiceMock.Object);
     }
 
+    [Trait("Category", "Unit")]
     [Fact]
     public void Album_IsTracksExpanded_プロパティ変更時にPropertyChangedが発火する()
     {
@@ -92,6 +92,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.True(album.IsTracksExpanded);
     }
 
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleAlbumTracksCommand_未展開アルバムに対して実行_展開状態となりExpandedAlbumに設定される()
     {
@@ -107,6 +108,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Same(album, vm.ExpandedAlbum);
     }
 
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleAlbumTracksCommand_展開中アルバムに対して再実行_折りたたまれExpandedAlbumがnullになる()
     {
@@ -124,6 +126,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Null(vm.ExpandedAlbum);
     }
 
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleAlbumTracksCommand_別アルバムが展開中に実行_前のアルバムが閉じ新規アルバムが開く排他制御が動作する()
     {
@@ -146,6 +149,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Same(album2, vm.ExpandedAlbum);
     }
 
+    [Trait("Category", "Unit")]
     [Fact]
     public void CloseExpandedAlbum_展開中アルバムがある場合_安全に閉じられる()
     {
@@ -166,6 +170,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ShowAlbumInfoCommand実行時に展開中トレイが閉じられ、AlbumDetailRequestedイベントが発火することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShowAlbumInfoCommand_展開中アルバムありで実行_トレイが閉じられAlbumDetailRequestedが発火する()
     {
@@ -192,6 +197,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// シャッフルON時にPlayAlbumを実行した際、アルバム収録曲の中からランダムな1曲が
     /// startTrackとして選定されてSetPlaylistおよびPlayTrackに渡されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayAlbum_シャッフルON時_収録曲からランダムな1曲がstartTrackとして選ばれSetPlaylistとPlayTrackに渡される()
     {
@@ -243,6 +249,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// シャッフルOFF時にPlayAlbumを実行した際、先頭トラックがstartTrackとして選定されて
     /// SetPlaylistおよびPlayTrackに渡されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayAlbum_シャッフルOFF時_先頭トラックがstartTrackとして選ばれSetPlaylistとPlayTrackに渡される()
     {
@@ -292,6 +299,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// アルバムの途中曲からPlayTrackCommandを実行した際、PlaybackRequestedにはアルバム全収録曲が渡され、
     /// AudioService.SetPlaylistには選択曲以降の楽曲のみが渡されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayTrackCommand_アルバム途中曲を指定して実行_PlaybackRequestedには全収録曲が渡されSetPlaylistには選択曲以降のみが渡される()
     {
@@ -337,6 +345,7 @@ public sealed class LibraryViewModelTests : IDisposable
     }
 
     /// <summary>画面を開いた後の外部追加・解除を、画面からの切り替えと再照合が保持することを検証します</summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task お気に入り_画面初期化後の外部変更を保持する()
     {
@@ -375,6 +384,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// フォルダ移動や拡張子変更後でも、メタデータ一致でお気に入りが維持されGetFavoriteTracksで解決かつLastKnownFilePathが自動更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SyncFavoritesWithLibraryTracksおよびGetFavoriteTracks_フォルダ移動および拡張子変更後_メタデータ一致でお気に入り復元およびパス自動更新されること()
     {
@@ -410,6 +420,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// タグ未設定曲やタグ編集直後の楽曲でも、TrackId 一致によりお気に入り登録が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SyncFavoritesWithLibraryTracks_タグ編集直後およびタグ未設定曲_TrackId一致でお気に入りが維持されること()
     {
@@ -453,6 +464,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ToggleFavoriteの追加・解除および重複登録防止が正しく動作し、メタデータ付きエントリが保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ToggleFavorite_追加と解除のトグルおよび重複登録防止_メタデータ付きエントリが正しく保存および削除されること()
     {
@@ -505,6 +517,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 別フォルダに存在する同名・同再生時間のタグ未設定曲2件を同時にお気に入り登録でき、片方のみ解除しても他方が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ToggleFavorite_別フォルダの同名未タグ曲2件_同時登録および片方のみ解除できること()
     {
@@ -553,6 +566,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 指定済みフォルダの差分再スキャン時に、新規追加ファイル・削除ファイル・空になったアルバムの除去が
     /// 既存TrackおよびAlbumインスタンスの参照を維持したまま正確に同期されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_差分再スキャンで曲追加と曲削除および空アルバム除去が発生した場合_既存インスタンスを維持しつつ正確に同期されること()
     {
@@ -654,6 +668,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// DetectMetadataChangesOnRescan 設定の ON/OFF に応じて、最終更新日時が変化した既存ファイルの
     /// メタデータ再解析スキップおよび再読み込み反映が切り替わることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_DetectMetadataChangesOnRescan設定切替時_OFFでは再解析をスキップしONでは更新ファイルを再解析すること()
     {
@@ -729,6 +744,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// お気に入り登録済みの楽曲が別サブフォルダや新ファイルパスへ移動した後に再スキャンした際、
     /// メタデータ一致でお気に入り状態が維持され、favorites.json の LastKnownFilePath が新しいパスへ自動更新されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_お気に入り楽曲のパスが変更された後に再スキャンした場合_メタデータ一致で該当楽曲のパスに自動更新されること()
     {
@@ -785,6 +801,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// ファイルの追加・削除がなく既存ファイルのメタデータのみが更新された再スキャン時に、
     /// LibrarySynced イベント経由で AllSongsViewModel および ArtistsViewModel の集約・ソート結果が自動再構築されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_既存ファイルのみメタデータ更新時_AllSongsViewModelとArtistsViewModelが自動再構築されること()
     {
@@ -854,6 +871,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// SortLibrary 実行時、同一アーティストが複数のアルバムを持つ場合にアルバムタイトルを第2ソートキー（タイブレーカー）として
     /// 大文字小文字無視で決定論的にソートされることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortLibrary_同一アーティストの複数アルバムが存在する場合_アルバム名を第2キーとして決定論的にソートされること()
     {
@@ -877,6 +895,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// LoadLibraryAsync にキャンセル済みトークンが渡された場合、ScanProgress が 0.0 にリセットされ IsLoading が false に戻ることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_キャンセルされた場合_ScanProgressが0にリセットされIsLoadingがfalseに戻ること()
     {
@@ -911,6 +930,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 登録済みの楽曲が存在する状態でフォルダー列挙が失敗（例: UnauthorizedAccessException）した場合、
     /// UI コレクション・永続化データ（tracks.json）・既存 TrackId がすべて維持され、次回の正常スキャンでも TrackId が引き継がれることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_登録済み楽曲がある状態でフォルダー列挙に失敗した場合_UIと永続データとTrackIdが維持されること()
     {
@@ -993,6 +1013,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 正常に走査した空フォルダーを読み込んだ場合は、列挙失敗と区別して UI および永続データが 0 件へ同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_正常に走査した空フォルダーの場合_0件としてUIと永続データへ同期されること()
     {
@@ -1039,6 +1060,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 同名アルバム・別アーティストの楽曲を読み込んだ際、LibraryViewModelのアルバム集約とLibraryApplicationService.GetAlbumByIdAsyncの収録曲が完全に一致し、片方削除時も他方が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_同名アルバム別アーティスト混在時_WPF表示とGetAlbumByIdAsyncの収録曲が一致し片方削除時も他方が維持されること()
     {
@@ -1110,6 +1132,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// DetectMetadataChangesOnRescan有効時に1曲アルバムのアーティスト名のみをAからBへ変更して再スキャンした場合、
     /// 旧アルバムに対するAlbumRemovedは発火しつつも、同一TrackIdでライブラリに残存する曲は表示中プレイリストおよび再生トラック一覧から削除されないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_1曲アルバムのアーティスト名変更再スキャン時_旧アルバムは除去されつつ残存曲は表示から削除されないこと()
     {
@@ -1208,6 +1231,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 共通作品に属する異なる演奏者の2曲（AlbumArtist共通およびAlbumArtist未設定コンピレーション）が一覧で1枚にまとまり、
     /// そのAlbumIdで両曲を取得・再生できる一方、別作品の同名アルバムは別カードに残ることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_コンピレーションおよび客演曲と別作品同名アルバム混在時_共通作品は1枚で両曲取得再生でき別作品は別カードに残ること()
     {
@@ -1324,6 +1348,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 1曲を登録・永続化した後、新しいLibraryViewModelインスタンスを作り直して同一フォルダーを再読み込みした場合、
     /// アルバムカードのId・収録トラックのAlbumId・GetAlbumByIdAsyncの結果がいずれも初回保存済みのAlbumIdと一致することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_再起動後に新しいLibraryViewModelで再読込_アルバムカードのIdと保存済みAlbumIdおよびGetAlbumByIdAsyncが完全一致すること()
     {
@@ -1396,6 +1421,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// ApplyAlbumArtSize により各サイズ（Small/Medium/Large/ExtraLarge）のカード・アート・Expander・再生アイコン寸法が連動更新され、
     /// 関連プロパティの PropertyChanged 通知が発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(AlbumArtGridSize.Small, 100, 110, 140, 130, 38)]
     [InlineData(AlbumArtGridSize.Medium, 130, 140, 170, 160, 50)]
@@ -1443,6 +1469,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// ApplyAlbumArtSize により 4 サイズすべてで AlbumGridItemWidth / AlbumGridItemHeight が
     /// それぞれ AlbumExpanderWidth / AlbumCardHeight 以上へ連動更新され、PropertyChanged が発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(AlbumArtGridSize.Small, 140, 150)]
     [InlineData(AlbumArtGridSize.Medium, 170, 180)]
@@ -1478,6 +1505,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ReloadAlbumArtSize 呼び出し時に設定サービスの最新値が反映され、未定義値は Medium へフォールバックすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ReloadAlbumArtSize_設定サービスの値変更後に呼び出した場合_最新サイズが反映され未定義値はMediumになること()
     {
@@ -1508,6 +1536,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 2回目以降の起動でtracks.jsonにキャッシュが存在し差分がない場合、キャッシュから即時復元されメタデータローダーが一切呼ばれないことを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_2回目起動で差分なしの場合_キャッシュから即時復元しメタデータローダーを呼ばないこと()
     {
@@ -1588,6 +1617,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 2回目以降の起動でファイルの追加・更新・削除があった場合、差分ファイルのみ解析・反映されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_2回目起動で追加更新削除がある場合_差分ファイルのみ解析しUIと永続化へ反映すること()
     {
@@ -1696,6 +1726,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// tracks.jsonが破損している場合でもフォールバックして通常スキャンで復旧することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_tracksJson破損時_空キャッシュへフォールバックし通常スキャンで復旧すること()
     {
@@ -1750,6 +1781,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 2回目起動時にPhase 1のキャッシュ復元直後（Phase 2ファイル列挙開始時点）で既にIsLoadingがfalseへ解除されていることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_2回目起動時_Phase2列挙開始前にキャッシュ復元とIsLoading早期解除が完了していること()
     {
@@ -1819,6 +1851,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 2回目起動時に既存ファイルの更新のみ（追加0・削除0）があった場合も、tracks.jsonへ新メタデータが正しく永続化されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_2回目起動で更新のみの場合_tracksJsonへ最新メタデータが永続化されること()
     {
@@ -1886,6 +1919,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 旧形式tracks.json（更新日時・サイズ未記載）かつDetectMetadataChangesOnRescan=falseの場合、TagLibを呼ばずにファイルメタデータのみ補完永続化されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_旧形式キャッシュかつ変更検知無効の場合_メタデータローダーを呼ばずファイルメタデータのみ補完保存すること()
     {
@@ -1961,6 +1995,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 現在のソート条件（昇順／降順・Artist／Album）が初回から維持されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_複数アルバム読み込み時_AlbumsのCollectionChangedが1回のResetに集約されソート順が初回から維持されること()
     {
@@ -2036,6 +2071,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// Phase 1 のキャッシュ復元時にも Tracks および Albums の CollectionChanged がそれぞれ 1 回の Reset に集約されることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_キャッシュ復元時_TracksおよびAlbumsのCollectionChangedがそれぞれ1回のResetに集約されること()
     {
@@ -2105,6 +2141,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// コンストラクタ実行時にお気に入りリポジトリの同期読み込みを行わず、
     /// 先行参照（IsTrackFavorite）および LoadLibraryAsync Phase 1 照合時に確実にロード合流されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task Favorites遅延読込_コンストラクタでは同期読込せず先行参照とPhase1照合時に確実合流されること()
     {
@@ -2169,6 +2206,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// スキャン進捗通知が CAS スロットリング間隔内の連続更新を間引きつつ、
     /// 強制通知（force: true）で最終値 1.0 を欠落なく反映し、キャンセル後は更新を停止することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ReportScanProgress_スロットリングと強制通知およびキャンセル時_最新値のみ反映しキャンセル後は停止すること()
     {
@@ -2204,6 +2242,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// InitializeFavoritesAsync の共有ロード中に先行呼び出し元のトークンがキャンセルされても、
     /// 直後に別トークンで合流した後続呼び出し元は巻き添え中断されずお気に入り読み込みが完了することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task InitializeFavoritesAsync_先行呼び出し元キャンセル直後に後続呼び出し時_巻き添え中断されず正常読込されること()
     {
@@ -2253,6 +2292,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// ReportScanProgress がキャンセル済みトークンで呼ばれた場合に早期リターンし、
     /// スロットリング状態および最新進捗値が汚染されず後続の有効スキャン通知が即座に反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ReportScanProgress_キャンセル済みトークンで呼び出し時_スロットリング状態と進捗値が汚染されないこと()
     {
@@ -2279,6 +2319,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// AlbumSearchKeyword によりアルバム名・アーティスト名・収録曲名の大文字小文字非区別の部分一致および空白区切りAND検索ができ、
     /// 元コレクション Albums が破壊されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AlbumSearchKeyword_アルバム名アーティスト名収録曲名とAND検索_大文字小文字非区別で絞り込まれ元Albumsは破壊されないこと()
     {
@@ -2324,6 +2365,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ClearAlbumSearchCommand 実行時に検索キーワードがクリアされ、全アルバム表示へ復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ClearAlbumSearchCommand_検索適用中に実行_キーワードがクリアされ全アルバムが復元されること()
     {
@@ -2347,6 +2389,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 検索適用状態でソート基準切替・昇降順切替およびライブラリ再同期を行っても、絞り込み条件が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task AlbumSearchKeyword_検索適用中にソート切替と再同期を実行_絞り込み条件が維持され元Albums件数が保たれること()
     {
@@ -2410,6 +2453,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 検索キーワード変更時に展開中のアルバム収録曲トレイが自動的に閉じられることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AlbumSearchKeyword_変更時に展開中アルバムが存在する場合_収録曲トレイが自動クローズされること()
     {
@@ -2434,6 +2478,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// デバウンス遅延が有効な状態で検索キーワードを変更した際に遅延後に絞り込まれ、
     /// Dispose 呼び出し時に進行中のデバウンス処理が安全にキャンセルされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AlbumSearchKeyword_デバウンス有効時_遅延後に絞り込まれDisposeで安全にキャンセルされること()
     {
@@ -2475,6 +2520,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 検索適用中に差分同期で既存アルバムの収録曲タイトルが in-place 更新された場合でも、
     /// アルバム順序やインスタンスが変わらなくても FilteredAlbums が再評価されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task AlbumSearchKeyword_差分同期で既存アルバム収録曲タイトルがインプレース更新時_FilteredAlbumsが再評価されること()
     {
@@ -2533,6 +2579,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// AlbumSummaryText が初期状態・追加・1,000件以上の3桁カンマ区切り・検索絞り込み・クリア・削除の各経路で正確に更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AlbumSummaryText_初期状態と追加と検索絞り込みと削除と3桁区切り_正確に更新されること()
     {
@@ -2583,6 +2630,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// アルバムのライブラリ除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -2614,6 +2662,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 曲のライブラリ除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -2644,6 +2693,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 曲・アルバムの「次に再生」および「キュー末尾に追加」操作時に IToastService.ShowInfo が発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Enqueue系コマンド_曲およびアルバム追加時_IToastServiceでInfoトーストが発行されること()
     {
@@ -2681,6 +2731,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ライブラリスキャン完了時、新規追加ありでは Success、変更なしの再スキャンでは Info のトーストが発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_スキャン完了時_差分有無に応じたトースト通知が発行されること()
     {
@@ -2723,6 +2774,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// ShowTrackPropertiesCommand 実行時に、対象 Track と IToastService がプロパティダイアログ表示フックへ渡され、
     /// Track 以外のパラメータでは呼び出されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShowTrackPropertiesCommand_Track指定時および非Track時_対象TrackとToastServiceが渡されること()
     {
@@ -2769,6 +2821,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// CreateConfiguredTrackPropertiesDialog がオーナーウィンドウ未指定時に CenterScreen / ShowInTaskbar=true へ
     /// 安全フォールバックすることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void CreateConfiguredTrackPropertiesDialog_オーナー未指定時_CenterScreenへ安全フォールバックすること()
     {
@@ -2795,6 +2848,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// SortOptions が 7 種類のソート基準（キーおよび日本語ラベル）を期待順で提供し、初期選択が Artist であることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortOptions_初期化時_7種類のキーと日本語ラベルが提供されること()
     {
@@ -2823,6 +2877,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// SelectedSortOption と SelectedSortOptionItem が双方向に同期し、未知キーまたは null 設定時は Artist へフォールバックすることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedSortOptionとSelectedSortOptionItem_双方向同期および未知キーフォールバックが機能すること()
     {
@@ -2862,6 +2917,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 全 7 種類のソート基準それぞれで昇順・降順および決定論的タイブレーク（Artist → Title）が正しく機能することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("Artist", true, new[] { "Beta", "Gamma", "Alpha", "Delta" })]
     [InlineData("Artist", false, new[] { "Delta", "Alpha", "Beta", "Gamma" })]
@@ -2917,6 +2973,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// リリース年ソート時、リリース年未設定（Year == 0）のアルバムが昇順・降順にかかわらず常に末尾に配置され、同年は Artist → Title でタイブレークされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortLibrary_ReleaseYearソート時_Year0は昇順降順とも末尾に配置され同年はタイブレークされること()
     {
@@ -2957,6 +3014,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// ハイレゾ・ロスレスソート時、Hi-Res（Hi-ResかつLossless含む）＞ Lossless ＞ 標準の 3 段階ランクで並び替わり、同ランク内は Artist → Title でタイブレークされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortLibrary_AudioQualityソート時_3段階音質ランクとタイブレークで正しく並び替わること()
     {
@@ -2995,6 +3053,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// データサイズソート時、FileSizeBytes が null のトラックが混在しても例外なく合算サイズで並び替わり、同サイズは Artist → Title でタイブレークされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortLibrary_DataSizeソート時_nullサイズ混在でも安全に並び替わりタイブレークされること()
     {
@@ -3043,6 +3102,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 検索キーワード（AlbumSearchKeyword）併用中および収録曲トレイ展開中にソート基準・昇降順を切り替えた際、
     /// FilteredAlbums にソートが反映され、展開中トレイが自動クローズされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedSortOptionItem_検索併用中およびトレイ展開中の切替時_FilteredAlbums更新とトレイ自動クローズが行われること()
     {
@@ -3085,6 +3145,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 旧キャッシュから FileSizeBytes 未設定で復元され、DataSize ソート選択中にファイルサイズのみバックフィルされた場合、
     /// トラック差分がなくても補完後のファイルサイズ順へ自動再ソートされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_旧キャッシュバックフィルのみ発生しDataSizeソート選択中の場合_補完後サイズ順へ再ソートされること()
     {
@@ -3128,6 +3189,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// 楽曲ファイルの移動・リネームおよび別フォルダ切替後の元フォルダ復帰時にも同一のTrackIdが維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_ファイル移動およびフォルダ切替復帰時_同一TrackIdが維持されること()
     {
@@ -3202,6 +3264,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// <summary>
     /// トラック削除・アルバム削除・再スキャン除去・Dispose の各経路で共有 ItemViewModel レジストリから不要エントリが剪定・クリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SharedItemRegistries_削除および再スキャンおよびDispose時_不要エントリが剪定クリアされること()
     {
@@ -3284,6 +3347,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 同一構成のままライブラリを再スキャンした際、未変更の既存 AlbumItemViewModel に対して
     /// 不要な PropertyChanged および Tracks.CollectionChanged が発火しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_未変更アルバム再スキャン時_不要な通知とコレクション再構築が発生しないこと()
     {
@@ -3338,6 +3402,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 初回大量スキャン時に全件完了を待たずチャンク単位で Tracks・Albums へ段階反映され、
     /// 最終確定時に 5 段階照合済み ID およびアルバムグルーピングが重複・欠落なく整合することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_初回スキャン時_チャンク単位で段階反映され最終確定時に重複なく整合すること()
     {
@@ -3426,6 +3491,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// スキャン途中のフォルダ連続切替および外部キャンセル時に、古い世代のチャンクが混入せず
     /// 最新フォルダの結果のみが反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_フォルダ連続切替およびキャンセル時_古い世代のチャンクが混入しないこと()
     {
@@ -3517,6 +3583,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// チャンク段階反映中に非表示の AllSongsViewModel が _isDirty 遅延再構築を維持し、
     /// アクティブ化時に最終確定トラック全件が重複なく反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_チャンク段階反映時_AllSongsViewModelの非表示遅延再構築と整合すること()
     {
@@ -3569,6 +3636,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 既存フォルダ A を表示済みの状態でフォルダ B へ切替スキャンを開始し、
     /// 仮チャンク反映途中で元フォルダ A（差分 0 件）へ戻した際、仮アルバム B が Albums へ残留しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_フォルダ連続切替で元フォルダへ復帰時_仮アルバムがAlbumsへ残留しないこと()
     {
@@ -3658,6 +3726,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// 仮チャンクが 1 件以上反映された後の途中キャンセルおよび非キャンセル例外発生時に、
     /// 未確定の仮トラックと仮アルバムの双方がロールバックされることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LoadLibraryAsync_仮チャンク反映後の途中キャンセルおよび例外時_仮トラックと仮アルバムがロールバックされること()
     {
@@ -3769,6 +3838,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// GetFavoriteTracks が永続化済みオフライン楽曲を含めて返却する一方、通常ライブラリ一覧（Tracks）にはオフライン楽曲を混入させず、
     /// オフライン楽曲のお気に入り解除が可能であることを検証します（CN-LIB-INV-004 / CN-LIB-INV-003）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GetFavoriteTracks_オフラインお気に入り楽曲あり_Tracksへ混入せずお気に入り一覧へ含まれ解除可能であること()
     {
@@ -3845,6 +3915,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// オフライン楽曲およびファイル不在楽曲に対して、再生・キュー追加・プロパティ表示・ファイルの場所を開く操作が
     /// CanExecute および実行本体の双方で抑止されることを検証します（CN-LIB-INV-004）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OfflineTrackGuards_オフラインまたはファイル不在時_再生キュー追加プロパティおよびファイル場所参照が抑止されること()
     {
@@ -3943,6 +4014,7 @@ public sealed class LibraryViewModelTests : IDisposable
     /// オフラインお気に入り楽曲がある状態で GetFavoriteTracks を繰り返し呼び出しても永続トラック取得はキャッシュされ再実行されず、
     /// ReloadFavoritesFromRepositoryAsync によるキャッシュ無効化後のみ再取得されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GetFavoriteTracks_オフラインお気に入り曲キャッシュ_繰り返し呼び出しで再取得せずリロード後に無効化されること()
     {
