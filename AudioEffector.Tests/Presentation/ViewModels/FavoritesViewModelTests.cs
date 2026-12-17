@@ -322,88 +322,51 @@ public class FavoritesViewModelTests
     [Fact]
     public void FavoritesView_実ビューへのバインド_バインディングエラーが0件であること()
     {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            try
+            // Arrange
+            using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var fav1 = CreateTrack("Binding Test", "Artist", "Album", "Jazz", 210, string.Empty);
+            var (library, audioMock, _) = CreateTestContext([fav1], [fav1]);
+            using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+            sut.IsActiveView = true;
+
+            using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+            var view = new AudioEffector.Presentation.Views.FavoritesView();
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                // Arrange
-                var appResources = System.Windows.Application.Current?.Resources;
-                if (appResources != null)
-                {
-                    if (!appResources.Contains("BoolToVis"))
-                    {
-                        appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
-                    }
-
-                    if (!appResources.Contains("InvertBool"))
-                    {
-                        appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
-                    }
-                }
-
-                var fav1 = CreateTrack("Binding Test", "Artist", "Album", "Jazz", 210, string.Empty);
-                var (library, audioMock, _) = CreateTestContext([fav1], [fav1]);
-                using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
-                sut.IsActiveView = true;
-
-                using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
-                var view = new AudioEffector.Presentation.Views.FavoritesView();
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
-                });
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
-                });
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
-                });
-                view.DataContext = sut;
-
-                var hostWindow = new System.Windows.Window
-                {
-                    DataContext = new
-                    {
-                        IsSelectionMode = false,
-                        DeviceBrowser = new { IsTransferring = false },
-                    },
-                    Content = view,
-                };
-
-                // Act
-                hostWindow.Measure(new System.Windows.Size(900, 600));
-                hostWindow.Arrange(new System.Windows.Rect(0, 0, 900, 600));
-                hostWindow.UpdateLayout();
-
-                // Assert
-                Assert.False(listener.HasErrors, $"FavoritesView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
-                Assert.Empty(listener.Errors);
-            }
-            catch (Exception ex)
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             {
-                threadEx = ex;
-            }
-            finally
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+            });
+            view.DataContext = sut;
+
+            var hostWindow = new System.Windows.Window
+            {
+                DataContext = new
+                {
+                    IsSelectionMode = false,
+                    DeviceBrowser = new { IsTransferring = false },
+                },
+                Content = view,
+            };
+
+            // Act
+            hostWindow.Measure(new System.Windows.Size(900, 600));
+            hostWindow.Arrange(new System.Windows.Rect(0, 0, 900, 600));
+            hostWindow.UpdateLayout();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"FavoritesView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Empty(listener.Errors);
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     /// <summary>

@@ -556,7 +556,7 @@ public sealed class AllSongsViewModelTests
     [Fact]
     public void AllSongsView_ソート設定変更時_ComboBoxの表示名称が選択項目へ更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             System.Threading.SynchronizationContext.SetSynchronizationContext(
@@ -629,7 +629,7 @@ public sealed class AllSongsViewModelTests
     [Fact]
     public void AllSongsView_実体へバインドしてレイアウト更新した場合_バインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             System.Threading.SynchronizationContext.SetSynchronizationContext(
@@ -723,40 +723,6 @@ public sealed class AllSongsViewModelTests
         }
 
         return null;
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     private sealed class InMemoryTrackRepository : ITrackRepository

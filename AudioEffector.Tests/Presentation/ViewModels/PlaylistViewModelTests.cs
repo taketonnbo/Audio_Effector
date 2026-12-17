@@ -884,103 +884,64 @@ public sealed class PlaylistViewModelTests
     [Fact]
     public void PlaylistSelectorView_実ビューへのバインド_バインディングエラーが0件であること()
     {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            try
+            // Arrange
+            using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var track = new Track
             {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown,
-                    };
-                }
+                Title = "Bind Track",
+                Artist = "Bind Artist",
+                Album = "Bind Album",
+                Genre = "Rock",
+                Format = "FLAC",
+                Duration = TimeSpan.FromSeconds(185),
+                FilePath = string.Empty,
+            };
+            var pl = new UserPlaylist(PlaylistId.New(), "Bind Test");
+            using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+            sut.UserPlaylists.Add(pl);
+            sut.SelectPlaylistAsync(pl).GetAwaiter().GetResult();
+            sut.PlaylistTracks.Add(track);
 
-                var appResources = System.Windows.Application.Current?.Resources;
-                if (appResources != null)
-                {
-                    if (!appResources.Contains("BoolToVis"))
-                    {
-                        appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
-                    }
-
-                    if (!appResources.Contains("InvertBool"))
-                    {
-                        appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
-                    }
-                }
-
-                var track = new Track
-                {
-                    Title = "Bind Track",
-                    Artist = "Bind Artist",
-                    Album = "Bind Album",
-                    Genre = "Rock",
-                    Format = "FLAC",
-                    Duration = TimeSpan.FromSeconds(185),
-                    FilePath = string.Empty,
-                };
-                var pl = new UserPlaylist(PlaylistId.New(), "Bind Test");
-                using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
-                sut.UserPlaylists.Add(pl);
-                sut.SelectPlaylistAsync(pl).GetAwaiter().GetResult();
-                sut.PlaylistTracks.Add(track);
-
-                using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
-                var view = new AudioEffector.Presentation.Views.PlaylistSelectorView();
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
-                });
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
-                });
-                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
-                });
-                view.DataContext = sut;
-
-                var hostWindow = new System.Windows.Window
-                {
-                    DataContext = new
-                    {
-                        IsSelectionMode = false,
-                        DeviceBrowser = new { IsTransferring = false },
-                        Playlist = sut,
-                        ToggleFavoriteCommand = new RelayCommand(_ => { }),
-                    },
-                    Content = view,
-                };
-
-                // Act
-                hostWindow.Measure(new System.Windows.Size(960, 600));
-                hostWindow.Arrange(new System.Windows.Rect(0, 0, 960, 600));
-                hostWindow.UpdateLayout();
-
-                // Assert
-                Assert.False(listener.HasErrors, $"PlaylistSelectorView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
-                Assert.Empty(listener.Errors);
-            }
-            catch (Exception ex)
+            using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+            var view = new AudioEffector.Presentation.Views.PlaylistSelectorView();
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             {
-                threadEx = ex;
-            }
-            finally
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+            });
+            view.DataContext = sut;
+
+            var hostWindow = new System.Windows.Window
+            {
+                DataContext = new
+                {
+                    IsSelectionMode = false,
+                    DeviceBrowser = new { IsTransferring = false },
+                    Playlist = sut,
+                    ToggleFavoriteCommand = new RelayCommand(_ => { }),
+                },
+                Content = view,
+            };
+
+            // Act
+            hostWindow.Measure(new System.Windows.Size(960, 600));
+            hostWindow.Arrange(new System.Windows.Rect(0, 0, 960, 600));
+            hostWindow.UpdateLayout();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"PlaylistSelectorView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Empty(listener.Errors);
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     /// <summary>

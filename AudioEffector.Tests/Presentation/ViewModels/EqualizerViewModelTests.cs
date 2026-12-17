@@ -153,31 +153,7 @@ public sealed class EqualizerViewModelTests
     public async Task Volume_STAスレッド終了後のシャットダウン済みDispatcher環境下_デッドロックせず音量反映と設定保存が行われる()
     {
         // Arrange
-        var staCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                staCompleted.TrySetResult();
-            }
-            catch (Exception ex)
-            {
-                staCompleted.TrySetException(ex);
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        await staCompleted.Task;
-        thread.Join();
+        WpfStaTestHelper.RunInStaThread(() => { });
 
         // Act & Assert
         await Task.Run(Volume_変更時_AudioServiceへの反映と設定保存が行われる);
