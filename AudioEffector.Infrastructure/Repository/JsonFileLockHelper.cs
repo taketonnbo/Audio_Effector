@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -19,7 +20,11 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
 
     private const int MinRetryDelayMs = 10;
     private const int MaxRetryDelayMs = 35;
-    private const int MaxMoveRetryCount = 5;
+    private const int MaxMoveRetryCount = 10;
+    private const int MaxMoveRetryDelayMs = 100;
+
+    private static readonly object _inProcessLocksGate = new();
+    private static readonly Dictionary<string, InProcessLockEntry> _inProcessLocks = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly TimeSpan _defaultTimeout;
 
@@ -64,32 +69,52 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
         TimeSpan effectiveTimeout = ResolveTimeout(timeout);
         string lockPath = GetLockFilePath(filePath);
         EnsureParentDirectoryExists(lockPath);
+        string normalizedLockPath = NormalizeLockKey(lockPath);
 
         var stopwatch = Stopwatch.StartNew();
-        Exception? lastException = null;
+        InProcessLockEntry inProcessEntry = AcquireInProcessEntry(normalizedLockPath);
+        bool enteredInProcess = false;
 
-        while (true)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (TryOpenLockStream(lockPath, out var stream, out var ioEx))
+            enteredInProcess = await inProcessEntry.Semaphore
+                .WaitAsync(effectiveTimeout, cancellationToken)
+                .ConfigureAwait(false);
+            if (!enteredInProcess)
             {
-                return new FileLockHandle(stream!);
+                throw new FileLockTimeoutException(filePath, effectiveTimeout);
             }
 
-            lastException = ioEx;
-            TimeSpan remaining = effectiveTimeout - stopwatch.Elapsed;
-            if (remaining <= TimeSpan.Zero)
+            Exception? lastException = null;
+
+            while (true)
             {
-                throw new FileLockTimeoutException(filePath, effectiveTimeout, lastException);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (TryOpenLockHandle(lockPath, normalizedLockPath, inProcessEntry, out var handle, out var ioEx))
+                {
+                    return handle!;
+                }
+
+                lastException = ioEx;
+                TimeSpan remaining = effectiveTimeout - stopwatch.Elapsed;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw new FileLockTimeoutException(filePath, effectiveTimeout, lastException);
+                }
+
+                int jitterMs = Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs);
+                TimeSpan delay = remaining < TimeSpan.FromMilliseconds(jitterMs)
+                    ? remaining
+                    : TimeSpan.FromMilliseconds(jitterMs);
+
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
-
-            int jitterMs = Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs);
-            TimeSpan delay = remaining < TimeSpan.FromMilliseconds(jitterMs)
-                ? remaining
-                : TimeSpan.FromMilliseconds(jitterMs);
-
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ReleaseInProcessEntry(normalizedLockPath, inProcessEntry, releaseSemaphore: enteredInProcess);
+            throw;
         }
     }
 
@@ -100,27 +125,45 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
         TimeSpan effectiveTimeout = ResolveTimeout(timeout);
         string lockPath = GetLockFilePath(filePath);
         EnsureParentDirectoryExists(lockPath);
+        string normalizedLockPath = NormalizeLockKey(lockPath);
 
         var stopwatch = Stopwatch.StartNew();
-        Exception? lastException = null;
+        InProcessLockEntry inProcessEntry = AcquireInProcessEntry(normalizedLockPath);
+        bool enteredInProcess = false;
 
-        while (true)
+        try
         {
-            if (TryOpenLockStream(lockPath, out var stream, out var ioEx))
+            enteredInProcess = inProcessEntry.Semaphore.Wait(effectiveTimeout);
+            if (!enteredInProcess)
             {
-                return new FileLockHandle(stream!);
+                throw new FileLockTimeoutException(filePath, effectiveTimeout);
             }
 
-            lastException = ioEx;
-            TimeSpan remaining = effectiveTimeout - stopwatch.Elapsed;
-            if (remaining <= TimeSpan.Zero)
-            {
-                throw new FileLockTimeoutException(filePath, effectiveTimeout, lastException);
-            }
+            Exception? lastException = null;
 
-            int jitterMs = Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs);
-            int sleepMs = (int)Math.Min(remaining.TotalMilliseconds, jitterMs);
-            Thread.Sleep(Math.Max(1, sleepMs));
+            while (true)
+            {
+                if (TryOpenLockHandle(lockPath, normalizedLockPath, inProcessEntry, out var handle, out var ioEx))
+                {
+                    return handle!;
+                }
+
+                lastException = ioEx;
+                TimeSpan remaining = effectiveTimeout - stopwatch.Elapsed;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw new FileLockTimeoutException(filePath, effectiveTimeout, lastException);
+                }
+
+                int jitterMs = Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs);
+                int sleepMs = (int)Math.Min(remaining.TotalMilliseconds, jitterMs);
+                Thread.Sleep(Math.Max(1, sleepMs));
+            }
+        }
+        catch
+        {
+            ReleaseInProcessEntry(normalizedLockPath, inProcessEntry, releaseSemaphore: enteredInProcess);
+            throw;
         }
     }
 
@@ -208,25 +251,68 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
         }
     }
 
-    private static bool TryOpenLockStream(string lockPath, out FileStream? stream, out IOException? ioException)
+    private static bool TryOpenLockHandle(
+        string lockPath,
+        string normalizedLockPath,
+        InProcessLockEntry inProcessEntry,
+        out FileLockHandle? handle,
+        out IOException? ioException)
     {
         try
         {
-            stream = new FileStream(
-                lockPath,
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: 1,
-                FileOptions.None);
+            handle = new FileLockHandle(lockPath, normalizedLockPath, inProcessEntry);
             ioException = null;
             return true;
         }
         catch (IOException ex) when (ex is not DirectoryNotFoundException and not PathTooLongException and not FileNotFoundException)
         {
-            stream = null;
+            handle = null;
             ioException = ex;
             return false;
+        }
+    }
+
+    private static string NormalizeLockKey(string lockPath)
+    {
+        return Path.GetFullPath(lockPath);
+    }
+
+    private static InProcessLockEntry AcquireInProcessEntry(string normalizedLockPath)
+    {
+        lock (_inProcessLocksGate)
+        {
+            if (!_inProcessLocks.TryGetValue(normalizedLockPath, out var entry))
+            {
+                entry = new InProcessLockEntry();
+                _inProcessLocks[normalizedLockPath] = entry;
+            }
+
+            entry.RefCount++;
+            return entry;
+        }
+    }
+
+    private static void ReleaseInProcessEntry(string normalizedLockPath, InProcessLockEntry entry, bool releaseSemaphore)
+    {
+        if (releaseSemaphore)
+        {
+            entry.Semaphore.Release();
+        }
+
+        bool shouldDispose = false;
+        lock (_inProcessLocksGate)
+        {
+            entry.RefCount--;
+            if (entry.RefCount == 0)
+            {
+                _inProcessLocks.Remove(normalizedLockPath);
+                shouldDispose = true;
+            }
+        }
+
+        if (shouldDispose)
+        {
+            entry.Semaphore.Dispose();
         }
     }
 
@@ -241,7 +327,7 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
             }
             catch (Exception ex) when (attempt < MaxMoveRetryCount && IsTransientMoveException(ex))
             {
-                await Task.Delay(Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(GetMoveRetryDelayMs(attempt), cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -257,9 +343,16 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
             }
             catch (Exception ex) when (attempt < MaxMoveRetryCount && IsTransientMoveException(ex))
             {
-                Thread.Sleep(Random.Shared.Next(MinRetryDelayMs, MaxRetryDelayMs));
+                Thread.Sleep(GetMoveRetryDelayMs(attempt));
             }
         }
+    }
+
+    private static int GetMoveRetryDelayMs(int attempt)
+    {
+        int baseDelayMs = Math.Min(MaxMoveRetryDelayMs, MinRetryDelayMs * (attempt + 1));
+        int jitterMs = Random.Shared.Next(0, MinRetryDelayMs);
+        return Math.Min(MaxMoveRetryDelayMs, baseDelayMs + jitterMs);
     }
 
     private static bool IsTransientMoveException(Exception ex)
@@ -283,18 +376,48 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
         }
     }
 
+    private sealed class InProcessLockEntry
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+
+        public int RefCount { get; set; }
+    }
+
     private sealed class FileLockHandle : IDisposable
     {
-        private FileStream? _stream;
+        private readonly FileStream _stream;
+        private readonly string _normalizedLockPath;
+        private readonly InProcessLockEntry _inProcessEntry;
+        private int _disposed;
 
-        public FileLockHandle(FileStream stream)
+        public FileLockHandle(string lockPath, string normalizedLockPath, InProcessLockEntry inProcessEntry)
         {
-            _stream = stream;
+            _stream = new FileStream(
+                lockPath,
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 1,
+                FileOptions.None);
+            _normalizedLockPath = normalizedLockPath;
+            _inProcessEntry = inProcessEntry;
         }
 
         public void Dispose()
         {
-            Interlocked.Exchange(ref _stream, null)?.Dispose();
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _stream.Dispose();
+            }
+            finally
+            {
+                ReleaseInProcessEntry(_normalizedLockPath, _inProcessEntry, releaseSemaphore: true);
+            }
         }
     }
 }

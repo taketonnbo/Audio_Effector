@@ -201,4 +201,135 @@ public sealed class JsonFileLockHelperTests : IDisposable
         Assert.False(afterDelete.Exists);
         Assert.Equal(FileMetadataSnapshot.Missing, afterDelete);
     }
+
+    /// <summary>
+    /// 複数のJsonFileLockHelperインスタンスから同一ファイルへ高並行でロック取得しても、プロセス内FIFOゲートによりタイムアウトせず排他直列実行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AcquireLockAsync_複数インスタンスから高並行取得時_FIFO排他によりタイムアウトせず全タスクが直列実行されること()
+    {
+        // Arrange
+        const int workerCount = 32;
+        int activeCount = 0;
+        int maxObservedConcurrency = 0;
+        int completedCount = 0;
+
+        // Act
+        Task[] tasks = Enumerable.Range(0, workerCount)
+            .Select(async i =>
+            {
+                var helper = new JsonFileLockHelper(TimeSpan.FromSeconds(5));
+                string targetPath = i % 2 == 0 ? _targetFilePath : _targetFilePath.ToUpperInvariant();
+                using IDisposable fileLock = await helper.AcquireLockAsync(targetPath);
+
+                int current = Interlocked.Increment(ref activeCount);
+                int observedMax;
+                do
+                {
+                    observedMax = Volatile.Read(ref maxObservedConcurrency);
+                    if (current <= observedMax)
+                    {
+                        break;
+                    }
+                }
+                while (Interlocked.CompareExchange(ref maxObservedConcurrency, current, observedMax) != observedMax);
+
+                Interlocked.Increment(ref completedCount);
+                Interlocked.Decrement(ref activeCount);
+            })
+            .ToArray();
+
+        await Task.WhenAll(tasks);
+
+        // Assert
+        Assert.Equal(workerCount, completedCount);
+        Assert.Equal(1, maxObservedConcurrency);
+    }
+
+    /// <summary>
+    /// JsonFileLockHelperを介さない外部FileStream（別プロセス相当）がロックファイルを保持している場合、
+    /// 解放後はリトライで取得でき、保持継続時はFileLockTimeoutExceptionが送出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AcquireLockAsync_外部ハンドルがロックファイルを保持している場合_解放後に取得でき保持継続時はタイムアウトすること()
+    {
+        // Arrange
+        string lockPath = JsonFileLockHelper.GetLockFilePath(_targetFilePath);
+        var retryHelper = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        var shortTimeoutHelper = new JsonFileLockHelper(TimeSpan.FromMilliseconds(150));
+
+        // Act 1: 外部ハンドルが短時間で解放されるケース
+        using (var externalReleaseLock = new FileStream(
+            lockPath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 1,
+            FileOptions.None))
+        {
+            Task releaseTask = Task.Run(async () =>
+            {
+                await Task.Delay(80);
+                externalReleaseLock.Dispose();
+            });
+
+            using (IDisposable acquiredAfterRelease = await retryHelper.AcquireLockAsync(_targetFilePath))
+            {
+                Assert.NotNull(acquiredAfterRelease);
+            }
+
+            await releaseTask;
+        }
+
+        // Act 2: 外部ハンドルが保持され続けるケース
+        using var externalHeldLock = new FileStream(
+            lockPath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 1,
+            FileOptions.None);
+
+        var ex = await Assert.ThrowsAsync<FileLockTimeoutException>(() => shortTimeoutHelper.AcquireLockAsync(_targetFilePath));
+
+        // Assert
+        Assert.Equal(_targetFilePath, ex.FilePath);
+        Assert.Equal(TimeSpan.FromMilliseconds(150), ex.Timeout);
+        Assert.NotNull(ex.InnerException);
+    }
+
+    /// <summary>
+    /// 同一ロックハンドルに対して複数スレッドから並行にDisposeを呼び出しても、
+    /// 二重解放例外やデッドロックが発生せず後続が正常にロックを再取得できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AcquireLockAsync_同一ハンドルを並行で複数回Disposeした場合_二重解放やデッドロックなく後続がロック取得できること()
+    {
+        // Arrange
+        var sut = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        const int iterations = 20;
+        const int concurrentDisposers = 8;
+
+        // Act & Assert
+        for (int i = 0; i < iterations; i++)
+        {
+            using (IDisposable handle = await sut.AcquireLockAsync(_targetFilePath))
+            {
+                using var startGate = new ManualResetEventSlim(false);
+                Task[] disposeTasks = Enumerable.Range(0, concurrentDisposers)
+                    .Select(_ => Task.Run(() =>
+                    {
+                        startGate.Wait();
+                        handle.Dispose();
+                    }))
+                    .ToArray();
+
+                startGate.Set();
+                await Task.WhenAll(disposeTasks);
+            }
+
+            using IDisposable nextHandle = await sut.AcquireLockAsync(_targetFilePath);
+            Assert.NotNull(nextHandle);
+        }
+    }
 }
