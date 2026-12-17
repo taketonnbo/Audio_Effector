@@ -1,0 +1,64 @@
+# ST-TAG-001: スマートタグ付与・正規化・タグクラウド・AND/OR フィルタ
+
+| 項目 | 内容 |
+| :--- | :--- |
+| **シナリオ ID** | `ST-TAG-001` |
+| **対象領域 (`<AREA>`)** | `TAG`（[設計/原典/index.md](../../../../設計/原典/index.md) の領域コード） |
+| **関連原典 ID** | `CN-TAG-001`, `CN-TAG-002`, `CN-TAG-004`, `CN-TAG-005` |
+| **優先度** | `P1` |
+| **ステータス** | `Active` |
+| **想定所要時間** | 約 60 秒 |
+
+---
+
+## 1. 検証目的
+
+- 右側下部拡張タブ「タグ」（`SmartTagsView`）から楽曲に対してスマートタグを付与・解除でき、前後空白や表記ゆれの正規化が適用されることを検証する（`CN-TAG-001`, `CN-TAG-002`）。
+- 付与したタグがタグクラウド一覧へ集計表示され、複数タグ選択時の AND / OR フィルタ切替によって該当楽曲一覧が正確に絞り込まれることを検証する（`CN-TAG-004`, `CN-TAG-005`）。
+
+---
+
+## 2. 前提条件・テストデータ
+
+- **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/` の 2 曲以上（`Sine 440Hz`, `Long Sine 660Hz 8s`）。
+- **初期画面状態**: 左サイドバー「すべての曲」表示中、タグ未付与状態。
+
+---
+
+## 3. 操作手順とエビデンス撮影ポイント
+
+> [!IMPORTANT]
+> 操作対象は `Audio Effector` のウィンドウおよび子ダイアログに厳格限定する。`Snapshot`（UI ツリー取得）で要素を確認したうえで操作すること。
+
+| 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
+| :---: | :--- | :--- | :--- |
+| 1 | `Long Sine 660Hz 8s` を選択し、タイトルバー「表示(_V)」→「右側下部拡張タブ」→「タグ」（`ViewRightExtensionTagsMenuItem`）をクリックする | 右側拡張パネルに `SmartTagsView` が開き、`TargetTrackTitleText` に選択曲名、スコープ「この曲」（`TrackScopeRadioButton`）が表示される | `ST-TAG-001_01_tags_panel_open.png` |
+| 2 | タグ入力欄へ `  Chill  `（前後空白付き）と `Ambient` を順に付与する | 前後空白が正規化されて `Chill` / `Ambient` のタグチップが `TargetTrackTagsItemsControl` に追加される | `ST-TAG-001_02_tags_added_normalized.png` |
+| 3 | 別トラック `Sine 440Hz` を選択し、タグ `Chill` のみを付与する | タグクラウドに `Chill`（2 曲）および `Ambient`（1 曲）が集計表示される | `ST-TAG-001_03_tag_cloud_counts.png` |
+| 4 | タグクラウドで `Chill` と `Ambient` の両方を選択し、フィルタ条件を `AND` と `OR` で切り替える | `AND` 時は `Long Sine 660Hz 8s` のみ（1 曲）、`OR` 時は `Long Sine 660Hz 8s` と `Sine 440Hz`（2 曲）が表示される | `ST-TAG-001_04_and_or_filtering.png` |
+| 5 | 付与済みタグチップの `×` ボタン（ToolTip「このタグを解除」）をクリックする | 対象タグが解除され、タグクラウド件数も即座に減算更新される | `ST-TAG-001_05_tag_removed.png` |
+
+---
+
+## 4. 合否判定基準
+
+### PASS 条件（すべて満たすこと）
+- [ ] タグ付与時に正規化が機能し、重複や空白付きゴミタグが生成されないこと（`CN-TAG-001`, `CN-TAG-002`）。
+- [ ] タグクラウドの件数表示および AND / OR フィルタ結果が実データと完全一致すること（`CN-TAG-004`, `CN-TAG-005`）。
+- [ ] タグ解除が即座に反映され、音源ファイル本体を改変しないこと。
+- [ ] 実行中の NLog `ERROR` および XAML `BindingError` が 0 件であること。
+
+### FAIL / BLOCKED 判定基準
+- **FAIL**: タグ追加・解除が反映されない、AND/OR の絞り込み件数が誤っている、クラッシュまたは `ERROR` / `BindingError` が発生した場合。
+- **BLOCKED**: ライブラリ未スキャンまたは環境要因により入力操作を完遂できない場合。
+
+---
+
+## 5. 備考・気づき記録ガイド（Observations / Notes）
+
+合否が `PASS` であっても、実行中に以下のような観察事項があれば必ず `results.json` の `observations` / `notes` へ記録すること：
+- タグチップの折り返しレイアウトや削除ボタン（`×`）の押しやすさ（`category: "ui_ux"`）
+- フィルタ切替時の描画レスポンス（`category: "performance"`）
+- 「このアルバム全体」（`AlbumScopeRadioButton`）切替時の挙動確認（`category: "spec_question"`）
+- 右側拡張タブ内のスクロール領域と `Snapshot` 取得安定性（`category: "test_infra"`）
