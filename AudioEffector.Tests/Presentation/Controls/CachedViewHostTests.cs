@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Presentation.Controls;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Controls;
@@ -14,47 +15,6 @@ namespace AudioEffector.Tests.Presentation.Controls;
 [Trait("Category", "Integration")]
 public sealed class CachedViewHostTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                System.Threading.SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     private static DataTemplate CreateTaggedBorderTemplate(string tag)
     {
         var factory = new FrameworkElementFactory(typeof(Border));
@@ -86,7 +46,7 @@ public sealed class CachedViewHostTests
     [Fact]
     public void MeasureOverride_初回表示時_現在ViewTypeのみ生成され未訪問タブは未生成であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = CreateHostWithAllViewTypes();
@@ -110,7 +70,7 @@ public sealed class CachedViewHostTests
     [Fact]
     public void CurrentViewType_タブ往復切替時_インスタンスが再利用され非表示タブはCollapsedになること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = CreateHostWithAllViewTypes();
@@ -144,7 +104,7 @@ public sealed class CachedViewHostTests
     [Fact]
     public void CurrentViewType_共有CacheKey切替時_同一Viewインスタンスが共有されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = CreateHostWithAllViewTypes();
@@ -169,7 +129,7 @@ public sealed class CachedViewHostTests
     [Fact]
     public void ClearCache_全12画面遷移後_キャッシュと子要素がすべて解放されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = CreateHostWithAllViewTypes();

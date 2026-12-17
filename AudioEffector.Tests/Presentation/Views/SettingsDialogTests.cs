@@ -14,6 +14,7 @@ using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -25,35 +26,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 [Trait("Category", "Integration")]
 public sealed class SettingsDialogTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     private static SettingsViewModel CreateViewModel()
     {
         var settingsServiceMock = new Mock<ISettingsService>();
@@ -87,7 +59,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void ScrollViewer構成_設定画面初期化時_右側領域が単一ScrollViewerで構成され二重スクロールがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var vm = CreateViewModel();
@@ -116,7 +88,7 @@ public sealed class SettingsDialogTests
     [InlineData("データ管理・その他")]
     public void スクロール可能状態_画面高さが不足する各カテゴリ表示時_ScrollableHeightが正かつバインディングエラーがないこと(string category)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -151,7 +123,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void プレースホルダーカテゴリ_未定義カテゴリ選択時_バインディングエラーがなく不要なスクロールが出ないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -180,7 +152,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 非スクロール状態_通常ウィンドウ高さで項目が少ないカテゴリ表示時_ScrollableHeightが0であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var vm = CreateViewModel();
@@ -207,7 +179,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void カテゴリ切替_下方向へスクロール後に別カテゴリを選択時_スクロール位置が先頭へリセットされること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var vm = CreateViewModel();
@@ -242,7 +214,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 一般カテゴリ_最小化時コンパクトプレイヤー非表示チェックボックス操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -276,7 +248,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 一般カテゴリ_ミニプレイヤーデザインと回転設定操作時_ViewModelへ双方向反映され有効状態が連動しバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -320,7 +292,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_MP4からM4A変換チェックボックス操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -354,7 +326,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_FLACからMP3変換チェックボックス操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -387,7 +359,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_データ保存先設定コントロール配置時_読み取り専用表示とコマンド接続が正常でバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -423,7 +395,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_保存先変更およびリセット直後_リセットボタンのIsEnabledが即時遷移すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<ISettingsService>();
@@ -492,7 +464,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_ログ出力設定操作時_双方向反映とリセットボタン活性遷移が正常でバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -576,7 +548,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_LRC同梱転送チェックボックス3種操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -618,7 +590,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void データ管理その他カテゴリ_再生履歴リスニング統計リセットボタン配置時_サービス注入有無で活性切替されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange: サービス未注入
             using var listener = new BindingErrorTraceListener();
@@ -675,7 +647,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 一般カテゴリ_アルバム一覧アートサイズComboBox配置時_選択変更がViewModelへ反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -713,7 +685,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void エフェクト再生カテゴリ_次アルバム自動移行チェックボックス操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -753,7 +725,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 一般カテゴリ_MCP既定起動モードComboBox配置時_選択変更がViewModelへ双方向反映されバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -799,7 +771,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 外観背景カテゴリ_背景設定コントロール配置時_背景タイプ切替で活性連動しバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -856,7 +828,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 外観背景カテゴリ_有効画像表示時_プレースホルダテキストがCollapsedとなりエラー文言が表示されないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string tempImagePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae_dialog_bg_{Guid.NewGuid():N}.png");
@@ -928,7 +900,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void エフェクト再生カテゴリ_LRCデフォルトオフセット設定UI操作時_表示更新とリセットおよびバインディングエラーがないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -990,7 +962,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void 外観背景カテゴリ_プレビュー枠定義およびぼかし半径変更時_リアルタイムBlurEffect非使用かつ事前ブラー画像へ更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string tempImagePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae_dialog_blur_{Guid.NewGuid():N}.png");
@@ -1064,7 +1036,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void エフェクト再生カテゴリ_シャッフル再生設定コントロールが生成されバインディングエラーが発生しないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -1120,7 +1092,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void オーディオデバイスカテゴリ_WASAPI排他DoP選択時_音量DAC調整とスペクトラムアナライザーOFFの案内が表示されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -1158,7 +1130,7 @@ public sealed class SettingsDialogTests
     [Fact]
     public void ショートカットカテゴリ_グローバルショートカットCheckBoxと補足説明が正しくバインドされること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();

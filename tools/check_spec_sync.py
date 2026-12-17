@@ -13,9 +13,9 @@ Audio Effector プロジェクトにおいて、ソースコード変更に対�
   --files FILE ...   git diff の代わりに指定ファイル一覧で該当仕様書を逆引きする
   --include-working  未コミット差分（staged/unstaged/untracked）も含める (デフォルト: 有効)
   --committed-only   コミット済み差分（base...HEAD）のみを対象とする
-  --validate         設計/spec_map.json・設計/toc.yml 検証、Markdown 相対リンク切れ（設計/.agents/README.md）および 設計/ 外相対リンク検証を実行する
-  --check-links      設計/・.agents/・README.md の Markdown 相対リンク切れおよび 設計/ 外相対リンク検証のみ実行する
-  --link-dirs DIR .. Markdown リンク切れ検証の対象ディレクトリ/ファイルを指定する (デフォルト: 設計 .agents README.md)
+  --validate         設計/spec_map.json・設計/toc.yml 検証、Markdown 相対リンク切れ（設計/.agents/README.md/AGENTS.md）および 設計/ 外相対リンク検証を実行する
+  --check-links      設計/・.agents/・README.md・AGENTS.md の Markdown 相対リンク切れおよび 設計/ 外相対リンク検証のみ実行する
+  --link-dirs DIR .. Markdown リンク切れ検証の対象ディレクトリ/ファイルを指定する (デフォルト: 設計 .agents README.md AGENTS.md)
   --repo-root PATH   検証対象のリポジトリルートを指定する (デフォルト: スクリプト親ディレクトリ)
   --strict           未更新の Primary 仕様書がある場合に終了コード 1 を返す
   --markdown         Issue / PR 本文に貼り付け可能な Markdown 形式で出力する
@@ -46,7 +46,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SPEC_DIR_NAME = "設計"
 SPEC_MAP_PATH = REPO_ROOT / SPEC_DIR_NAME / "spec_map.json"
 DEFAULT_TOC_REL_PATH = f"{SPEC_DIR_NAME}/toc.yml"
-DEFAULT_LINK_CHECK_DIRS: Tuple[str, ...] = (SPEC_DIR_NAME, ".agents", "README.md")
+DEFAULT_LINK_CHECK_DIRS: Tuple[str, ...] = (SPEC_DIR_NAME, ".agents", "README.md", "AGENTS.md")
 # CLDD 権限分離: 確定済み原典（設計/原典/）とドラフト領域（設計/原典_draft/）は
 # エージェントによる自動同期義務（Primary/Related 仕様書同期）の対象外とする。
 # （ただし 設計/原典/ 配下の Markdown 相対リンク切れ検証 --validate / --check-links 対象には含める）
@@ -772,13 +772,13 @@ def main() -> int:
     parser.add_argument(
         "--check-links",
         action="store_true",
-        help="設計/・.agents/・README.md の Markdown 相対リンク切れおよび 設計/ 外相対リンク検証のみ実行する",
+        help="設計/・.agents/・README.md・AGENTS.md の Markdown 相対リンク切れおよび 設計/ 外相対リンク検証のみ実行する",
     )
     parser.add_argument(
         "--link-dirs",
         nargs="+",
         default=None,
-        help="Markdown リンク切れ検証の対象ディレクトリ/ファイルを指定する (デフォルト: 設計 .agents README.md)",
+        help="Markdown リンク切れ検証の対象ディレクトリ/ファイルを指定する (デフォルト: 設計 .agents README.md AGENTS.md)",
     )
     parser.add_argument(
         "--repo-root",

@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -48,35 +49,6 @@ public sealed class WindowShortcutHandlerTests
             ToggleMuteCommand = new RelayCommand(_ => ToggleMuteCount++);
             IncreaseVolumeCommand = new RelayCommand(_ => IncreaseVolumeCount++);
             DecreaseVolumeCommand = new RelayCommand(_ => DecreaseVolumeCount++);
-        }
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
         }
     }
 
@@ -278,7 +250,7 @@ public sealed class WindowShortcutHandlerTests
     [Fact]
     public void HandleKeyInput_カスタム単一キーとTextBoxフォーカス時_適切に発火およびガードされること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             long nowMs = 1000;

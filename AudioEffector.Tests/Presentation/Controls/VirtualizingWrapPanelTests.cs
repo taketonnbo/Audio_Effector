@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using AudioEffector.Presentation.Controls;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Controls;
@@ -16,47 +17,6 @@ namespace AudioEffector.Tests.Presentation.Controls;
 [Trait("Category", "Integration")]
 public sealed class VirtualizingWrapPanelTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                System.Threading.SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     private static ListBox CreateVirtualizedListBox(
         ObservableCollection<string> items,
         double itemWidth = 170.0,
@@ -143,7 +103,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void MeasureOverride_大量アイテム500件バインド時_可視範囲とバッファ行のみ生成されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
@@ -170,7 +130,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void SetVerticalOffset_スクロール移動時_可視範囲が追従しコンテナ数が抑制されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
@@ -209,7 +169,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void ArrangeOverride_ビューポート幅変更時_列数と全体高さと中央揃え位置が更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 20).Select(i => $"Album {i}"));
@@ -242,7 +202,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void OnItemsChanged_空コレクションとReset再追加時_例外なくExtentHeightが更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>();
@@ -287,7 +247,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void SetVerticalOffset_Recyclingモード時_ListBoxItemインスタンスが再利用されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
@@ -322,7 +282,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void OnItemsChanged_MoveとRemove操作時_例外なく表示コンテナが更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"Album {i}"));
@@ -364,7 +324,7 @@ public sealed class VirtualizingWrapPanelTests
     [Fact]
     public void ItemWidthとItemHeight動的変更時_スクロール範囲と配置サイズが即座に再計算されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var items = new ObservableCollection<string>(Enumerable.Range(0, 60).Select(i => $"Album {i}"));

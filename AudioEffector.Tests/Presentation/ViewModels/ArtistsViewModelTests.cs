@@ -14,6 +14,7 @@ using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -563,7 +564,7 @@ public sealed class ArtistsViewModelTests
     [Fact]
     public void ArtistsView_実体へバインドおよびソート変更した場合_バインディングエラーが0件でComboBox表示が更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             System.Threading.SynchronizationContext.SetSynchronizationContext(
@@ -727,40 +728,6 @@ public sealed class ArtistsViewModelTests
         Assert.Equal(string.Empty, searchAfterSelect);
         Assert.False(missing);
         Assert.False(afterDispose);
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     private sealed class InMemoryTrackRepository : ITrackRepository

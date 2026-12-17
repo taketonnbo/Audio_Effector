@@ -137,24 +137,13 @@ Issue 作成時（および更新時）は、必ず `--label`（または `--add
 
 ### 5. GitHub CLI での作成・更新（文字化け防止必須）
 
-Windows PowerShell 環境では、日本語の本文をコマンドライン引数（`--body "..."`）で直接渡すと文字化けする恐れがあります。必ず以下の手順で実行してください。
-
-1. 本文を **UTF-8 の一時ファイル**（リポジトリ外の一時領域、または scratch ディレクトリなど `git status` を汚さない場所）に書き出します。PowerShell で生成する場合は、バッククォート（`` `a ``・`` `t ``・`` `r `` 等）の制御文字展開を防ぐため **シングルクォートヒアストリング（`@'...'@`）** または `write_file` 等のリテラル書き込みを使用し、実行後に一時ファイルを削除します（正本: [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3）。
-2. PowerShell でコンソール入出力エンコーディングを UTF-8 に切り替えたうえで、`--body-file` と `--label` を指定して `gh issue create`（または `gh issue edit`）を実行します。
+文字化け・制御文字展開防止のため、[issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 に従い、本文は `@'...'@` またはリテラル書き込みで UTF-8 一時ファイル（リポジトリ外など `git status` を汚さない場所）へ出力し、`--body-file` 経由で実行したうえで一時ファイルを削除します。
 
 ```powershell
-chcp 65001 > $null
-[Console]::InputEncoding = [System.Text.Encoding]::UTF8
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
-
 gh issue create `
   --title "[機能追加] タイトルをここに記載" `
   --body-file "<UTF-8の本文ファイルパス>" `
-  --label "enhancement" `
-  --label "area:frontend" `
-  --label "area:ui-design" `
-  --label "phase:1-v1.0"
+  --label "enhancement" --label "area:frontend" --label "area:ui-design" --label "phase:1-v1.0"
 ```
 
 ---

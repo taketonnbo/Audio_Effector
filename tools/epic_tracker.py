@@ -95,6 +95,7 @@ PR_ISSUE_REF_RE = re.compile(
 BRANCH_ISSUE_RE = re.compile(r"(?:^|/)(\d+)(?:[-_]|$)")
 EPIC_INTEGRATION_BRANCH_RE = re.compile(r"^epic/(\d+)(?:[-_/].+)?$", re.IGNORECASE)
 WORKTREE_ISSUE_RE = re.compile(r"(?:^|/)issue-(\d+)(?:$|/)", re.IGNORECASE)
+WORKTREE_EPIC_RE = re.compile(r"^epic-(\d+)(?:-[A-Za-z0-9._-]+)?$", re.IGNORECASE)
 REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 CODE_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
@@ -911,9 +912,14 @@ def inspect_integration_branch(
     }
 
 
-def parse_worktree_porcelain(porcelain_output: str) -> Dict[int, Dict[str, str]]:
-    """`git worktree list --porcelain` の出力から `.agent_worktrees/` 配下の稼働中ワークツリーを抽出する。"""
-    worktrees: Dict[int, Dict[str, str]] = {}
+def _normalize_worktree_path_key(path_text: str) -> str:
+    """ワークツリーパスを比較用に正規化する。"""
+    return path_text.replace("\\", "/").rstrip("/").lower()
+
+
+def parse_managed_worktrees_porcelain(porcelain_output: str) -> List[Dict[str, Any]]:
+    """`git worktree list --porcelain` の出力から `.agent_worktrees/` 配下の全稼働中ワークツリーを抽出する。"""
+    entries: List[Dict[str, Any]] = []
     current_path: Optional[str] = None
     current_branch: str = ""
 
@@ -929,19 +935,31 @@ def parse_worktree_porcelain(porcelain_output: str) -> Dict[int, Dict[str, str]]
             rel_part = normalized[len(".agent_worktrees/"):]
 
         if rel_part is not None:
+            rel_trimmed = rel_part.strip("/")
+            leaf_name = rel_trimmed.split("/", 1)[0] if rel_trimmed else ""
+            epic_num: Optional[int] = None
+            m_epic = WORKTREE_EPIC_RE.fullmatch(leaf_name)
+            if m_epic:
+                epic_num = int(m_epic.group(1))
+
             issue_num: Optional[int] = None
             m_path = WORKTREE_ISSUE_RE.search(rel_part)
             if m_path:
                 issue_num = int(m_path.group(1))
-            elif current_branch:
+            elif epic_num is None and current_branch and not current_branch.lower().startswith("epic/"):
                 m_branch = BRANCH_ISSUE_RE.search(current_branch)
                 if m_branch:
                     issue_num = int(m_branch.group(1))
-            if issue_num is not None:
-                worktrees[issue_num] = {
+
+            entries.append(
+                {
+                    "name": leaf_name,
                     "path": current_path,
                     "branch": current_branch,
+                    "issue_number": issue_num,
+                    "epic_number": epic_num,
                 }
+            )
         current_path = None
         current_branch = ""
 
@@ -963,15 +981,38 @@ def parse_worktree_porcelain(porcelain_output: str) -> Dict[int, Dict[str, str]]
             current_branch = ""
 
     flush_entry()
+    return entries
+
+
+def build_issue_worktree_map(managed_worktrees: Sequence[Dict[str, Any]]) -> Dict[int, Dict[str, str]]:
+    """管理対象ワークツリー一覧から Issue 番号キーのワークツリー辞書を構築する。"""
+    worktrees: Dict[int, Dict[str, str]] = {}
+    for wt in managed_worktrees:
+        issue_num = wt.get("issue_number")
+        if isinstance(issue_num, int):
+            worktrees[issue_num] = {
+                "path": str(wt.get("path") or ""),
+                "branch": str(wt.get("branch") or ""),
+            }
     return worktrees
+
+
+def parse_worktree_porcelain(porcelain_output: str) -> Dict[int, Dict[str, str]]:
+    """`git worktree list --porcelain` の出力から `.agent_worktrees/` 配下の稼働中ワークツリーを Issue 番号キーで抽出する。"""
+    return build_issue_worktree_map(parse_managed_worktrees_porcelain(porcelain_output))
+
+
+def fetch_managed_worktrees(timeout: int = 10) -> List[Dict[str, Any]]:
+    """`git worktree list --porcelain` を実行し、`.agent_worktrees/` 配下の全ワークツリー一覧を返す。"""
+    rc, out, _ = run_command(["git", "worktree", "list", "--porcelain"], timeout=timeout)
+    if rc != 0 or not out.strip():
+        return []
+    return parse_managed_worktrees_porcelain(out)
 
 
 def fetch_active_worktrees(timeout: int = 10) -> Dict[int, Dict[str, str]]:
     """`git worktree list --porcelain` を実行し、`.agent_worktrees/` 配下のワークツリー一覧を Issue 番号キーで返す。"""
-    rc, out, _ = run_command(["git", "worktree", "list", "--porcelain"], timeout=timeout)
-    if rc != 0 or not out.strip():
-        return {}
-    return parse_worktree_porcelain(out)
+    return build_issue_worktree_map(fetch_managed_worktrees(timeout=timeout))
 
 
 def collect_worktree_warnings(children: Sequence[Dict[str, Any]]) -> List[str]:
@@ -1251,6 +1292,7 @@ def compute_next_actions(
     max_parallel: int = 3,
     integration_branch: Optional[Dict[str, Any]] = None,
     integration_pr: Optional[Dict[str, Any]] = None,
+    managed_worktrees: Optional[Sequence[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """現在状態から次に実行すべきアクション一覧・並列スロット状況・Epic 停止判定を算出する。"""
     max_parallel = max(1, int(max_parallel))
@@ -1272,14 +1314,64 @@ def compute_next_actions(
     merged_items = [c for c in children if c["status"] == "merged"]
     all_children_merged = bool(children and len(merged_items) == len(children))
 
-    # 現在稼働中の並列スロット数を算出（implementing / in_review / fixing_review または未完了ワークツリー確保済み）
+    # 現在稼働中の並列スロット数を算出（自 Epic アクティブ項目＋他セッション含む .agent_worktrees/* 全稼働ワークツリー）
     active_items = [
         c
         for c in children
         if c["status"] in ("implementing", "in_review", "fixing_review")
         or (c["status"] not in ("merged", "blocked") and c.get("worktree") is not None)
     ]
-    active_slots = len(active_items)
+    external_worktrees: List[Dict[str, Any]] = []
+    if managed_worktrees is not None:
+        child_issue_numbers = {c["number"] for c in children}
+        child_worktree_paths = {
+            _normalize_worktree_path_key(str(c["worktree"].get("path") or ""))
+            for c in children
+            if isinstance(c.get("worktree"), dict) and c["worktree"].get("path")
+        }
+        managed_issue_numbers: Set[int] = set()
+        managed_path_keys: Set[str] = set()
+        for wt in managed_worktrees:
+            wt_path = str(wt.get("path") or "")
+            wt_path_key = _normalize_worktree_path_key(wt_path) if wt_path else ""
+            if wt_path_key:
+                managed_path_keys.add(wt_path_key)
+            wt_issue = wt.get("issue_number")
+            if isinstance(wt_issue, int):
+                managed_issue_numbers.add(wt_issue)
+            belongs_to_child = (
+                (isinstance(wt_issue, int) and wt_issue in child_issue_numbers)
+                or (bool(wt_path_key) and wt_path_key in child_worktree_paths)
+            )
+            if not belongs_to_child:
+                external_worktrees.append(
+                    {
+                        "name": str(wt.get("name") or ""),
+                        "path": wt_path,
+                        "branch": str(wt.get("branch") or ""),
+                        "issue_number": wt_issue if isinstance(wt_issue, int) else None,
+                        "epic_number": wt.get("epic_number") if isinstance(wt.get("epic_number"), int) else None,
+                    }
+                )
+
+        non_worktree_active_count = 0
+        for c in active_items:
+            wt_info = c.get("worktree")
+            c_wt_key = (
+                _normalize_worktree_path_key(str(wt_info.get("path") or ""))
+                if isinstance(wt_info, dict) and wt_info.get("path")
+                else ""
+            )
+            has_managed_wt = (c["number"] in managed_issue_numbers) or (bool(c_wt_key) and c_wt_key in managed_path_keys)
+            if not has_managed_wt:
+                non_worktree_active_count += 1
+
+        active_worktrees_count = len(managed_worktrees)
+        active_slots = active_worktrees_count + non_worktree_active_count
+    else:
+        active_worktrees_count = sum(1 for c in children if c.get("worktree") is not None)
+        active_slots = len(active_items)
+
     available_slots = max(0, max_parallel - active_slots)
 
     # Epic レベルの停止条件チェック（連続または累計 2 件以上の blocked）
@@ -1516,6 +1608,8 @@ def compute_next_actions(
                 notes.append("依存なし／依存解消済みのため git worktree 等で並列実行可能")
         if len(sorted_pending) > len(ready_batch):
             notes.append(f"並列スロット上限 {active_slots}/{max_parallel} により最大 {available_slots} 件を提案")
+        if external_worktrees:
+            notes.append(f"他セッション稼働ワークツリー {len(external_worktrees)} 件を含む")
         note_str = f"（{' / '.join(notes)}）" if notes else ""
         if int_branch_name:
             start_cmd_hint = f"run-dev-loop (Issue {issue_list_str}, -BaseBranch \"{int_branch_name}\")"
@@ -1685,6 +1779,9 @@ def compute_next_actions(
             "active_slots": active_slots,
             "available_slots": available_slots,
             "active_issues": [c["number"] for c in active_items],
+            "active_worktrees": active_worktrees_count,
+            "external_worktree_count": len(external_worktrees),
+            "external_worktrees": external_worktrees,
         },
         "recommended_actions": actions,
         "primary_action": actions[0] if actions else None,
@@ -1746,10 +1843,29 @@ def format_human_report(state: Dict[str, Any], next_only: bool) -> str:
     )
     parallel_slots = next_info.get("parallel_slots")
     if isinstance(parallel_slots, dict):
-        lines.append(
-            f"並列スロット: {parallel_slots.get('active_slots', 0)}/{parallel_slots.get('max_parallel', 3)} 使用中 "
-            f"(空き: {parallel_slots.get('available_slots', 0)})"
-        )
+        active_slots_val = parallel_slots.get("active_slots", 0)
+        max_parallel_val = parallel_slots.get("max_parallel", 3)
+        available_slots_val = parallel_slots.get("available_slots", 0)
+        external_count = int(parallel_slots.get("external_worktree_count") or 0)
+        if external_count > 0:
+            active_wt_val = int(parallel_slots.get("active_worktrees") or external_count)
+            ext_items = parallel_slots.get("external_worktrees") or []
+            ext_names = [
+                str(w.get("name") or w.get("path") or "")
+                for w in ext_items
+                if isinstance(w, dict) and (w.get("name") or w.get("path"))
+            ]
+            ext_detail = f" [{', '.join(ext_names)}]" if ext_names else ""
+            lines.append(
+                f"並列スロット: {active_slots_val}/{max_parallel_val} 使用中 "
+                f"(空き: {available_slots_val} / 稼働ワークツリー: {active_wt_val}, "
+                f"うち他セッション: {external_count}{ext_detail})"
+            )
+        else:
+            lines.append(
+                f"並列スロット: {active_slots_val}/{max_parallel_val} 使用中 "
+                f"(空き: {available_slots_val})"
+            )
     int_branch = state.get("integration_branch")
     if isinstance(int_branch, dict):
         b_name = int_branch.get("name")
@@ -1941,7 +2057,8 @@ def build_state(
         m_b = BRANCH_ISSUE_RE.search(b_name)
         if m_b:
             local_branch_issues.add(int(m_b.group(1)))
-    active_worktrees = fetch_active_worktrees(timeout=git_timeout)
+    managed_worktrees = fetch_managed_worktrees(timeout=git_timeout)
+    active_worktrees = build_issue_worktree_map(managed_worktrees)
 
     children = classify_child_statuses(
         specs=specs,
@@ -1970,6 +2087,7 @@ def build_state(
         max_parallel=max_parallel,
         integration_branch=integration_branch_info,
         integration_pr=integration_pr_info,
+        managed_worktrees=managed_worktrees,
     )
 
     try:
@@ -2020,6 +2138,60 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--max-parallel", type=int, default=3, help="同時稼働させる最大並列スロット数 (既定: 3、最小: 1)")
     parser.add_argument("--timeout", type=int, default=30, help="外部コマンドのタイムアウト秒数 (既定: 30)")
     return parser.parse_args(argv)
+
+
+def _extract_saved_managed_worktrees(state: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """保存済み状態スナップショットから管理対象ワークツリー一覧を再構築する（他セッション記録がない旧形式は None）。"""
+    next_info = state.get("next")
+    if not isinstance(next_info, dict):
+        return None
+    parallel_slots = next_info.get("parallel_slots")
+    if not isinstance(parallel_slots, dict) or "external_worktrees" not in parallel_slots:
+        return None
+    raw_external = parallel_slots.get("external_worktrees")
+    if not isinstance(raw_external, list):
+        return None
+
+    combined: List[Dict[str, Any]] = []
+    seen_keys: Set[str] = set()
+    for c in state.get("children") or []:
+        if not isinstance(c, dict):
+            continue
+        wt = c.get("worktree")
+        if not isinstance(wt, dict) or not wt.get("path"):
+            continue
+        wt_path = str(wt.get("path") or "")
+        key = _normalize_worktree_path_key(wt_path)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        combined.append(
+            {
+                "name": Path(wt_path).name,
+                "path": wt_path,
+                "branch": str(wt.get("branch") or ""),
+                "issue_number": c.get("number") if isinstance(c.get("number"), int) else None,
+                "epic_number": None,
+            }
+        )
+    for ext in raw_external:
+        if not isinstance(ext, dict):
+            continue
+        wt_path = str(ext.get("path") or "")
+        key = _normalize_worktree_path_key(wt_path) if wt_path else f"name:{ext.get('name', '')}"
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        combined.append(
+            {
+                "name": str(ext.get("name") or (Path(wt_path).name if wt_path else "")),
+                "path": wt_path,
+                "branch": str(ext.get("branch") or ""),
+                "issue_number": ext.get("issue_number") if isinstance(ext.get("issue_number"), int) else None,
+                "epic_number": ext.get("epic_number") if isinstance(ext.get("epic_number"), int) else None,
+            }
+        )
+    return combined
 
 
 def apply_offline_block_updates(
@@ -2091,6 +2263,7 @@ def apply_offline_block_updates(
     epic_num = int((state.get("epic") or {}).get("number") or 0)
     int_branch = state.get("integration_branch") if isinstance(state.get("integration_branch"), dict) else None
     int_pr = state.get("integration_pr") if isinstance(state.get("integration_pr"), dict) else None
+    saved_managed_worktrees = _extract_saved_managed_worktrees(state)
     state["updated_at"] = now_iso
     state["summary"] = summary
     state["next"] = compute_next_actions(
@@ -2099,6 +2272,7 @@ def apply_offline_block_updates(
         max_parallel=max_parallel,
         integration_branch=int_branch,
         integration_pr=int_pr,
+        managed_worktrees=saved_managed_worktrees,
     )
     state["blocked_overrides"] = {str(k): v for k, v in blocked_overrides.items()}
     return state
@@ -2179,12 +2353,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             epic_num = int((state.get("epic") or {}).get("number") or args.epic)
             int_branch = state.get("integration_branch") if isinstance(state.get("integration_branch"), dict) else None
             int_pr = state.get("integration_pr") if isinstance(state.get("integration_pr"), dict) else None
+            saved_managed_worktrees = _extract_saved_managed_worktrees(state)
             state["next"] = compute_next_actions(
                 state["children"],
                 epic_number=epic_num,
                 max_parallel=args.max_parallel,
                 integration_branch=int_branch,
                 integration_pr=int_pr,
+                managed_worktrees=saved_managed_worktrees,
             )
     else:
         try:

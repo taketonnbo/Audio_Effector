@@ -14,6 +14,7 @@ using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -264,64 +265,38 @@ public sealed class FolderViewModelTests : IDisposable
     [Fact]
     public void FolderView描画_FolderViewModelバインド時_3ボタンとパス表示が構成されバインディングエラーが発生しないこと()
     {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            try
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
+            using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
+
+            var view = new FolderView
             {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
+                DataContext = sut,
+                Width = 800,
+                Height = 450
+            };
 
-                // Arrange
-                using var listener = new BindingErrorTraceListener();
-                _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
-                using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
+            // Act
+            view.Measure(new Size(800, 450));
+            view.Arrange(new Rect(0, 0, 800, 450));
+            view.UpdateLayout();
 
-                var view = new FolderView
-                {
-                    DataContext = sut,
-                    Width = 800,
-                    Height = 450
-                };
+            var selectButton = Assert.IsType<Button>(view.FindName("SelectFolderButton"));
+            var scanNewButton = Assert.IsType<Button>(view.FindName("ScanNewFolderButton"));
+            var rescanButton = Assert.IsType<Button>(view.FindName("RescanCurrentFolderButton"));
+            var pathTextBlock = Assert.IsType<TextBlock>(view.FindName("CurrentFolderPathTextBlock"));
 
-                // Act
-                view.Measure(new Size(800, 450));
-                view.Arrange(new Rect(0, 0, 800, 450));
-                view.UpdateLayout();
-
-                var selectButton = Assert.IsType<Button>(view.FindName("SelectFolderButton"));
-                var scanNewButton = Assert.IsType<Button>(view.FindName("ScanNewFolderButton"));
-                var rescanButton = Assert.IsType<Button>(view.FindName("RescanCurrentFolderButton"));
-                var pathTextBlock = Assert.IsType<TextBlock>(view.FindName("CurrentFolderPathTextBlock"));
-
-                // Assert
-                Assert.Equal("SELECT FOLDER", selectButton.Content);
-                Assert.Equal("フォルダを指定してスキャン", scanNewButton.Content);
-                Assert.Equal("指定済みのフォルダをスキャン", rescanButton.Content);
-                Assert.Equal(_tempDir, pathTextBlock.Text);
-                Assert.True(rescanButton.IsEnabled);
-                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
+            // Assert
+            Assert.Equal("SELECT FOLDER", selectButton.Content);
+            Assert.Equal("フォルダを指定してスキャン", scanNewButton.Content);
+            Assert.Equal("指定済みのフォルダをスキャン", rescanButton.Content);
+            Assert.Equal(_tempDir, pathTextBlock.Text);
+            Assert.True(rescanButton.IsEnabled);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     /// <summary>
@@ -514,71 +489,42 @@ public sealed class FolderViewModelTests : IDisposable
     [Fact]
     public void FolderView描画_クイックアクセスと履歴ありバインド時_バインディングエラーが発生しないこと()
     {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            try
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            _settings = _settings.WithLibrary(lib => lib
+                .WithLastLibraryPath(_tempDir)
+                .WithQuickAccessFolders(
+                [
+                    new QuickAccessFolderEntry("ハイレゾ", FolderPath.FromNullable(_tempDir)),
+                ])
+                .WithRecentScannedFolders(
+                [
+                    new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
+                ]));
+
+            using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
+            var view = new FolderView
             {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
-                    };
-                }
+                DataContext = sut,
+                Width = 800,
+                Height = 720
+            };
 
-                // Arrange
-                using var listener = new BindingErrorTraceListener();
-                _settings = _settings.WithLibrary(lib => lib
-                    .WithLastLibraryPath(_tempDir)
-                    .WithQuickAccessFolders(
-                    [
-                        new QuickAccessFolderEntry("ハイレゾ", FolderPath.FromNullable(_tempDir)),
-                    ])
-                    .WithRecentScannedFolders(
-                    [
-                        new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
-                    ]));
+            // Act
+            view.Measure(new Size(800, 720));
+            view.Arrange(new Rect(0, 0, 800, 720));
+            view.UpdateLayout();
 
-                using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
-                var view = new FolderView
-                {
-                    DataContext = sut,
-                    Width = 800,
-                    Height = 720
-                };
+            var quickAccessList = Assert.IsType<ItemsControl>(view.FindName("QuickAccessItemsControl"));
+            var recentList = Assert.IsType<ItemsControl>(view.FindName("RecentScannedItemsControl"));
 
-                // Act
-                view.Measure(new Size(800, 720));
-                view.Arrange(new Rect(0, 0, 800, 720));
-                view.UpdateLayout();
-
-                var quickAccessList = Assert.IsType<ItemsControl>(view.FindName("QuickAccessItemsControl"));
-                var recentList = Assert.IsType<ItemsControl>(view.FindName("RecentScannedItemsControl"));
-
-                // Assert
-                Assert.Single(quickAccessList.Items);
-                Assert.Single(recentList.Items);
-                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
+            // Assert
+            Assert.Single(quickAccessList.Items);
+            Assert.Single(recentList.Items);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     /// <summary>
