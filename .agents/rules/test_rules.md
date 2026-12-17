@@ -50,26 +50,23 @@ description: 本プロジェクトにおけるテストコード作成ルール�
 全 5 テストプロジェクトの **すべてのテストクラス** には、xUnit の **`[Trait("Category", "Unit")]`** または **`[Trait("Category", "Integration")]`** のいずれかを必須付与する。
 
 - **クラス単位付与を原則** とする（1 クラス内に単体テストと結合テストが混在するやむを得ない場合のみ、クラス属性を省略して **全 `[Fact]` / `[Theory]` メソッドへ個別に** `[Trait("Category", "Unit")]` または `[Trait("Category", "Integration")]` を付与する。同一テストに対する `Category` の重複付与・`Unit`/`Integration` 以外の値指定・未付与はいずれも禁止）。
-- **判定基準（どちらか 1 つでも結合テスト条件に該当する場合は `Integration` とする）**:
+- **判定基準（古典学派 / Classical School ベース。以下の結合テスト条件に 1 つでも該当する場合は `Integration`、それ以外は `Unit` とする）**:
 
 | 区分 | 付与属性 | 判定基準・対象範囲 | 代表例 |
 | :--- | :--- | :--- | :--- |
-| **単体テスト** | `[Trait("Category", "Unit")]` | 単一のクラス・メソッド・値オブジェクト・コンバーター・ドメインサービスを、依存先をモック／スタブ／軽量インメモリフェイクに差し替えて部品単体で検証するテスト。実ファイル I/O・実 IPC・DI フル構成・実 WPF ホスト描画を伴わない。 | `TrackTests`, `PlaylistApplicationServiceTests`, `LibraryViewModelTests`（モック注入）, `EnumToBooleanConverterTests` |
-| **結合テスト** | `[Trait("Category", "Integration")]` | 以下のいずれかを伴うテスト：<br>① **複数層・DI フル構成の結合**（`AddInfrastructureServices` / `MainViewModel` DI 経路・複数実サービス連携）<br>② **実ファイル I/O・永続化・同時アクセス**（一時ディレクトリへの JSON 読み書き、ファイルロック排他、保存先移行）<br>③ **実 IPC・MCP サーバー連携**（Named Pipe サーバー／クライアント、Stdio/HTTP MCP ホスト起動）<br>④ **ネイティブランタイム・オーディオパイプライン結合**（実 WAV/WaveBuffer/ネイティブ DLL ロード連携）<br>⑤ **実 WPF ホスト描画・XAML バインディング結合**（`Window` / `UserControl` / `Dialog` の実インスタンス化、`Show()` / `UpdateLayout()`、テーマ・リソース解決、バインディングエラー検知） | `PlaylistPersistenceIntegrationTests`, `JsonRepositoryConcurrencyAndDiTests`, `AppIpcServerTests`, `StdioMcpIntegrationTests`, `NativeRuntimeIntegrationSmokeTests`, `MainViewModelTests`, `MainWindowTests`, `*ViewTests`, `*DialogTests`, `BindingErrorDetectionTests` |
+| **単体テスト** | `[Trait("Category", "Unit")]` | **プロセス内のメモリ上だけで完結し、テスト間で共有状態を持たないテスト**。<br>単一クラスに限らず、複数の実クラス（Domain / Service / ViewModel 等）の連携や、実ファイル・実 IPC・実 UI をインメモリフェイク／スタブに差し替えた DI 組み立てテストも、プロセス外・実 UI に触れなければ `Unit` とする。 | `TrackTests`, `PlaylistApplicationServiceTests`, `LibraryViewModelTests`, `EnumToBooleanConverterTests`, インメモリフェイクを用いた複数クラス連携テスト |
+| **結合テスト** | `[Trait("Category", "Integration")]` | 以下のいずれか 1 つでも伴うテスト（プロセス外依存・実 UI 境界を跨ぐもの）：<br>① **本物の DB / 実ファイル I/O**（JSON 読み書き、ファイルロック、一時ディレクトリでの永続化・保存先移行、実音声ファイル参照）<br>② **実 UI 層との接続**（WPF `Window` / `UserControl` / `Dialog` の実生成・描画、`Show()` / `UpdateLayout()`、XAML バインディング検証、STA）<br>③ **プロセス間通信 / ネットワーク / 外部ホスト**（Named Pipe IPC、Stdio / HTTP MCP サーバー起動、無線転送）<br>④ **OS デバイス / ネイティブ DLL**（NAudio 実デバイス・ネイティブ DLL ロード、実 MTP 機器） | `PlaylistPersistenceIntegrationTests`, `JsonRepositoryConcurrencyAndDiTests`, `AppIpcServerTests`, `StdioMcpIntegrationTests`, `NativeRuntimeIntegrationSmokeTests`, `MainWindowTests`, `*ViewTests`, `*DialogTests`, `BindingErrorDetectionTests` |
 
 - **開発時の標準実装フロー（単体テスト先行 → 結合テスト追加）**:
-  1. まず変更対象の部品（ドメイン・ユースケース・ViewModel・アダプタ等）について **`[Trait("Category", "Unit")]` の単体テストを先行追加** し、ロジックの正常系・境界系・異常系を高速に検証する。
-  2. 複数層連携・DI 登録・永続化・IPC/MCP・実 WPF 描画などの **結合点に触れる変更** がある場合は、続けて **`[Trait("Category", "Integration")]` の結合テストを追加・更新** する。
-- **結合テストシナリオ管理（`tests/integration/`）との紐づけ方針**:
-  - 結合テストシナリオの正本はリポジトリ直下の **`tests/integration/`**（`README.md`・`scenario_index.md`・`scenarios/*.md`）で管理し、シナリオ ID（`IT-<境界>-NNN`）および関連原典要件 ID（`CN-*-*`）と対応する結合テストクラスを紐づける。
-  - 結合点を追加・変更した場合は、対応する結合テストコードだけでなく `tests/integration/scenario_index.md` および `tests/integration/scenarios/*.md` のシナリオ定義もあわせて確認・更新する。
-- **フィルタ実行および静的検証コマンド例**（隔離ビルド併用、`build_rules.md` 準拠）:
+  1. まず変更対象のロジック（ドメイン・ユースケース・ViewModel・複数実クラス連携等）について、インメモリ完結の **`[Trait("Category", "Unit")]` 単体テストを先行追加** し、正常系・境界系・異常系を高速に検証する。
+  2. 実ファイル I/O・永続化・実 UI 層（WPF `Window` / `UserControl` / `Dialog`）・IPC/MCP・ネイティブ DLL 等の **プロセス外依存・実 UI 境界に触れる変更** がある場合は、続けて **`[Trait("Category", "Integration")]` の結合テストを追加・更新** する。
+- **フィルタ実行・レポート出力および静的検証コマンド例**（隔離ビルド併用、`build_rules.md` 準拠。TRX レポート出力先は `.gitignore` 済みの `.agent_logs/test_results/` を標準とし、ソリューション全体の 5 プロジェクト実行時は上書き防止のため `LogFilePrefix` を使用。単一テストプロジェクト指定時は `LogFileName=unit-tests.trx` 等も可）:
   ```powershell
-  # 隔離ビルド後に単体テストのみ高速実行
-  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Unit"
+  # 隔離ビルド後に単体テストのみ高速実行（プロジェクト別 TRX レポート出力併用）
+  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Unit" --results-directory ".agent_logs\test_results" --logger "trx;LogFilePrefix=unit-tests"
 
-  # 隔離ビルド後に結合テストのみ実行
-  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Integration"
+  # 隔離ビルド後に結合テストのみ実行（プロジェクト別 TRX レポート出力併用）
+  dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build --filter "Category=Integration" --results-directory ".agent_logs\test_results" --logger "trx;LogFilePrefix=integration-tests"
 
   # Trait 付与漏れ・無効値の静的検証（差分モード / 全件モード）
   python tools/check_test_traits.py --base "<BaseBranch>" --prefer-origin-base
@@ -121,9 +118,10 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
 
 ## 6. モック・スタブ・フェイク作成と WPF / I/O テスト方針
 
-### 6.1 インターフェース依存と実環境 `%APPDATA%` 設定依存の禁止（必須厳守）
-- 上位層テストでは依存インターフェース（`ITrackRepository`, `IEventBus` 等）に対し軽量・型安全なインメモリ実装（フェイク／スタブ）を優先活用し、外部モックへの過度な依存を避ける。
-- ファイル I/O・NAudio デバイス操作・TagLibSharp パース等の具象 I/O はインターフェースで差し替える。
+### 6.1 テストダブル方針（古典学派）と実環境 `%APPDATA%` 設定依存の禁止（必須厳守）
+- **インメモリ自前クラスは原則実物を使用**: ドメインサービス・アプリケーションサービス・値オブジェクト・インメモリイベントバス等、プロセス内で完結する自前クラスは過度にモック化せず実物を使用し、リファクタリング耐性と振る舞い検証の信頼性を高める。
+- **永続化層は単体テストではインメモリフェイク**: リポジトリ等の永続化依存（`ITrackRepository` 等）は、単体テストでは軽量・型安全なインメモリフェイクへ差し替え、実ファイル I/O やロック排他は結合テスト（`Category=Integration`）で検証する。
+- **外部副作用・具象 I/O はモック／スタブで検証**: ダイアログ表示・外部通知・NAudio デバイス操作・TagLibSharp パース・ファイル I/O・IPC 等のプロセス外副作用や具象 I/O はインターフェース経由でモック／スタブに差し替えて検証する。
 - **実環境 `%APPDATA%\AudioEffector\settings.json` 依存禁止**: 非 DI コンストラクタ等で実環境設定を読むクラスをテストする際は、必ず `ISettingsService` モックまたは分離一時ディレクトリを注入し、ローカル環境設定値へ依存させないこと。
 
 ### 6.2 UI / WPF スレッド・リソース解放・デッドロック防止（必須厳守）
