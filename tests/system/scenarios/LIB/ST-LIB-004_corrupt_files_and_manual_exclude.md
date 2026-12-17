@@ -36,7 +36,7 @@
 | :---: | :--- | :--- | :--- |
 | 1 | 「ファイル(_F)」→「フォルダをスキャン...」（`FileScanFolderMenuItem`）で `.agent_logs/system_tests/fixtures` を指定してスキャンを実行する | 0 バイト破損ファイル混在下でもフリーズ・クラッシュせずスキャンが完了し、正常曲と `no_tags_track.wav` が取り込まれる | `ST-LIB-004_01_corrupt_mixed_scan_done.png` |
 | 2 | 再度「フォルダをスキャン...」を開き、存在しないフォルダパス（例: `.agent_logs\system_tests\fixtures\__not_exists__`）を入力して確定またはキャンセルを試みる | OS ダイアログ側のエラーまたはアプリ側の安全なエラー通知で処理され、クラッシュ・例外終了しない | `ST-LIB-004_02_nonexistent_folder_safe.png` |
-| 3 | 左サイドバー「すべての曲」で `no_tags_track` を右クリック →「削除」（ライブラリから除外）をクリックし、確認ダイアログで一度「キャンセル」を押した後、再度実行して確定する | キャンセル時は一覧に残存し、確定後に一覧から除外される | `ST-LIB-004_03_manual_exclude_confirmed.png` |
+| 3 | 左サイドバー「すべての曲」で `no_tags_track` を右クリック →「ライブラリから削除」をクリックし、確認ダイアログで一度「いいえ」（キャンセル）を押した後、再度実行して「はい」で確定する | キャンセル時は一覧に残存し、確定後に一覧から除外される | `ST-LIB-004_03_manual_exclude_confirmed.png` |
 | 4 | `.agent_logs/system_tests/fixtures/Album_EdgeCases/no_tags_track.wav` がディスク上に元のサイズ・内容のまま残存していることを確認する | ローカル音源ファイル実体が一切削除・改変されていない（`CN-LIB-INV-001`） | — |
 
 ---
