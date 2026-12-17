@@ -148,7 +148,7 @@ python tools/check_test_traits.py --base origin/<baseRefName>
 6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)・[issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.3。機械検証は Step 3 へ委譲）:
    - **テスト規約・単体／結合区分（古典学派基準）**: `test_rules.md` Section 1〜6.2（1 対 1 配置、`Category=Unit`/`Integration` 区分整合、`sut`、AAA、日本語名、`using`、`WpfStaTestHelper`）および実ファイル I/O・実 UI 層・IPC/MCP・ネイティブ DLL/デバイス改修時の結合テスト要否を確認する。
    - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）: WPF 実ホスト `Window` 検証（`CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox`、`Button.IsEnabled`、破壊的警告文言の `FindName`）、`MainViewModel` 変更時の DI／非 DI 2 経路テスト、新規 JSON リポジトリの並行書き込み・DI テスト、ファイル I/O・機器転送の境界ケース、`ISampleProvider` の NAudio `WaveBuffer` 互換テスト、共有非同期初期化タスクのキャンセル非巻き添えテスト。
-   - **仕様書同期・ライセンス記載確認**: PR 本文の仕様書同期結果・`THIRD-PARTY-NOTICES.md` 更新要否確認結果・LGPL/`bin/` DLL 誤追跡を確認する。特に以下 4 点を重点検証する：
+   - **仕様書同期・ライセンス記載確認**: PR 本文の仕様書同期結果・`THIRD-PARTY-NOTICES.md` 更新要否確認結果・LGPL/`bin/` DLL 誤追跡を確認する。特に以下 3 点を重点検証する：
      - **形式的な末尾追記の禁止**: ゲート通過目的の 1〜2 行メモ追記のみを禁止し、本文・属性表・責務文・Mermaid 図の旧記述が直接書き換えられていることを確認する。
      - **主要オブジェクト・ユースケース新規追加時の同期網羅**: Domain Entities / ApplicationService 新規追加時に `主要オブジェクト/`・`ユースケース/`・各層詳細設計書へ反映されていること。
      - **内部リファクタリング時の不要追記回避**: 仕様変更なしの場合は仕様書を汚さず PR 本文へ更新不要理由を明記すること。
