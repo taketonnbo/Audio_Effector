@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using AudioEffector.Application.Common;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.AttachedProperties;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
 
@@ -402,7 +403,7 @@ public sealed class AlbumArtLoaderTests : IDisposable
         ImageSource? sourceAfterReload = null;
 
         // Act
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             var sut = new Image();
             PresentationAlbumArtLoader.SetSourcePath(sut, targetPath);
@@ -547,7 +548,7 @@ public sealed class AlbumArtLoaderTests : IDisposable
         int widthAfter = 0;
 
         // Act
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             var sut = new Image();
             PresentationAlbumArtLoader.SetDecodePixelWidth(sut, 150);
@@ -580,37 +581,6 @@ public sealed class AlbumArtLoaderTests : IDisposable
     {
         // Assert
         Assert.InRange(PresentationAlbumArtLoader.ThumbnailJpegQuality, 90, 95);
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? captured = null;
-        var thread = new Thread(() =>
-        {
-            var dispatcher = Dispatcher.CurrentDispatcher;
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                captured = ex;
-            }
-            finally
-            {
-                dispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (captured is not null)
-        {
-            throw new Xunit.Sdk.XunitException($"STA スレッド内で例外が発生しました: {captured}");
-        }
     }
 
     private static bool PumpDispatcherUntil(Func<bool> condition, int timeoutMs)
