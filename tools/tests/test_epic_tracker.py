@@ -1273,6 +1273,206 @@ class EpicTrackerParallelAndMergeStateTests(unittest.TestCase):
             start_actions = [a for a in after["next"]["recommended_actions"] if a["action"] == "start_issue"]
             self.assertEqual(start_actions, [])
 
+    def test_parse_managed_worktrees_porcelainはissueとepicとカスタムワークツリーを全件抽出しepicブランチをissue誤認しないこと(self) -> None:
+        # Arrange
+        porcelain = (
+            "worktree C:/Users/dev/Audio_Effector\n"
+            "HEAD 1111111111111111111111111111111111111111\n"
+            "branch refs/heads/develop\n"
+            "\n"
+            "worktree C:/Users/dev/Audio_Effector/.agent_worktrees/issue-1129\n"
+            "HEAD 2222222222222222222222222222222222222222\n"
+            "branch refs/heads/feat/1129-epic-tracker\n"
+            "\n"
+            "worktree C:/Users/dev/Audio_Effector/.agent_worktrees/epic-1126\n"
+            "HEAD 3333333333333333333333333333333333333333\n"
+            "branch refs/heads/epic/1126-loop-infra-round8\n"
+            "\n"
+            "worktree C:/Users/dev/Audio_Effector/.agent_worktrees/sandbox\n"
+            "HEAD 4444444444444444444444444444444444444444\n"
+            "detached\n"
+        )
+
+        # Act
+        managed = epic_tracker.parse_managed_worktrees_porcelain(porcelain)
+        by_name = {w["name"]: w for w in managed}
+
+        # Assert
+        self.assertEqual(len(managed), 3)
+        self.assertEqual(set(by_name.keys()), {"issue-1129", "epic-1126", "sandbox"})
+        self.assertEqual(by_name["issue-1129"]["issue_number"], 1129)
+        self.assertIsNone(by_name["issue-1129"]["epic_number"])
+        self.assertIsNone(by_name["epic-1126"]["issue_number"])
+        self.assertEqual(by_name["epic-1126"]["epic_number"], 1126)
+        self.assertIsNone(by_name["sandbox"]["issue_number"])
+        self.assertIsNone(by_name["sandbox"]["epic_number"])
+
+    def test_他セッションの稼働ワークツリーが存在する場合にavailable_slotsと診断情報が正確に反映されること(self) -> None:
+        # Arrange: 自 Epic は pending 3 件（自 Epic アクティブ 0 件）＋他セッション 2 件（issue-828, epic-827）
+        pending_children = [
+            {"number": 901, "order": 1, "parallel_group": 1, "status": "pending", "status_reason": "", "blocked_reason": "", "pr": None, "worktree": None},
+            {"number": 902, "order": 1, "parallel_group": 1, "status": "pending", "status_reason": "", "blocked_reason": "", "pr": None, "worktree": None},
+            {"number": 903, "order": 1, "parallel_group": 1, "status": "pending", "status_reason": "", "blocked_reason": "", "pr": None, "worktree": None},
+        ]
+        external_two = [
+            {"name": "issue-828", "path": "C:/repo/.agent_worktrees/issue-828", "branch": "feat/828-other", "issue_number": 828, "epic_number": None},
+            {"name": "epic-827", "path": "C:/repo/.agent_worktrees/epic-827", "branch": "epic/827-other", "issue_number": None, "epic_number": 827},
+        ]
+
+        # Act 1: 自 Epic 0 件 + 他セッション 2 件 -> available_slots == 1
+        next_ext2 = epic_tracker.compute_next_actions(
+            pending_children,
+            epic_number=900,
+            max_parallel=3,
+            managed_worktrees=external_two,
+        )
+        slots1 = next_ext2["parallel_slots"]
+        start1 = [a for a in next_ext2["recommended_actions"] if a["action"] == "start_issue"]
+
+        # Assert 1
+        self.assertEqual(slots1["max_parallel"], 3)
+        self.assertEqual(slots1["active_slots"], 2)
+        self.assertEqual(slots1["active_worktrees"], 2)
+        self.assertEqual(slots1["available_slots"], 1)
+        self.assertEqual(slots1["active_issues"], [])
+        self.assertEqual(slots1["external_worktree_count"], 2)
+        self.assertEqual([w["name"] for w in slots1["external_worktrees"]], ["issue-828", "epic-827"])
+        self.assertEqual(len(start1), 1)
+        self.assertEqual(start1[0]["issues"], [901])
+        self.assertIn("他セッション稼働ワークツリー 2 件を含む", start1[0]["summary"])
+
+        # Act 2: 自 Epic 1 件(implementing, worktree あり) + 他セッション 2 件 -> 二重計上せず active_slots == 3, available_slots == 0
+        own_plus_ext_children = [
+            {
+                "number": 901,
+                "order": 1,
+                "parallel_group": 1,
+                "status": "implementing",
+                "status_reason": "稼働中ワークツリーが存在",
+                "blocked_reason": "",
+                "pr": None,
+                "worktree": {"path": "C:/repo/.agent_worktrees/issue-901", "branch": "feat/901-own"},
+            },
+            *pending_children[1:],
+        ]
+        managed_three = [
+            {"name": "issue-901", "path": "C:/repo/.agent_worktrees/issue-901", "branch": "feat/901-own", "issue_number": 901, "epic_number": None},
+            *external_two,
+        ]
+        next_full = epic_tracker.compute_next_actions(
+            own_plus_ext_children,
+            epic_number=900,
+            max_parallel=3,
+            managed_worktrees=managed_three,
+        )
+        self.assertEqual(next_full["parallel_slots"]["active_slots"], 3)
+        self.assertEqual(next_full["parallel_slots"]["active_worktrees"], 3)
+        self.assertEqual(next_full["parallel_slots"]["available_slots"], 0)
+        self.assertEqual(next_full["parallel_slots"]["external_worktree_count"], 2)
+        self.assertEqual([a for a in next_full["recommended_actions"] if a["action"] == "start_issue"], [])
+
+        # Act 3: 自 Epic 1 件(in_review, worktree 削除済み) + 他セッション 1 件 -> active_slots == 2, active_worktrees == 1, available_slots == 1
+        in_review_children = [
+            {
+                "number": 901,
+                "order": 1,
+                "parallel_group": 1,
+                "status": "in_review",
+                "status_reason": "PR #101",
+                "blocked_reason": "",
+                "pr": {"number": 101, "state": "OPEN", "is_draft": False},
+                "worktree": None,
+            },
+            *pending_children[1:],
+        ]
+        next_mixed = epic_tracker.compute_next_actions(
+            in_review_children,
+            epic_number=900,
+            max_parallel=3,
+            managed_worktrees=[external_two[0]],
+        )
+        self.assertEqual(next_mixed["parallel_slots"]["active_slots"], 2)
+        self.assertEqual(next_mixed["parallel_slots"]["active_worktrees"], 1)
+        self.assertEqual(next_mixed["parallel_slots"]["available_slots"], 1)
+        self.assertEqual(next_mixed["parallel_slots"]["external_worktree_count"], 1)
+
+        # Act 4: 自 Epic 1 件(merged, worktree 残留) + 他セッション 2 件 -> worktree_manager 上限(3)を超過しないよう available_slots == 0
+        residual_children = [
+            {
+                "number": 901,
+                "order": 1,
+                "parallel_group": 1,
+                "status": "merged",
+                "status_reason": "マージ済み",
+                "blocked_reason": "",
+                "pr": {"number": 101, "state": "MERGED", "is_draft": False},
+                "worktree": {"path": "C:/repo/.agent_worktrees/issue-901", "branch": "feat/901-own"},
+            },
+            *pending_children[1:],
+        ]
+        next_residual = epic_tracker.compute_next_actions(
+            residual_children,
+            epic_number=900,
+            max_parallel=3,
+            managed_worktrees=managed_three,
+        )
+        self.assertEqual(next_residual["parallel_slots"]["active_slots"], 3)
+        self.assertEqual(next_residual["parallel_slots"]["active_worktrees"], 3)
+        self.assertEqual(next_residual["parallel_slots"]["available_slots"], 0)
+        self.assertEqual(next_residual["parallel_slots"]["external_worktree_count"], 2)
+
+    def test_build_stateとformat_human_reportが他セッション稼働ワークツリーをparallel_slotsと出力へ反映すること(self) -> None:
+        # Arrange
+        epic_issue = {
+            "number": 950,
+            "title": "他セッション反映テストEpic",
+            "state": "OPEN",
+            "url": "https://example.test/issues/950",
+            "body": "- [ ] #951 タスクA [order: 1]\n- [ ] #952 タスクB [order: 1]\n",
+        }
+        live_issues = {
+            951: {"number": 951, "title": "タスクA", "state": "OPEN", "url": "", "labels": []},
+            952: {"number": 952, "title": "タスクB", "state": "OPEN", "url": "", "labels": []},
+        }
+        external_worktrees = [
+            {"name": "issue-801", "path": "C:/repo/.agent_worktrees/issue-801", "branch": "feat/801-ext", "issue_number": 801, "epic_number": None},
+            {"name": "issue-802", "path": "C:/repo/.agent_worktrees/issue-802", "branch": "feat/802-ext", "issue_number": 802, "epic_number": None},
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "epic_950_state.json"
+            with mock.patch.object(epic_tracker, "fetch_epic_issue", return_value=epic_issue), \
+                 mock.patch.object(epic_tracker, "fetch_child_issues_live", return_value=live_issues), \
+                 mock.patch.object(epic_tracker, "fetch_pull_requests", return_value=[]), \
+                 mock.patch.object(epic_tracker, "fetch_unresolved_review_threads", return_value={}), \
+                 mock.patch.object(epic_tracker, "fetch_local_branch_names", return_value=["develop", "epic/950-test"]), \
+                 mock.patch.object(epic_tracker, "fetch_remote_branch_names", return_value=["develop", "epic/950-test"]), \
+                 mock.patch.object(epic_tracker, "compute_branch_ahead_behind", return_value=(0, 0)), \
+                 mock.patch.object(epic_tracker, "fetch_managed_worktrees", return_value=external_worktrees):
+                # Act
+                state = epic_tracker.build_state(
+                    epic_number=950,
+                    state_path=state_path,
+                    repo="owner/repo",
+                    timeout=10,
+                    mark_blocked=None,
+                    unblock=None,
+                    reason="",
+                    max_parallel=3,
+                    integration_branch="epic/950-test",
+                )
+
+        report = epic_tracker.format_human_report(state, next_only=True)
+        slots = state["next"]["parallel_slots"]
+
+        # Assert
+        self.assertEqual(slots["active_slots"], 2)
+        self.assertEqual(slots["active_worktrees"], 2)
+        self.assertEqual(slots["available_slots"], 1)
+        self.assertEqual(slots["external_worktree_count"], 2)
+        self.assertEqual(state["next"]["primary_action"]["action"], "start_issue")
+        self.assertEqual(state["next"]["primary_action"]["issues"], [951])
+        self.assertIn("並列スロット: 2/3 使用中 (空き: 1 / 稼働ワークツリー: 2, うち他セッション: 2 [issue-801, issue-802])", report)
+
 
 class EpicTrackerIntegrationBranchTests(unittest.TestCase):
     """Epic 統合ブランチ・統合 PR 追跡・警告・最終フェーズ遷移のテスト。"""
@@ -1524,7 +1724,7 @@ class EpicTrackerIntegrationBranchTests(unittest.TestCase):
                  mock.patch.object(epic_tracker, "fetch_local_branch_names", return_value=["develop", "epic/401-v2"]), \
                  mock.patch.object(epic_tracker, "fetch_remote_branch_names", return_value=["develop", "epic/401-v1"]), \
                  mock.patch.object(epic_tracker, "compute_branch_ahead_behind", return_value=(0, 0)), \
-                 mock.patch.object(epic_tracker, "fetch_active_worktrees", return_value={}):
+                 mock.patch.object(epic_tracker, "fetch_managed_worktrees", return_value=[]):
                 state = epic_tracker.build_state(
                     epic_number=401,
                     state_path=state_path,
@@ -1604,7 +1804,7 @@ class EpicTrackerIntegrationBranchTests(unittest.TestCase):
                  mock.patch.object(epic_tracker, "fetch_local_branch_names", return_value=["develop", "epic/401-lyrics"]), \
                  mock.patch.object(epic_tracker, "fetch_remote_branch_names", return_value=["develop", "epic/401-lyrics"]), \
                  mock.patch.object(epic_tracker, "compute_branch_ahead_behind", return_value=(2, 0)), \
-                 mock.patch.object(epic_tracker, "fetch_active_worktrees", return_value={}):
+                 mock.patch.object(epic_tracker, "fetch_managed_worktrees", return_value=[]):
                 state = epic_tracker.build_state(
                     epic_number=401,
                     state_path=state_path,
