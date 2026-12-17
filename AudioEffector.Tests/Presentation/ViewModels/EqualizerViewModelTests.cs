@@ -24,7 +24,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="EqualizerViewModel"/> のバンド初期化、プリセット適用、音量変更、リセットコマンドの検証を行うテストクラス。
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class EqualizerViewModelTests
 {
     private readonly Mock<IAudioEngine> _audioEngineMock = new();
@@ -70,6 +69,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// コンストラクタ呼び出し時、規定の10バンドが適切な周波数で初期化されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_初期化時_10バンドが規定周波数で生成される()
     {
@@ -94,6 +94,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// SelectedPresetが設定された際、プリセットのバンドゲインが適用され設定が保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SelectedPreset_設定時_プリセットが適用され設定が保存される()
     {
@@ -123,6 +124,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// Volume変更時、オーディオサービスへの音量反映と設定の保存が行われることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Volume_変更時_AudioServiceへの反映と設定保存が行われる()
     {
@@ -146,6 +148,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// STAスレッドでApplicationが初期化・シャットダウンされた後でも、Volume変更時に正常に音量反映と設定保存が行われることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact(Timeout = 5000)]
     public async Task Volume_STAスレッド終了後のシャットダウン済みDispatcher環境下_デッドロックせず音量反映と設定保存が行われる()
     {
@@ -183,6 +186,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// バイパス切替時にバンドゲインを保持したまま IsEqualizerEnabled が反転し、設定へ永続化されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleBypassCommand_実行時_バンド値を保持したままバイパス状態が切り替わり設定保存される()
     {
@@ -208,6 +212,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// A/B 比較スロット切替および A→B / B→A コピーにより独立したゲイン設定の切替と複製ができることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AB比較スロット_切替とコピー実行時_各スロットのゲインが保持および複製される()
     {
@@ -248,6 +253,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// Auto Gain 有効時にバンドゲインをブーストすると PreampDb が自動で減衰され、設定へ永続化されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AutoGain有効時_バンドブーストに連動してPreampDbが自動減衰され永続化される()
     {
@@ -271,6 +277,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// 起動時に保存済みのバイパス・プリアンプ・Auto Gain・リミッター設定が復元され、ピーク更新でクリップ警告が反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタとピーク更新_保存済み設定が復元されクリップ閾値超過で警告が有効になる()
     {
@@ -306,6 +313,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// Dispose 後に RefreshOutputPeakLevel を呼び出しても例外をスローせず、DSP ピーク取得を行わないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshOutputPeakLevel_Dispose後に呼び出した場合_安全に無視されること()
     {
@@ -331,6 +339,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// 選択中スロットに対して SelectSlotCommand を再実行しても選択状態が維持され破綻しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SelectSlotCommand_選択中スロットを再実行した場合_選択状態が維持されること()
     {
@@ -356,6 +365,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// タブ切替コマンドでスライダー／カーブタブが切り替わり設定へ永続化され、起動時に復元されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectTabCommand_タブ切替時_状態が切り替わり設定保存および復元が行われること()
     {
@@ -399,6 +409,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// BandViewModel の ResetGainCommand 実行時にゲインが 0dB にリセットされ GainText が更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void BandViewModel_ResetGainCommand実行時_ゲインが0dBへリセットされること()
     {
@@ -417,6 +428,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// カーブタブ非表示またはスペクトラム重ね合わせ OFF 時はスペクトラム更新がスキップされ、表示＆ON 時のみ FFT 更新されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshSpectrumOverlay_カーブタブ表示状態とトグルに応じて更新またはスキップされること()
     {
@@ -461,6 +473,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// IsViewActive が false の場合はスペクトラム更新がスキップされ、再生停止（FFT 取得不可）時はバーが 0 へ減衰収束することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshSpectrumOverlay_画面非アクティブ時はスキップされ再生停止時は0へ収束すること()
     {
@@ -516,6 +529,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// AutoEQ プロファイル取込時に Auto Gain が有効でもプロファイル記載の PreampDb が二重適用されず正確に反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ImportAutoEqProfileTextAsync_Preamp記載ありの場合_AutoGainに上書きされず反映されること()
     {
@@ -545,6 +559,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// 自動切替トグルを ON にした際、設定が永続化され EqualizerAutoSwitchService のステータス表示が ViewModel へ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task IsAutoSwitchEnabled_ON切替時_設定永続化とステータス表示更新が行われること()
     {
@@ -589,6 +604,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// PlaybackIpcCommandHandler の set_equalizer_bands によりバンド・バイパス・プリアンプ・リミッターを変更した際、AutoGain 有効環境でも EqualizerViewModel の各表示プロパティがリアルタイム同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task HandleAsync_IPC経由のset_equalizer_bands実行時_バイパスとプリアンプとリミッターがViewModelへリアルタイム同期されること()
     {
@@ -640,6 +656,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// ViewModel のバイパス・プリアンプ・リミッター setter 操作時に自己イベント抑止が機能し、二重適用や無限ループが発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void パラメータSetter_UI操作で変更時_二重適用や無限ループが発生しないこと()
     {
@@ -667,6 +684,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// MCP 経由で新規保存したカスタムプリセットを apply_equalizer_preset で適用した際、EqualizerViewModel.Presets へ追加されて SelectedPreset が同期され、一時プリセット名（Custom / Slot A / Slot B）は混入しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task HandleAsync_MCPで新規保存したカスタムプリセット適用時_PresetsとSelectedPresetが同期され一時名は混入しないこと()
     {
@@ -747,6 +765,7 @@ public sealed class EqualizerViewModelTests
     /// ToggleBypassCommand 実行および SelectedPreset 変更時に、ヘッダー状態チップ用プロパティ（HeaderStatusText / HeaderStatusToolTip）が
     /// PropertyChanged 通知付きで同期更新されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void HeaderStatusTextとHeaderStatusToolTip_バイパス切替およびプリセット変更時_表示テキストとプリセット名が連動すること()
     {
@@ -791,6 +810,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// カスタムプリセット削除確認で「いいえ」を選択した場合、日本語の破壊的操作確認が表示されプリセットが削除されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteSelectedPresetAsync_確認ダイアログでいいえ選択時_カスタムプリセットが削除されないこと()
     {
@@ -823,6 +843,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// カスタムプリセット削除確認で「はい」を選択した場合、カスタムプリセットが削除されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeleteSelectedPresetAsync_確認ダイアログではい選択時_カスタムプリセットが削除されること()
     {
@@ -886,6 +907,7 @@ public sealed class EqualizerViewModelTests
     /// <summary>
     /// EQ プリセットの保存・エクスポート・インポート・AutoEQ 取込・削除の各完了時に適切なトースト通知が発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task プリセット操作_保存エクスポートインポートAutoEQ削除時_各トースト通知が発行されること()
     {
@@ -983,6 +1005,7 @@ public sealed class EqualizerViewModelTests
     /// デフォルトプリセット選択時は DeletePresetCommand.CanExecute が false かつ説明ツールチップが表示され、
     /// カスタムプリセット選択時は true に切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DeletePresetCommand_デフォルトとカスタムプリセット切替時_CanExecuteとツールチップが正しく切り替わること()
     {
@@ -1027,6 +1050,7 @@ public sealed class EqualizerViewModelTests
     /// SaveAsNewPresetCommand（NEW SAVE）を名前未指定で実行した際に IDialogService.ShowInput が日本語タイトル・プロンプトで呼び出され、
     /// 組み込みプリセット名および既存カスタムプリセット名との衝突拒否・キャンセル時未保存・新規追加が機能することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SaveAsNewPresetCommand_名前未指定実行時_IDialogServiceのShowInput経由で検証と新規保存が行われること()
     {
@@ -1072,6 +1096,7 @@ public sealed class EqualizerViewModelTests
     /// SavePresetCommand（SAVE）が組み込みプリセット選択時は無効化され、
     /// カスタムプリセット選択時は現在の 10 バンドゲインを即時上書き保存・永続化することを検証します（CN-EQ-009, CN-EQ-INV-001）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SavePresetCommand_組み込み選択時は無効でカスタム選択時は現在のゲインを上書き保存できること()
     {
@@ -1140,6 +1165,7 @@ public sealed class EqualizerViewModelTests
     /// RenamePresetCommand（RENAME）が組み込みプリセット選択時は無効化され、
     /// カスタムプリセット選択時は名称入力ダイアログ経由で名称変更・一覧更新・選択状態維持・自動切替ルール参照名追従が行われることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RenamePresetCommand_組み込み選択時は無効でカスタム選択時は名称変更と自動切替ルール追従が行われること()
     {
@@ -1223,6 +1249,7 @@ public sealed class EqualizerViewModelTests
     /// 組み込み 9 プリセットすべてについて、SAVE（上書き）・RENAME（名称変更）・DELETE（削除）のコマンドがいずれも無効化され、
     /// 直接メソッド呼び出しでも抑止されることを検証します（CN-EQ-INV-001）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task 組み込み9プリセット_全種でSAVEとRENAMEとDELETEが無効化され操作が抑止されること()
     {
@@ -1264,6 +1291,7 @@ public sealed class EqualizerViewModelTests
     /// ReloadPresetsPreservingStateAsync を実行した際、現在適用中のバンドゲイン・プリアンプ・IsCustom および DSP 状態を上書きせずに
     /// プリセット一覧のみを最新化することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ReloadPresetsPreservingStateAsync_カスタム調整中にプリセット一覧を再読込した場合_適用中バンドゲインとDSP状態を維持したまま一覧のみ更新されること()
     {
@@ -1338,6 +1366,7 @@ public sealed class EqualizerViewModelTests
     /// 選択中のカスタムプリセットが外部から削除された状態で ReloadPresetsPreservingStateAsync を実行した場合、
     /// バンドゲインを維持したまま SelectedPreset が null となり削除コマンドが無効化されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task ReloadPresetsPreservingStateAsync_選択中カスタムプリセットが外部削除された場合_バンドゲインを維持したままSelectedPresetがNullになること()
     {
@@ -1415,6 +1444,7 @@ public sealed class EqualizerViewModelTests
     /// SyncPresetsFromRepositoryAsync 実行時に、現在適用中のバンドゲイン・プリアンプを破壊せず外部追加されたカスタムプリセットを反映し、
     /// 選択中カスタムプリセットが大文字小文字違いで上書きされた場合も選択維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SyncPresetsFromRepositoryAsync_外部追加と上書き時にDSP状態を維持したまま一覧が最新化されること()
     {
@@ -1491,6 +1521,7 @@ public sealed class EqualizerViewModelTests
     /// DeleteSelectedPresetAsync で選択中カスタムプリセットを削除した際、Flat へ強制切替して現在設定を破壊せず、
     /// バンドゲインと DSP 適用状態を維持したまま SelectedPreset が null になることを検証します（CN-EQ-INV-005）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task DeleteSelectedPresetAsync_選択中カスタムプリセット削除時_Flatへ切替えず現在のバンドゲインとDSP状態を維持すること()
     {
@@ -1568,6 +1599,7 @@ public sealed class EqualizerViewModelTests
     /// 自動切替サービス接続状態で、参照中カスタムプリセットの SAVE 上書き・RENAME・DELETE および MCP IPC 同期
     /// （SyncPresetsFromRepositoryAsync）が即座に自動切替へ再評価・反映され、削除時も現在設定が安全維持されることを検証します（CN-EQ-INV-005）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task 自動切替連携_カスタムプリセットの編集削除およびIPC同期時_即時再評価と現在設定の安全維持が行われること()
     {

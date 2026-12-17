@@ -22,7 +22,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <see cref="SmartTagsViewModel"/> のタグ編集（単曲／アルバム全曲・オートコンプリート）・
 /// タグクラウド選択・AND/OR リアルタイム集計・スマートミックス即時再生・対象曲ピン留めを検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class SmartTagsViewModelTests
 {
     private sealed class ImmediateUiDispatcherStub : IUiDispatcher
@@ -196,6 +195,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// 単曲スコープおよびアルバム全曲スコープを切り替えて、タグの追加・解除が対象範囲へ正しく反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AddAndRemoveTag_単曲とアルバム全曲スコープ切替_指定スコープへ正しく反映されること()
     {
@@ -238,6 +238,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// 入力欄へ文字を入力するとオートコンプリート候補が表示され、候補選択で即座にタグ追加されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectSuggestionCommand_入力文字列で候補抽出後_候補選択で即座にタグ追加されること()
     {
@@ -270,6 +271,7 @@ public sealed class SmartTagsViewModelTests
     /// 検索クエリが空のときも既付与タグを除外して上限 8 件の候補が表示され、
     /// スコープ切替・タグ削除に応じて候補一覧が最新化されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void UpdateAutocompleteSuggestions_空クエリ時_既付与タグを除外して上限8件の候補が表示されること()
     {
@@ -326,6 +328,7 @@ public sealed class SmartTagsViewModelTests
     /// タグクラウドで複数タグ選択と AND / OR 切替を行うと一致曲数・リスト名プレビュー・再生可否がリアルタイム更新され、
     /// 実行時にシャッフル再生と規定記号リスト名で連携されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GenerateSmartMixCommand_複数タグANDOR切替と実行_一致曲数と記号付きリスト名で即再生されること()
     {
@@ -390,6 +393,7 @@ public sealed class SmartTagsViewModelTests
     /// 右クリック選択等で再生中以外の曲を対象に指定した際、対象曲のタグを独立して編集でき、
     /// 「再生中の曲に戻す」で再生中トラックへ復帰できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SetTargetTrack_再生中以外の曲を指定時_選択曲のタグを編集でき再生中の曲へ戻せること()
     {
@@ -426,6 +430,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// 自操作による AddTag / RemoveTag 実行時に、TagsChanged イベント経由の二重 BeginInvoke リフレッシュが抑止されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AddAndRemoveTag_自操作実行時_TagsChanged経由の二重リフレッシュがスケジュールされないこと()
     {
@@ -460,6 +465,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// コンストラクタ実行時には同期集計を行わず、初回表示遷移（IsActiveView = true）時にタグ一覧が反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Constructor_コンストラクタ実行時_同期集計せず初回表示遷移時にタグ一覧が反映されること()
     {
@@ -488,6 +494,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// スマートミックス生成および単一タグからのスマートミックス再生開始時に IToastService.ShowSuccess が発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void GenerateSmartMixおよびPlaySmartMixForTag_再生開始時_IToastServiceでSuccessトーストが発行されること()
     {
@@ -528,6 +535,7 @@ public sealed class SmartTagsViewModelTests
     /// タグパネル表示中に外部プロセス相当の JsonTagRepository から TrackTags.json が更新された場合、
     /// SyncFromRepository() でタグクラウド・対象曲タグ・選択中タグ（削除済みタグの自動解除含む）が即時同期されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void SyncFromRepository_表示中に外部更新された場合_タグクラウドと対象曲タグおよび選択解除が即時反映されること()
     {
@@ -583,6 +591,7 @@ public sealed class SmartTagsViewModelTests
     /// <summary>
     /// タグパネル非表示中に SyncFromRepository() が呼ばれた場合、即時再描画を遅延し、次回 IsActiveView = true 切替時に最新状態が反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void SyncFromRepository_非表示中は遅延予約し次回IsActiveView有効化時に最新状態が反映されること()
     {

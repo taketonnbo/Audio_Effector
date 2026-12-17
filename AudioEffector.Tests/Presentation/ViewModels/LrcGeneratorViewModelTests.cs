@@ -24,7 +24,6 @@ using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
 
-[Trait("Category", "Integration")]
 public sealed class LrcGeneratorViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher
@@ -305,6 +304,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// UTF-8 テキストファイル選択時に警告が表示されず、即座にテキスト生成コマンドが実行可能になることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task InspectAndSelectTextFileAsync_Utf8ファイル_警告なしで即時生成可能状態へ遷移する()
     {
@@ -329,6 +329,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// Shift-JIS 非 UTF-8 ファイル選択時に警告バーが表示され、テキスト生成のみ無効化（音声文字起こしは実行可能維持）となり、承諾で有効化・キャンセルで選択解除されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task InspectAndSelectTextFileAsync_ShiftJisファイル_警告表示と承諾およびキャンセル状態遷移が正しく動作する()
     {
@@ -370,6 +371,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// テキストファイル未選択のまま「音声から文字起こしして LRC を生成」を実行でき、プレビュー状態へ遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeFromAudioAsync_テキスト未選択状態_音声直接文字起こしでプレビュー状態へ遷移する()
     {
@@ -397,6 +399,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 生成実行中に IsGenerating / IsBusy が true となり戻る・閉じるコマンドがガードされ、キャンセル操作で待機状態へ安全に復帰することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GenerateFromTextAsync_実行中ガードとキャンセル操作_安全に中断し入力状態へ戻る()
     {
@@ -443,6 +446,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// プレビュー結果に対する全体オフセット調整・リセットおよび個別行インライン編集（正常確定・不正時刻エラー）を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task PreviewEditing_全体オフセット調整と個別行インライン編集_期待通りタイムスタンプと本文が更新される()
     {
@@ -490,6 +494,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// LRC 保存成功時に保存先パスと LrcSaved イベントおよび LyricsApplicationService への更新通知が発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteSaveAsync_保存成功時_保存イベントと歌詞表示キャッシュ更新通知が発火する()
     {
@@ -521,6 +526,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// モデル未配置状態からダウンロード成功後に自動的に入力待機状態へ遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DownloadDefaultModelAsync_未配置状態からDL成功_入力待機状態へ遷移する()
     {
@@ -543,6 +549,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// LRC 保存失敗時に SaveErrorMessage / HasSaveError が設定され、再保存成功および再生成でクリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteSaveAsync_保存失敗時_SaveErrorMessageが表示され再保存成功および再生成でクリアされる()
     {
@@ -586,6 +593,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 全体オフセット適用後に個別行をインライン編集しても、後続の全体オフセット調整およびリセットで二重加算・ズレが起きないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task PreviewEditing_オフセット適用後の個別行編集_後続オフセット調整とリセットで二重加算されない()
     {
@@ -624,6 +632,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 遅延 BeginInvoke の進捗通知が完了・キャンセル・Dispose 後に進捗を上書きせず、未処理例外発生時も IsBusy が固着せずエラー状態へ復帰することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteGenerationAsync_遅延BeginInvokeと未処理例外とDispose後_古い進捗破棄およびIsBusy固着しない()
     {
@@ -670,6 +679,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 音声ファイル欠損時は両生成ボタンが非活性かつ .txt 選択後も欠損警告が維持され、別楽曲切替時に前楽曲の .txt 選択と承諾状態がクリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetTargetTrack_音声ファイル欠損と別楽曲切替_生成コマンド非活性とテキスト選択クリアが正しく動作する()
     {
@@ -714,6 +724,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// テキスト生成エラー後の再試行でテキスト未選択・未承諾の場合は音声直接文字起こしへフォールバックせず入力画面へ案内表示することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RetryErrorCommand_テキスト生成失敗後にテキスト未選択状態_音声文字起こしへフォールバックしない()
     {
@@ -749,6 +760,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 同名の既存 .lrc ファイルが存在する場合は上書き確認インラインバーを表示し、キャンセル・上書き保存確定の両経路が正しく動作することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SaveLrcRequestedAsync_既存Lrcファイルが存在する場合_上書き確認バー表示とキャンセルおよび上書き確定が動作する()
     {
@@ -801,6 +813,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// プレビュー行クリックシークが対象楽曲再生中のみ SeekTo を呼び出し、インライン編集中や別楽曲再生中は抑止することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SeekToPreviewLineCommand_通常時はシーク実行し編集中および別楽曲再生時は抑止する()
     {
@@ -838,6 +851,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// モデル読み込みフェーズで IsProgressIndeterminate が true となり、文字起こし進捗フェーズで false へ切り替わることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteGenerationAsync_モデル読み込みフェーズで不定進捗となり文字起こしフェーズで確定進捗へ切り替わる()
     {
@@ -871,6 +885,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// テキスト強制アライメントおよび音声直接文字起こしの結果に対して、オフセット調整や個別行編集を行っても OriginType が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(LrcGenerationMode.TextAlignment, LrcOriginType.AutoGeneratedTextAlignment)]
     [InlineData(LrcGenerationMode.AudioTranscription, LrcOriginType.AutoGeneratedAudioTranscription)]
@@ -931,6 +946,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 自動文字起こし実行・.lrc 保存後に同一楽曲で再作成を開始すると入力状態へ復帰し、
     /// テキストファイル（.txt）からの LRC 生成・上書き確認・保存・歌詞更新通知まで完了できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrack_自動文字起こし保存後に同一楽曲で再作成開始_入力状態へ復帰しテキスト生成と上書き保存が成功する()
     {
@@ -1007,6 +1023,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 自動文字起こし実行・.lrc 保存後に同一楽曲で再作成を開始した場合に、
     /// 再度「音声から直接文字起こし」を実行して上書き保存できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrack_自動文字起こし保存後に同一楽曲で再作成開始_自動文字起こしの再実行と上書き保存が成功する()
     {
@@ -1064,6 +1081,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 生成処理中（IsBusy == true）に同一楽曲または別楽曲で SetTargetTrack が呼ばれた場合、
     /// 進行中の処理が中断・リセットされないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetTargetTrack_生成処理中に同一楽曲または別楽曲を指定_進行中の処理が中断およびリセットされない()
     {
@@ -1102,6 +1120,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// プレビューの「再生成」ボタンからの復帰・同一テキストパスの再選択・未保存結果の保持および明示リセットが正しく動作することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task RegenerateCommandとInspectAndSelectTextFileAsync_再生成復帰と同一パス再選択_入力サマリと両生成モードが正常に動作する()
     {
@@ -1157,6 +1176,7 @@ public sealed class LrcGeneratorViewModelTests
     /// オフセット調整・個別行編集・上書き保存・LyricsUpdated 通知が動作し、
     /// 「↺ 再生成」押下時のみ入力・待機画面へ遷移してテキスト生成および自動文字起こしを実行できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrackAsync_既存Lrcが存在する楽曲を開く_Lrc編集画面をメイン表示し再生成押下時のみ一から生成画面へ遷移する()
     {
@@ -1264,6 +1284,7 @@ public sealed class LrcGeneratorViewModelTests
     /// [offset:] タグを含む既存 .lrc を読み込んだ際に、実効タイムスタンプへ正規化されてプレビュー表示・シーク・再保存され、
     /// [offset:] 消失によるタイミングズレが発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrackAsync_Offset付き既存Lrcを読み込む_実効タイムスタンプへ正規化され保存後もタイミングを維持する()
     {
@@ -1322,6 +1343,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 既存 .lrc の読み込みに失敗した場合に ValidationErrorMessage が設定され、
     /// モデル配置済み時は入力・待機画面、モデル未配置時はモデル未配置ガイドへ安全にフォールバックすることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1367,6 +1389,7 @@ public sealed class LrcGeneratorViewModelTests
     /// ローカルモデル未配置の状態でも、既存 .lrc がある楽曲なら手動編集画面で編集・保存でき、
     /// 「↺ 再生成」クリック時にモデル未配置ガイドへ遷移することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrackAsync_モデル未配置かつ既存Lrcあり_編集画面で手動修正でき再生成押下でモデル未配置ガイドへ遷移する()
     {
@@ -1424,6 +1447,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 楽曲を連続切替した際、古い楽曲の既存 .lrc 非同期読込が遅れて完了しても最新楽曲の状態を上書きしないことを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrackAsync_連続楽曲切替時に古い既存Lrc読込が遅延完了_最新楽曲の状態を上書きしない()
     {
@@ -1486,6 +1510,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 著作権・利用ガイドライン未承諾の初期状態では、モデル準備済み・楽曲設定済み・UTF-8 テキスト選択済みであっても
     /// 両生成コマンドが非活性であり、直接メソッド呼び出しでも生成エンジンが実行されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task 著作権ガイドライン未承諾時_モデル準備済みとテキスト選択済みでも生成コマンドは非活性で直接呼び出しも実行されない()
     {
@@ -1519,6 +1544,7 @@ public sealed class LrcGeneratorViewModelTests
     /// AcceptCopyrightGuidelineCommand 実行後に承諾済み状態へ遷移して設定へ永続化され、
     /// 両生成コマンドが即座に活性化して実際に LRC 生成を実行できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AcceptCopyrightGuidelineCommand_実行後_承諾状態へ遷移して設定永続化され両生成コマンドが活性および実行可能になる()
     {
@@ -1565,6 +1591,7 @@ public sealed class LrcGeneratorViewModelTests
     /// 設定に HasAcceptedLrcCopyrightGuideline = true が保存済みの状態で初期化した場合、
     /// 初回承諾操作なしで即座に両生成コマンドが利用可能であることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task コンストラクタ_設定に承諾済みが保存されている場合_初回承諾なしで即座に生成コマンドが利用可能である()
     {
@@ -1591,6 +1618,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// ToggleCopyrightGuidelineCommand で IsCopyrightGuidelineExpanded が正しく展開・折りたたみトグルされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ToggleCopyrightGuidelineCommand_承諾済み状態で実行_IsCopyrightGuidelineExpandedが正しく開閉トグルされる()
     {
@@ -1618,6 +1646,7 @@ public sealed class LrcGeneratorViewModelTests
     /// DI コンテナから LrcGeneratorViewModel を解決した際に ISettingsService が自動注入され、
     /// 著作権ガイドラインの承諾状態が正しく読み書きされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DIコンテナ解決_ISettingsService登録済みの場合_設定サービスが自動注入され承諾状態が連動する()
     {
@@ -1654,6 +1683,7 @@ public sealed class LrcGeneratorViewModelTests
     /// ネイティブライブラリ欠損（Native Library not found...）等の英語生例外発生時に、
     /// ErrorMessage へ英語生メッセージを露出せず分かりやすい日本語案内を表示し、再試行・戻るアクションが維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeFromAudioAsync_ネイティブライブラリ欠損例外発生時_英語生メッセージを露出せず日本語案内と再試行戻る動作を維持する()
     {
@@ -1729,6 +1759,7 @@ public sealed class LrcGeneratorViewModelTests
     /// モデルダウンロードのネットワーク障害およびタイムアウトで生英語を露出せずエラー状態へ遷移し、
     /// ユーザーキャンセル時はエラー状態にならず待機画面へ戻ることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task DownloadDefaultModelAsync_ネットワーク障害とタイムアウトとキャンセル_適切に日本語表示または復帰する()
     {
@@ -1780,6 +1811,7 @@ public sealed class LrcGeneratorViewModelTests
     /// USB メモリ等の外部ドライブへの保存失敗（英語 OS 例外・パス露出）およびテキスト検査の英語例外で、
     /// SaveErrorMessage / ValidationErrorMessage に英語生メッセージやパスが露出しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteSaveAsyncとInspectAndSelectTextFileAsync_USB外部ドライブ英語例外_生メッセージとパスを露出しない()
     {
@@ -1814,6 +1846,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 本番 DI 構成（AddInfrastructureServices + AddApplicationServices）から IAppLogger と LrcGenerationApplicationService が正常に解決できることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void DI構成_IAppLoggerとLrcGenerationApplicationService_正常に解決できる()
     {
@@ -1849,6 +1882,7 @@ public sealed class LrcGeneratorViewModelTests
     /// デフォルトオフセットが全プレビュー行（00:00.00 未満クランプ含む）と PreviewLrcText へ自動適用され、
     /// 設定変更後も再起動不要で次回生成へ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task GenerateとTranscribe_デフォルトオフセットが非ゼロの場合_初期オフセットが自動適用され設定変更も即時反映されること()
     {
@@ -1914,6 +1948,7 @@ public sealed class LrcGeneratorViewModelTests
     /// デフォルトオフセット適用後のプレビューから AdjustOffsetCommand による相対加算、ResetOffsetCommand による 0.0s 無補正リセット、
     /// および LRC 保存が整合して動作することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task AdjustOffsetとResetOffset_デフォルトオフセット適用後_相対加算と無補正リセットおよび保存が正しく動作すること()
     {
@@ -1970,6 +2005,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// ISettingsService 未注入時またはデフォルトオフセットが 0.0 の場合は、従来通り無補正（0.0s）で動作することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TranscribeFromAudioAsync_SettingsService未注入時_従来通り無補正0秒で動作すること()
     {
@@ -2020,6 +2056,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// LRC ファイルの保存完了時に IToastService.ShowSuccess で保存完了トーストが発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ExecuteSaveAsync_保存成功時_IToastServiceでSuccessトーストが発行されること()
     {
@@ -2059,6 +2096,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// プレビュー生成直後・オフセット編集・保存成功・再編集・リセットに伴う HasUnsavedEdits の遷移と PropertyChanged 通知を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task HasUnsavedEdits_編集と保存およびリセット時_期待通り遷移しPropertyChangedが発火すること()
     {
@@ -2118,6 +2156,7 @@ public sealed class LrcGeneratorViewModelTests
     /// <summary>
     /// 生成直後の未保存プレビュー・保存成功・再編集・リセットに伴う HasUnsavedLrcChanges の遷移と PropertyChanged 通知を検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task HasUnsavedLrcChanges_未保存プレビュー生成と保存および再編集時_期待通り遷移しPropertyChangedが発火すること()
     {
@@ -2179,6 +2218,7 @@ public sealed class LrcGeneratorViewModelTests
     /// [re:] メタデータを持つ既存 .lrc ファイルを再オープンし、個別行の時刻・歌詞編集および全体オフセット調整後に再保存しても、
     /// 元の [re:] メタデータ（Generator / OriginType）が消失せず維持されることを検証します（CN-LYR-INV-006）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Theory]
     [InlineData(LrcParser.TextAlignmentGeneratorTag, LrcOriginType.AutoGeneratedTextAlignment)]
     [InlineData(LrcParser.AudioTranscriptionGeneratorTag, LrcOriginType.AutoGeneratedAudioTranscription)]
@@ -2278,6 +2318,7 @@ public sealed class LrcGeneratorViewModelTests
     /// [re:] メタデータを持たない手動作成 .lrc ファイルを再オープン・手動編集・再保存した場合に、
     /// 不要な [re:] タグが付与されないことを検証します（CN-LYR-INV-006）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SetTargetTrackAsync_Reメタデータなし手動作成Lrcを編集および再保存_不要なReタグが付与されない()
     {

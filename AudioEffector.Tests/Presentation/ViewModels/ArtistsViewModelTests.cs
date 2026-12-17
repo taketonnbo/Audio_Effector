@@ -21,7 +21,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// ArtistsViewModelのアーティスト集約・検索・ソート・再生コマンド・破棄およびViewバインディングを検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class ArtistsViewModelTests
 {
     private static Track CreateTrack(string title, string artist, string album, uint year = 2020)
@@ -62,6 +61,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// 複数楽曲をライブラリに追加した際、アーティスト単位でアルバムと楽曲が正しく集約されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshArtists_複数アーティストの楽曲追加時_アーティスト別に集約される()
     {
@@ -88,6 +88,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// アーティスト名が空または空白の楽曲はUnknown Artistへ集約され、大文字小文字が異なる同一アーティスト名は1件に統合されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshArtists_空アーティスト名と大文字小文字揺れがある場合_正しく正規化統合される()
     {
@@ -114,6 +115,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// 検索キーワードを入力した際、アーティスト名・アルバム名・曲名のいずれかに一致するアーティストのみに絞り込まれることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("m83", "M83")]
     [InlineData("discovery", "Daft Punk")]
@@ -138,6 +140,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// デバウンス有効時に連続して検索キーワードを入力した際、待機後に最新キーワードの結果のみ反映されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SearchKeyword_デバウンス有効時の連続入力_待機後に最新キーワードの結果のみ反映される()
     {
@@ -166,6 +169,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// ClearSearchCommandを実行した際、デバウンス待機なしで即座に全件表示へ戻ることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ClearSearchCommand_実行時_デバウンス待機せず即座に全件表示へ戻る()
     {
@@ -190,6 +194,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// ソート選択肢に内部キーと日本語表示ラベルのペアが提供されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SortOptions_初期化時_日本語表示ラベルを持つ選択肢が提供される()
     {
@@ -211,6 +216,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// 曲数降順でソートした際、所属楽曲数が多いアーティスト順に並ぶことを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedSortOption_曲数降順指定時_曲数が多い順に並ぶ()
     {
@@ -234,6 +240,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// SelectedSortOptionItemでアルバム数順を選択しToggleSortDirectionCommandで降順へ切り替えた際、アルバム数が多い順に並ぶことを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedSortOptionItem_アルバム数順と昇降順切替時_アルバム数順に並び替わる()
     {
@@ -263,6 +270,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// SelectedArtistを別アーティストへ切り替えた際、前アーティストのSelectedTrack参照がnullにリセットされることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedArtist_別アーティストへ切替時_SelectedTrackがnullにリセットされる()
     {
@@ -289,6 +297,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// SelectedArtistがnullや楽曲0件のときはアーティスト再生系コマンドが実行不可となり、楽曲ありのアーティストでは実行可能となることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CanExecute_アーティスト選択状態と楽曲数に応じて_再生系コマンドの実行可否が切り替わる()
     {
@@ -318,6 +327,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// PlayArtistを実行した際、該当アーティストの全楽曲がプレイリストに設定され再生開始されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayArtist_アーティスト指定時_全曲がプレイリストにセットされ再生される()
     {
@@ -345,6 +355,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// ShuffleArtistを実行した際、該当アーティストの全楽曲が含まれたプレイリストで再生開始されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShuffleArtist_アーティスト指定時_全曲を含めてプレイリスト設定し再生開始する()
     {
@@ -382,6 +393,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// PlayAlbumを実行した際、指定アルバムの収録曲のみがプレイリストに設定され再生開始されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayAlbum_アルバム指定時_アルバム収録曲がプレイリストに設定され再生される()
     {
@@ -408,6 +420,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// PlayTrackを実行した際、選択アーティストの全曲コンテキストで対象楽曲が開始曲として再生されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayTrack_楽曲指定時_アーティスト全曲コンテキストで対象楽曲が再生される()
     {
@@ -432,6 +445,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// EnqueueRequestedが購読されている場合、PlayNextArtistCommandとEnqueueArtistCommandが正しいplayNextフラグでイベント発火することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnqueueArtistCommands_EnqueueRequested購読ありの場合_イベント経由で通知される()
     {
@@ -461,6 +475,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// EnqueueRequestedが未購読の場合、PlayNextArtistCommandとEnqueueArtistCommandがAudioServiceへ直接委譲されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnqueueArtistCommands_EnqueueRequested購読なしの場合_AudioServiceへ直接委譲される()
     {
@@ -484,6 +499,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// Tracksが存在する場合はAlbumsのCollectionChangedでは再構築が発火せず、Tracksが空のフォールバック時のみAlbums変更が反映されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AlbumsCollectionChanged_Tracksが空の場合のみフォールバック反映される()
     {
@@ -521,6 +537,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// Dispose後にライブラリへ楽曲が追加されても、FilteredArtistsが更新されないことを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Dispose_破棄後にライブラリへ楽曲追加した場合_FilteredArtistsが更新されない()
     {
@@ -542,6 +559,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// ArtistsViewの実体へArtistsViewModelをバインドしてソートComboBoxを切り替えた際、表示ラベルが更新されバインディングエラーも0件であることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void ArtistsView_実体へバインドおよびソート変更した場合_バインディングエラーが0件でComboBox表示が更新されること()
     {
@@ -677,6 +695,7 @@ public sealed class ArtistsViewModelTests
     /// <summary>
     /// SelectArtistByName が検索フィルタ解除・大文字小文字無視での選択・未一致および Dispose 後の false 返却を行うことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectArtistByName_検索絞り込み中や大文字小文字違いおよび未一致とDispose後_期待通り選択とfalse返却を行うこと()
     {
@@ -868,6 +887,7 @@ public sealed class ArtistsViewModelTests
     /// 非表示状態（IsActiveView = false）でのライブラリ更新時は再構築をスキップし、
     /// 画面表示遷移時（IsActiveView = true）に一括通知（Reset 1 回）で最新状態へ反映されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void IsActiveView_非表示中のライブラリ更新時_再構築を遅延し表示遷移時に一括反映されること()
     {
@@ -899,6 +919,7 @@ public sealed class ArtistsViewModelTests
     /// 非表示かつ Dirty 状態のまま SelectArtistByName が呼ばれた場合でも、
     /// 即座に最新ライブラリから再構築して対象アーティストを選択できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectArtistByName_非表示かつDirty状態のまま呼び出し時_即座に再構築して対象アーティストを選択すること()
     {

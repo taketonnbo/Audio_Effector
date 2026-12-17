@@ -19,7 +19,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="AlbumDetailViewModel"/> のメタデータ集計・コマンド操作・高解像度アートワーク非同期読込・ライブラリ同期を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class AlbumDetailViewModelTests
 {
     // 1x1 白ピクセルの有効な最小 PNG バイナリ
@@ -91,6 +90,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// アルバム設定時にタイトル・アーティスト・年・最頻ジャンル・最頻フォーマット・総時間・音質ラベルが正しく集計されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SetAlbum_複数トラックを持つアルバムを設定_メタデータと最頻値が正しく集計される()
     {
@@ -130,6 +130,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// Album.Yearが0の場合に収録曲先頭の非0年がフォールバック採用され、LosslessのみのアルバムではLosslessラベルが返ることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SetAlbum_AlbumYearが0でLosslessのみの場合_トラック年からフォールバックしLosslessラベルを返す()
     {
@@ -163,6 +164,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// 空アルバム設定時に再生系コマンドのCanExecuteがfalseになり、メタデータが安全な既定値となることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SetAlbum_収録曲が0件の空アルバムを設定_再生系コマンドが無効となり安全な既定値を返す()
     {
@@ -195,6 +197,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// PlayAllCommand実行時に全曲がトラック順でAudioServiceへ設定され、先頭曲から再生されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayAllCommand_収録曲ありで実行_全曲が再生キューに設定され先頭曲から再生される()
     {
@@ -233,6 +236,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// ShufflePlayCommand実行時にIsShuffleEnabledを変更せずワンショットシャッフルリストが再生キューとPlaybackRequestedへ渡されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShufflePlayCommand_収録曲ありで実行_IsShuffleEnabledを変更せずシャッフル済みリストで再生開始される()
     {
@@ -279,6 +283,7 @@ public sealed class AlbumDetailViewModelTests
     /// 途中曲からPlayTrackCommandを実行した際、PlaybackRequestedにはアルバム全収録曲が渡され、
     /// AudioService.SetPlaylistには#276仕様に従い選択曲以降の楽曲のみが渡されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayTrackCommand_途中曲を指定して実行_PlaybackRequestedには全収録曲が渡され再生キューには選択曲以降のみが渡される()
     {
@@ -316,6 +321,7 @@ public sealed class AlbumDetailViewModelTests
     /// 現在のアルバムTracksに含まれないトラックでPlayTrackCommandを実行した際、
     /// PlaybackRequestedおよびSetPlaylistの両方が単曲フォールバック([track])になることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void PlayTrackCommand_収録曲外のトラックを指定して実行_PlaybackRequestedと再生キューの両方が単曲へフォールバックする()
     {
@@ -352,6 +358,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// 次に再生・最後に再生・お気に入り切替・戻るの各コマンドが期待通りに動作することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void キュー追加およびお気に入りおよび戻るコマンド_実行時_期待されるイベントと状態変更が行われる()
     {
@@ -396,6 +403,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// 高解像度アートワークが非同期でデコード・FreezeされてCoverImageへ反映され、SetAlbum(null)で解放されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetAlbum_有効なアートワークがある場合_Freeze済みBitmapImageが非同期反映されnull設定で解放される()
     {
@@ -427,6 +435,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// アルバムを高速切替した際、古い読み込みがキャンセルまたは後から完了しても最新アルバムの画像が維持されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SetAlbum_古いアートワーク読込が後から完了する_世代番号とキャンセルにより最新アルバム画像を維持する()
     {
@@ -475,6 +484,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// ライブラリ差分同期で表示中アルバムが消滅した場合に自動的に表示をクリアしBackRequestedが発火することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LibrarySynced_表示中アルバムがライブラリから消滅した場合_自動的にクリアされBackRequestedが発火する()
     {
@@ -523,6 +533,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// ライブラリ差分同期で表示中アルバムに楽曲が追加された場合、Tracksとメタデータが自動追従することを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task LibrarySynced_表示中アルバムに楽曲が追加された場合_Tracksとメタデータが自動更新される()
     {
@@ -571,6 +582,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// OnLibraryTrackRemovedで途中曲が削除された場合にメタデータ再集計と代表アート再読込が行われ、最終曲削除時にBackRequestedが発火することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task OnLibraryTrackRemoved_途中曲と最終曲の削除_メタデータ再集計と代表アート再読込後に自動復帰する()
     {
@@ -617,6 +629,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// OnLibraryAlbumRemovedで表示中アルバムが削除された場合にクリアされBackRequestedが発火することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OnLibraryAlbumRemoved_表示中アルバム削除時_クリアされBackRequestedが発火する()
     {
@@ -643,6 +656,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// Dispose呼び出し後にSetAlbumやPlaybackStateChangedが発火しても状態が変化せず例外も発生しないことを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Dispose_破棄後にSetAlbumやイベント発火があっても_状態変化せず例外が発生しない()
     {
@@ -672,6 +686,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// TogglePlayTrackCommand で再生中トラックを指定した場合、再再生せず TogglePlayPause が呼び出されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void TogglePlayTrackCommand_再生中トラック指定時_TogglePlayPauseが呼ばれ再再生しない()
     {
@@ -701,6 +716,7 @@ public sealed class AlbumDetailViewModelTests
     /// <summary>
     /// TogglePlayTrackCommand で未再生トラックを指定した場合、通常の再生開始（SetPlaylist および PlayTrack）が実行されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void TogglePlayTrackCommand_未再生トラック指定時_PlayTrackが呼ばれ再生開始される()
     {

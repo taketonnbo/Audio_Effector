@@ -20,7 +20,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="SettingsViewModel"/> の設定読み込み、カテゴリ選択、および各種設定値変更・保存処理を検証するテストクラス。
 /// </summary>
-[Trait("Category", "Integration")]
 public class SettingsViewModelTests
 {
     private AppSettings _persistedSettings = AppSettings.Default;
@@ -57,6 +56,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// コンストラクタ呼び出し時、設定サービスから初期値がロードされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void コンストラクタ_初期設定値がプロパティにロードされる()
     {
@@ -78,6 +78,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// SelectedCategoryプロパティを変更した際、PropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedCategory_変更時_PropertyChangedが発火する()
     {
@@ -97,6 +98,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// StartMinimizedプロパティを変更した際、設定サービスへ保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void StartMinimized_変更時_設定サービスへ保存される()
     {
@@ -115,6 +117,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// SelectedBufferSizeプロパティを変更した際、設定サービスへ保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedBufferSize_変更時_設定サービスへ保存される()
     {
@@ -133,6 +136,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// EnableNormalizeプロパティを変更した際、設定サービスへ保存されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnableNormalize_変更時_設定サービスへ保存される()
     {
@@ -151,6 +155,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// DetectMetadataChangesOnRescanプロパティを変更した際、設定サービスへ保存されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DetectMetadataChangesOnRescan_変更時_設定サービスへ保存される()
     {
@@ -169,6 +174,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// DisableMiniPlayerOnMinimizeプロパティを変更した際、設定サービスへ保存されPropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DisableMiniPlayerOnMinimize_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
@@ -192,6 +198,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// SelectedMiniPlayerDesignStyleプロパティを変更した際、設定サービスへ保存され関連するPropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedMiniPlayerDesignStyle_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
@@ -217,6 +224,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// MiniPlayerRotateAlbumArtプロパティを変更した際、設定サービスへ保存されPropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void MiniPlayerRotateAlbumArt_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
@@ -240,6 +248,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// ConvertMp4ToM4aプロパティを変更した際、設定サービスへ保存されPropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ConvertMp4ToM4a_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
@@ -263,6 +272,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// ConvertFlacToMp3プロパティを変更した際、設定サービスへ保存されPropertyChangedイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ConvertFlacToMp3_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
@@ -286,6 +296,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// BrowseDataDirectoryCommand 実行時、既存データがあれば移行確認プロンプトの結果（Copy）に従って移行サービスが呼ばれ、変更通知とイベントが発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task BrowseDataDirectoryCommand_既存データありでコピー選択時_移行サービスがCopyで実行され通知が発火すること()
     {
@@ -347,6 +358,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 移行確認ダイアログでキャンセルを選択した場合、データディレクトリ変更が中止されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task BrowseDataDirectoryCommand_移行確認でキャンセル時_変更処理が実行されないこと()
     {
@@ -382,6 +394,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// ResetDataDirectoryCommand がカスタムディレクトリ設定中のみ実行可能であり、実行時に既定ディレクトリへ復帰することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ResetDataDirectoryCommand_カスタム設定中のみ実行可能で既定ディレクトリへ復帰すること()
     {
@@ -432,6 +445,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// SelectedLogLevel を変更した際、設定サービスへ保存され ILogConfigurationManager.ApplyConfiguration が即時呼び出されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedLogLevel_変更時_設定保存およびログ構成マネージャへ即時反映されること()
     {
@@ -471,6 +485,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 起動時フォールバック後にログレベルを変更しても、無効な旧カスタムパスを再適用せず現在有効なディレクトリ（既定）を維持することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedLogLevel_起動時フォールバック後の変更時_無効な旧パスを再適用しないこと()
     {
@@ -505,6 +520,7 @@ public class SettingsViewModelTests
     /// BrowseLogDirectoryCommand で有効なフォルダを選択した場合に設定保存・構成反映され、
     /// ResetLogDirectoryCommand で既定フォルダへ復帰することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void BrowseAndResetLogDirectoryCommand_カスタム設定とリセット時_設定保存と構成反映が行われること()
     {
@@ -565,6 +581,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// BrowseLogDirectoryCommand で書き込み不可フォルダが選択された場合、現行の有効設定を保持したままエラー通知され設定値が汚染されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void BrowseLogDirectoryCommand_書き込み不可フォルダ選択時_エラー通知され設定が書き換わらないこと()
     {
@@ -608,6 +625,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// OpenLogFolderCommand 実行時、現在のログ保存先フォルダパスでフォルダを開くデリゲートが呼ばれることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void OpenLogFolderCommand_実行時_現在のログ保存先フォルダでエクスプローラー起動デリゲートが呼ばれること()
     {
@@ -650,6 +668,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 機器転送時の .lrc 歌詞ファイル同梱設定 3 プロパティが既定 false であり、変更時に PropertyChanged 発火と ISettingsService.UpdateSettings 呼び出しが行われ、同値代入では再保存されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void LrcTransferSettings_各プロパティ変更時_即時永続化とPropertyChanged発火および同値スキップが行われること()
     {
@@ -704,6 +723,7 @@ public class SettingsViewModelTests
     /// ResetListeningStatsCommand で確認ダイアログを承認した場合、リポジトリが全クリアされ、
     /// ListeningStatsReset イベントおよび完了通知（エラーでない情報通知）が発火することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_承認時_データ全クリアとイベント発火および完了通知が行われること()
     {
@@ -775,6 +795,7 @@ public class SettingsViewModelTests
     /// ResetListeningStatsCommand で確認ダイアログをキャンセルした場合、統計データが保持され、
     /// ListeningStatsReset イベントおよび完了通知が発生しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_キャンセル時_データが保持されイベント発火も通知も行われないこと()
     {
@@ -820,6 +841,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// ListeningStatsApplicationService が未注入の場合、ResetListeningStatsCommand が実行不可であることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_サービス未注入時_実行不可であること()
     {
@@ -835,6 +857,7 @@ public class SettingsViewModelTests
     /// ストレージアクセス失敗時に ResetListeningStatsCommand がエラー通知を出し、
     /// ListeningStatsReset イベントを発火しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_ストレージ書込失敗時_エラー通知されイベントが発火しないこと()
     {
@@ -877,6 +900,7 @@ public class SettingsViewModelTests
     /// アルバム一覧のアートサイズ設定（AvailableAlbumArtSizes / SelectedAlbumArtSize）の初期値、全 4 段階の切替、
     /// 設定保存（UpdateSettings）および AlbumArtSizeChanged イベント発火、未定義値の Medium フォールバックを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedAlbumArtSize_初期読み込みおよびサイズ変更時_設定保存とAlbumArtSizeChangedイベントが発火すること()
     {
@@ -928,6 +952,7 @@ public class SettingsViewModelTests
     /// AutoPlayNextAlbum プロパティの初期読み込み（既定 true）、変更時の設定保存（UpdateSettings）・PropertyChanged および AutoPlayNextAlbumChanged 発火、
     /// 同値再代入時の再保存抑止を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AutoPlayNextAlbum_変更時_設定サービスへ保存されPropertyChangedとAutoPlayNextAlbumChangedが発火すること()
     {
@@ -958,6 +983,7 @@ public class SettingsViewModelTests
     /// SelectedMcpLaunchMode の初期読み込み（既定 MiniPlayer）、通常起動・ミニプレイヤー起動の切替による設定保存（UpdateSettings）と PropertyChanged 発火、
     /// 同値再代入時の再保存抑止、および未定義値代入時のフォールバックを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedMcpLaunchMode_変更時_設定サービスへ保存されPropertyChangedが発火すること()
     {
@@ -1004,6 +1030,7 @@ public class SettingsViewModelTests
     /// タブ背景設定において、共通設定・個別タブ上書き・カスタム画像選択＆クリア・スライダークランプ・
     /// 共通設定へのリセット・リアルタイム通知イベントおよび永続化が一貫動作することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void タブ背景設定_共通設定および個別タブ上書きとリセット時_設定保存とリアルタイム通知が行われること()
     {
@@ -1129,6 +1156,7 @@ public class SettingsViewModelTests
     /// プレビュー画像が有効に読み込まれている場合（カスタム画像・再生中アルバムアート）はプレースホルダ案内テキストが空文字になり、
     /// 破損画像や未再生時はそれぞれ適切な案内テキストが返ることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void タブ背景プレビュー_有効画像表示時と破損および未再生時_案内テキストが適切に切り替わること()
     {
@@ -1199,6 +1227,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// LrcDefaultOffsetSeconds の微調整コマンド・範囲クランプ・異常値保護・リセットおよび設定サービスへの即時永続化を検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void LrcDefaultOffsetSeconds_微調整およびリセットと範囲クランプ時_表示テキスト更新と即時永続化が正しく動作すること()
     {
@@ -1257,6 +1286,7 @@ public class SettingsViewModelTests
     /// タブ背景プレビューのぼかし半径をキャッシュ済みの値へ戻した際、
     /// 元の画像ファイルへ再アクセスせずメモリキャッシュ済みインスタンスが即時再利用されることを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void SelectedTabBackgroundBlurRadius_キャッシュ済みぼかし半径へ戻す時_ファイル再読込を行わずキャッシュ画像が即時再利用されること()
     {
@@ -1316,6 +1346,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 出力モード・ソースサンプルレート自動追従・DSD 出力方式の変更時に永続化・IAudioService 反映・UI 連動プロパティ通知が行われることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AudioOutputSettings_プロパティ変更時_設定永続化とAudioService反映および案内テキスト更新が行われること()
     {
@@ -1367,6 +1398,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// DoP 出力方式選択時の注意事項テキストに、DAC 側での音量調整とスペクトラムアナライザー OFF・EQ バイパスの案内が含まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(AudioOutputMode.WasapiExclusive)]
     [InlineData(AudioOutputMode.WasapiShared)]
@@ -1396,6 +1428,7 @@ public class SettingsViewModelTests
     /// シャッフル再生設定の初期ロード復元・モードおよび各スライダー変更時の永続化と AudioService 反映・
     /// ResetShuffleSettingsCommand による既定値リセットを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ShuffleSettings_初期復元および変更永続化とリセットコマンドが正しく動作すること()
     {
@@ -1472,6 +1505,7 @@ public class SettingsViewModelTests
     /// IDialogService を直接注入した状態で統計リセットを実行し「いいえ」を選択した場合、
     /// 破壊的操作確認ダイアログが呼び出され統計データが保持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_IDialogService経由でいいえ選択時_統計が保持されること()
     {
@@ -1512,6 +1546,7 @@ public class SettingsViewModelTests
     /// IDialogService を直接注入した状態でログフォルダを開く際に例外が発生した場合、
     /// エラーアイコン付きの共通ダイアログが表示されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OpenLogFolderCommand_例外発生時_IDialogServiceでエラーダイアログが表示されること()
     {
@@ -1547,6 +1582,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 統計リセット承認時（カスタム通知デリゲート未指定時）に MessageBox ではなく IToastService.ShowSuccess が呼ばれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void ResetListeningStatsCommand_承認かつ既定通知経路時_IToastServiceで完了トーストが発行されること()
     {
@@ -1584,6 +1620,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// データ保存先の移行・切替完了時に IToastService.ShowSuccess で完了トーストが発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task BrowseDataDirectoryCommand_保存先移行成功時_IToastServiceで完了トーストが発行されること()
     {
@@ -1622,6 +1659,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// AutoStart プロパティ変更時に OS レジストリ具象クラスではなく IStartupManager ポート経由で SetAutoStart が呼ばれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AutoStart_カスタムIStartupManager注入時_ポート経由でSetAutoStartを呼び出す()
     {
@@ -1645,6 +1683,7 @@ public class SettingsViewModelTests
     /// BrowseDataDirectoryAsync で非同期移行・保存処理が予期しない例外を送出した場合でも、
     /// 未処理例外としてクラッシュせずエラー通知が行われ、再入ガードが解除されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task BrowseDataDirectoryAsync_非同期例外発生時_未処理例外にせずエラー通知して再入ガードが解除されること()
     {
@@ -1688,6 +1727,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// ログ保存先フォルダを開く処理で英語生例外が発生した場合でも、生英語が通知文言へ露出せず日本語メッセージが表示されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void OpenLogFolderCommand_英語生例外発生時_生英語を露出せず日本語エラーメッセージを通知すること()
     {
@@ -1728,6 +1768,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// 出力デバイス一覧の初期化時に先頭へ「システム既定」が配置され、アクティブデバイスが続けて読み込まれることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void AvailableOutputDevices_初期化時_先頭にシステム既定を配置しアクティブデバイス一覧を読み込むこと()
     {
@@ -1757,6 +1798,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// SelectedOutputDevice を変更したときに AppSettings へ即時永続化され、IAudioService.UpdateOutputDevice が呼び出されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedOutputDevice_変更時_設定へ即時永続化しIAudioServiceへ通知すること()
     {
@@ -1799,6 +1841,7 @@ public class SettingsViewModelTests
     /// 保存済み出力デバイスが未接続の場合に「（未接続）」付き項目として表示され、
     /// 再検出コマンドで再接続されたデバイスを一覧へ反映できることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void RefreshOutputDevicesCommand_未接続表示および再検出時のデバイス一覧更新が正しく動作すること()
     {
@@ -1842,6 +1885,7 @@ public class SettingsViewModelTests
     /// 未接続項目から別デバイスへ切り替えた後、再検出せずに未接続項目を再選択した場合でも
     /// 元の未接続デバイス名が保持され別デバイス名で上書きされないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SelectedOutputDevice_未接続項目から別デバイス切替後に未接続項目を再選択時_元のデバイス名が維持されること()
     {
@@ -1883,6 +1927,7 @@ public class SettingsViewModelTests
     /// <summary>
     /// EnableGlobalShortcuts の切替が UI 設定へ即時永続化され、IGlobalHotkeyManager の登録・解除および競合警告・トースト通知と連動することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnableGlobalShortcuts_有効化および無効化時_永続化とホットキー登録解除および警告案内が正しく動作すること()
     {
@@ -1951,6 +1996,7 @@ public class SettingsViewModelTests
     /// Suspend 中のショートカット変更で既存警告が消去されず Resume 後の RegistrationSummaryChanged で最新警告へ更新されること、
     /// 設定画面再表示時に LastSummary が初期表示されること、および DetachExternalSubscriptions で購読解除されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void EnableGlobalShortcuts_Suspend中変更とResume後同期および再表示時の初期警告復元が正しく動作すること()
     {

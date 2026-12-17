@@ -23,7 +23,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// <see cref="PlaylistViewModel"/> の選択、非同期競合制御、およびコマンド処理を検証するテストクラス。
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class PlaylistViewModelTests
 {
     private readonly Mock<ITrackRepository> _trackRepoMock = new();
@@ -54,6 +53,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 古いプレイリストの読み込みが遅れて完了しても、最新の選択内容が維持されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SelectPlaylistAsync_古い読み込みが後から完了する_最新プレイリストの楽曲を維持する()
     {
@@ -105,6 +105,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// CreatePlaylistCommandにプレイリスト名を渡して実行時、UserPlaylistsコレクションに追加されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CreatePlaylistCommand_名前指定実行_UserPlaylistsに追加される()
     {
@@ -125,6 +126,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト読み込み失敗時、HasLoadError と LastErrorMessage が設定され既存の表示一覧が消去されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void LoadPlaylists_読み込み失敗時_エラー状態が設定され既存コレクションを維持する()
     {
@@ -154,6 +156,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// CreatePlaylistCommand 実行時にリポジトリ保存が失敗した場合、LastErrorMessage が設定され UserPlaylists に追加されないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CreatePlaylistCommand_保存失敗時_エラーメッセージが設定されコレクションに追加されない()
     {
@@ -178,6 +181,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// ID 形式のプレイリスト [A, X]（X は未登録）に対して B の追記、X の再登録、および別曲 A の削除を行った場合、WPF（SelectPlaylistAsync）と MCP（ResolvePlaylistTracksAsync）の双方で曲順が完全に一致することを検証します。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task SelectPlaylistAsync_ID形式で未登録曲を含む追記と削除と再登録_WPFとMCPの曲順が一致する()
     {
@@ -279,6 +283,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// CreatePlaylistWithTracks が順序保持・重複除外・サムネイル更新・一覧追加を行い、空名や空トラック時は作成しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CreatePlaylistWithTracks_有効入力および無効入力時_順序保持作成と無効入力拒否を行うこと()
     {
@@ -317,6 +322,7 @@ public sealed class PlaylistViewModelTests
     /// EnsurePlaylistsLoadedAsync が初回のみリポジトリから非同期読み込みを行い、
     /// 未ロード状態で CreatePlaylistWithTracks を呼んだ場合も既存プレイリストが欠損しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task EnsurePlaylistsLoadedAsync_初回のみ非同期読込し未ロード時の新規作成でも既存一覧を保持すること()
     {
@@ -360,6 +366,7 @@ public sealed class PlaylistViewModelTests
     /// EnsurePlaylistsLoadedAsync のバックグラウンド読み込み中に CreatePlaylistWithTracks が割り込んだ場合でも、
     /// 後から完了した古い非同期結果で新規作成プレイリストが上書き消失しないことを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task EnsurePlaylistsLoadedAsync_非同期読込中に新規作成が割り込んだ場合_古い非同期結果で上書き消失せず両方保持すること()
     {
@@ -412,6 +419,7 @@ public sealed class PlaylistViewModelTests
     /// EnsurePlaylistsLoadedAsync の共有ロード中に先行呼び出し元のトークンがキャンセルされても、
     /// 合流した後続呼び出し元は巻き添えにならず正常に読み込み完了することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task EnsurePlaylistsLoadedAsync_先行呼び出し元がキャンセルされた場合_合流した後続呼び出し元は巻き添えにならず完了すること()
     {
@@ -453,6 +461,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト削除確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -483,6 +492,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリストからの曲除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -524,6 +534,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト保存失敗時、IDialogService 経由で日本語の保存エラー警告ダイアログが表示されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void CreatePlaylistWithTracks_リポジトリ保存失敗時_IDialogServiceで日本語警告ダイアログが表示されること()
     {
@@ -550,6 +561,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト追加結果のトースト通知が単曲・複数曲・重複の各ケースで日本語かつ適切な種別で発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(1, 1, ToastType.Success, "に追加しました")]
     [InlineData(1, 0, ToastType.Info, "は既に")]
@@ -583,6 +595,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリストの作成・名称変更・削除・曲除外の各完了時に適切なトースト通知が発行されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task プレイリスト管理操作_作成リネーム曲除外削除の完了時_各トースト通知が発行されること()
     {
@@ -654,6 +667,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト追加系コマンドがトラック未選択時は CanExecute=false、選択または有効パラメーター指定時は CanExecute=true となることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void プレイリスト追加コマンド_トラック選択状態とパラメーター有無_CanExecuteが正しく切り替わること()
     {
@@ -687,6 +701,7 @@ public sealed class PlaylistViewModelTests
     /// CreatePlaylistCommand および RenamePlaylistCommand が IDialogService.ShowInput を日本語タイトル・プロンプトで呼び出し、
     /// 空文字・文字数上限・重複名バリデーションおよびキャンセル時未変更が正しく機能することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void プレイリスト作成とリネーム_IDialogServiceのShowInput経由実行時_日本語UIと重複バリデーションが機能すること()
     {
@@ -751,6 +766,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 左ペインのプレイリスト検索・ソート（名前順・曲数順・昇降順）・検索クリアおよび Empty State 出し分けを検証します（#736）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void TwoPane_プレイリスト検索とソートおよびEmptyState_正しく動作すること()
     {
@@ -790,6 +806,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 右ペインの楽曲内検索・連番付与・サマリー表示・初期自動選択が正しく動作することを検証します（#736）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task TwoPane_楽曲検索と初期選択およびサマリー_正しく反映されること()
     {
@@ -838,6 +855,7 @@ public sealed class PlaylistViewModelTests
     /// 初回表示時に非同期ロード完了前でも EnsureInitialPlaylistSelected() を予約しておけば、
     /// EnsurePlaylistsLoadedAsync() 完了後に先頭プレイリストが自動選択されることを検証します（#736）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task EnsureInitialPlaylistSelected_非同期ロード前呼び出し_ロード完了後に先頭プレイリストが自動選択されること()
     {
@@ -862,6 +880,7 @@ public sealed class PlaylistViewModelTests
     /// 実 PlaylistSelectorView に楽曲を含む選択済み PlaylistViewModel をバインドした際に、
     /// 右ペイン Hero ヘッダーおよび楽曲行テンプレートまで含めて XAML バインディングエラーが 0 件であることを検証します（#736）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public void PlaylistSelectorView_実ビューへのバインド_バインディングエラーが0件であること()
     {
@@ -967,6 +986,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// ReorderTrackAsync の正常並び替え時、表示順・連番・TrackIds・TrackPaths・サムネイルが更新され永続化されることを検証します（#737）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderTrackAsync_正常並び替え_順序と行番号とサムネイルが更新され永続化されること()
     {
@@ -1006,6 +1026,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 境界外・同一インデックス・検索フィルタ適用中は並び替えが無効化され順序が変化しないことを検証します（#737）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderTrackAsync_境界外または検索フィルタ中_Falseを返し順序を変更しないこと()
     {
@@ -1043,6 +1064,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 並び替え永続化に失敗した場合、変更前の順序へロールバックされエラーメッセージが記録されることを検証します（#737）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderTrackAsync_永続化失敗時_変更前順序へロールバックされエラーが記録されること()
     {
@@ -1083,6 +1105,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 未解決トラック参照を含むプレイリストで並び替えを行った場合、未解決エントリを保持したまま解決済みトラックが並び替わることを検証します（#737）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReorderTrackAsync_未解決トラック参照を含むプレイリスト_未解決エントリを消失させず並び替えできること()
     {
@@ -1121,6 +1144,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト再読み込みおよび Dispose 時に _playlistItemsById レジストリから不要エントリが剪定・クリアされることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void SharedPlaylistItemRegistry_再読み込みおよびDispose時_不要エントリが剪定クリアされること()
     {
@@ -1155,6 +1179,7 @@ public sealed class PlaylistViewModelTests
     /// 実 WPF Dispatcher 環境で選択中プレイリストを削除した際、PlaylistUpdatedEvent 再入によるデッドロックや
     /// 削除済みインスタンスの残留を起こさず、次プレイリストへ切り替わり一覧画面へ遷移することを検証します（#837）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task DeletePlaylistAsync_実WPFDispatcherで選択中プレイリスト削除時_デッドロックせず次プレイリスト選択と一覧遷移が完了すること()
     {
@@ -1235,6 +1260,7 @@ public sealed class PlaylistViewModelTests
     /// 実 WPF Dispatcher 環境で選択中プレイリストをリネームした際、PlaylistUpdatedEvent 再入による UI スレッドの
     /// 相互デッドロックや SelectedPlaylist 参照・収録曲一覧の食い違いを起こさず完了することを検証します（#893）。
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task RenamePlaylistCore_実WPFDispatcherで選択中プレイリストリネーム時_デッドロックせず名称と選択状態が更新されること()
     {
@@ -1306,6 +1332,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// 初回ロード済み状態であっても ReloadPlaylistsFromRepositoryAsync がリポジトリから最新のプレイリスト一覧を強制再読み込みすることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReloadPlaylistsFromRepositoryAsync_外部更新後に強制再読込した場合_既存ロード済みでも最新一覧が反映されること()
     {
@@ -1344,6 +1371,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// ReloadSelectedPlaylistPreservingSearchAsync が選択中プレイリストの楽曲検索キーワードを維持したまま最新の楽曲一覧とプレイリスト名を同期することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReloadSelectedPlaylistPreservingSearchAsync_検索キーワード設定中に再読込した場合_検索条件を維持したまま最新トラックが反映されること()
     {
@@ -1381,6 +1409,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// ReloadPlaylistsFromRepositoryAsync の読み込み失敗時、表示中のプレイリスト一覧を破壊せずエラー状態を記録することを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task ReloadPlaylistsFromRepositoryAsync_読み込み失敗時_既存一覧を破壊せずエラー状態を記録すること()
     {
@@ -1416,6 +1445,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// SyncPlaylistsFromRepositoryAsync が外部更新を反映し、左ペイン検索・ソート条件と右ペイン選択中プレイリスト詳細（楽曲検索キーワード含む）を最新化することを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SyncPlaylistsFromRepositoryAsync_外部更新時に一覧と選択中プレイリストを最新化し検索条件を維持すること()
     {
@@ -1468,6 +1498,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// SyncPlaylistsFromRepositoryAsync 実行時に選択中プレイリストが外部削除されていた場合、クラッシュせず選択解除されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task SyncPlaylistsFromRepositoryAsync_選択中プレイリストが外部削除された場合_選択解除されること()
     {
@@ -1510,6 +1541,7 @@ public sealed class PlaylistViewModelTests
     /// <summary>
     /// プレイリスト読み込みおよび保存時に生の英語例外メッセージが発生しても、LastErrorMessage に生英語が露出せず日本語メッセージが設定されることを検証します。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task PersistenceFailure_英語生例外発生時_LastErrorMessageに生英語を露出せず日本語メッセージを設定すること()
     {
@@ -1554,6 +1586,7 @@ public sealed class PlaylistViewModelTests
     /// プレイリスト内にオフライン楽曲が含まれる場合、一覧表示および除外操作は維持しつつ、
     /// オフライン楽曲の単曲再生を抑止し、一括再生／シャッフル再生時は利用可能楽曲のみ対象とすることを検証します（CN-LIB-INV-004）。
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task OfflinePlaylistTracks_再生ガードと一括再生フィルタおよびプレイリスト除外_CN_LIB_INV_004を満たすこと()
     {
