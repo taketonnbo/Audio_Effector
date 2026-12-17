@@ -1551,6 +1551,206 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertEqual(mv_data["committed_gate"]["GateResult"]["status"], "FAILED")
         self.assertTrue(mv_data["committed_gate"]["Report"]["unauthorized_canon_edit"])
 
+    def test_InvokeTestTraitsCheckが正常系とTrait違反検知時の異常系を正しく処理すること(self) -> None:
+        # Arrange: サンドボックスに check_test_traits.py と正常なテストクラスを配置
+        repo_dir = self.base_dir / "traits_gate_repo"
+        tools_dir = repo_dir / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_test_traits.py", tools_dir / "check_test_traits.py")
+
+        unit_test_file = repo_dir / "AudioEffector.Domain.Tests" / "Entities" / "SampleTests.cs"
+        unit_test_file.parent.mkdir(parents=True, exist_ok=True)
+        unit_test_file.write_text(
+            "using Xunit;\n"
+            "[Trait(\"Category\", \"Unit\")]\n"
+            "public sealed class SampleTests\n"
+            "{\n"
+            "    [Fact]\n"
+            "    public void Test_Ok() { }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+
+        missing_script_repo = self.base_dir / "traits_missing_script_repo"
+        missing_script_repo.mkdir(parents=True, exist_ok=True)
+
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "Invoke-TestTraitsCheck"],
+        )
+        escaped_repo = str(repo_dir).replace("'", "''")
+        escaped_missing_repo = str(missing_script_repo).replace("'", "''")
+        missing_trait_file = repo_dir / "AudioEffector.Domain.Tests" / "Entities" / "MissingTraitTests.cs"
+        escaped_missing_trait_file = str(missing_trait_file).replace("'", "''")
+        out_json = self.base_dir / "traits_gate_cases.json"
+        escaped_json = str(out_json).replace("'", "''")
+
+        ps_script = loader + f"""
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+# Case 1: 全テストクラスに Trait 付与済み -> PASS
+$rPass = Invoke-TestTraitsCheck -RepoRootPath '{escaped_repo}'
+
+# Case 2: Trait 未付与テストクラスを追加 -> FAIL
+$missingSrc = @"
+using Xunit;
+public sealed class MissingTraitTests
+{{
+    [Fact]
+    public void Test_WithoutTrait() {{ }}
+}}
+"@
+[System.IO.File]::WriteAllText('{escaped_missing_trait_file}', $missingSrc, $utf8NoBom)
+$rFail = Invoke-TestTraitsCheck -RepoRootPath '{escaped_repo}'
+
+# Case 3: check_test_traits.py 不在 -> FAIL
+$rNoScript = Invoke-TestTraitsCheck -RepoRootPath '{escaped_missing_repo}'
+
+$payload = [PSCustomObject]@{{
+    pass_case = $rPass
+    fail_case = $rFail
+    no_script = $rNoScript
+}}
+[System.IO.File]::WriteAllText('{escaped_json}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        # Act
+        res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+
+        # Assert Case 1 (正常系)
+        pass_case = data["pass_case"]
+        self.assertTrue(pass_case["Passed"])
+        self.assertEqual(pass_case["ErrorCount"], 0)
+        self.assertTrue(pass_case["Report"]["passed"])
+        self.assertEqual(pass_case["Report"]["test_classes"], 1)
+        self.assertEqual(pass_case["Report"]["unit_classes"], 1)
+        self.assertEqual(pass_case["Report"]["violation_count"], 0)
+
+        # Assert Case 2 (Trait 未付与違反)
+        fail_case = data["fail_case"]
+        self.assertFalse(fail_case["Passed"])
+        self.assertEqual(fail_case["ErrorCount"], 1)
+        self.assertFalse(fail_case["Report"]["passed"])
+        self.assertEqual(fail_case["Report"]["violation_count"], 1)
+        fail_details = "\n".join(fail_case["Details"])
+        self.assertIn("missing_category", fail_details)
+        self.assertIn("MissingTraitTests", fail_details)
+
+        # Assert Case 3 (スクリプト不在)
+        self.assertFalse(data["no_script"]["Passed"])
+        self.assertEqual(data["no_script"]["ErrorCount"], 1)
+
+    def test_InvokeSpecSyncGateがtoc_error_countとoutside_spec_link_count内訳表示およびREADMEとAGENTS単独変更トリガーを正しく処理すること(self) -> None:
+        # Arrange: サンドボックス Git リポジトリに check_spec_sync.py と最小設計・README・AGENTS を配置
+        repo_dir = self._create_minimal_local_repo("spec_sync_gate_repo")
+        tools_dir = repo_dir / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_spec_sync.py", tools_dir / "check_spec_sync.py")
+
+        (repo_dir / "設計").mkdir(parents=True, exist_ok=True)
+        (repo_dir / "設計" / "spec_map.json").write_text(
+            json.dumps({"ignore_patterns": ["**"], "mappings": []}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (repo_dir / "設計" / "index.md").write_text("# 設計トップ\n", encoding="utf-8")
+        (repo_dir / "設計" / "toc.yml").write_text("- name: トップ\n  href: index.md\n", encoding="utf-8")
+        (repo_dir / "README.md").write_text("# README\n- [設計](設計/index.md)\n", encoding="utf-8")
+        (repo_dir / "AGENTS.md").write_text("# AGENTS\n- [設計](設計/index.md)\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "docs: add initial spec and root docs"], cwd=repo_dir)
+        base_commit = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
+
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-SpecSyncGate"],
+        )
+        escaped_repo = str(repo_dir).replace("'", "''")
+        escaped_readme = str(repo_dir / "README.md").replace("'", "''")
+        escaped_agents = str(repo_dir / "AGENTS.md").replace("'", "''")
+        escaped_notes = str(repo_dir / "notes.txt").replace("'", "''")
+        escaped_toc = str(repo_dir / "設計" / "toc.yml").replace("'", "''")
+        escaped_spec_index = str(repo_dir / "設計" / "index.md").replace("'", "''")
+        out_json = self.base_dir / "spec_sync_gate_cases.json"
+        escaped_json = str(out_json).replace("'", "''")
+
+        ps_script = loader + f"""
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+# Case 1: 非 -Full で無関係ファイルのみ変更 -> --validate 未起動で PASS
+[System.IO.File]::WriteAllText('{escaped_notes}', "memo`n", $utf8NoBom)
+$rUnrelated = Invoke-SpecSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}'
+Remove-Item -LiteralPath '{escaped_notes}' -Force
+
+# Case 2: 非 -Full でルート README.md 単独変更（リンク切れあり） -> --validate 自動起動で FAIL
+[System.IO.File]::WriteAllText('{escaped_readme}', "# README`n- [壊れ](設計/不存在_readme.md)`n", $utf8NoBom)
+$rReadmeTrigger = Invoke-SpecSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}'
+& git -C '{escaped_repo}' checkout -- README.md
+if ($LASTEXITCODE -ne 0) {{ throw "git checkout README.md failed" }}
+
+# Case 3: 非 -Full でルート AGENTS.md 単独変更（リンク切れあり） -> --validate 自動起動で FAIL
+[System.IO.File]::WriteAllText('{escaped_agents}', "# AGENTS`n- [壊れ](設計/不存在_agents.md)`n", $utf8NoBom)
+$rAgentsTrigger = Invoke-SpecSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}'
+& git -C '{escaped_repo}' checkout -- AGENTS.md
+if ($LASTEXITCODE -ne 0) {{ throw "git checkout AGENTS.md failed" }}
+
+# Case 4: toc_error_count=2（不存在+重複）および outside_spec_link_count=1 -> 失敗サマリに両内訳が表示されること
+$badToc = "- name: トップ1`n  href: index.md`n- name: トップ重複`n  href: ./index.md`n- name: 不存在`n  href: 不存在.md`n"
+[System.IO.File]::WriteAllText('{escaped_toc}', $badToc, $utf8NoBom)
+[System.IO.File]::WriteAllText('{escaped_spec_index}', "# 設計トップ`n- [外部参照](../README.md)`n", $utf8NoBom)
+$rBreakdownFail = Invoke-SpecSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -Full
+
+$payload = [PSCustomObject]@{{
+    unrelated      = $rUnrelated
+    readme_trigger = $rReadmeTrigger
+    agents_trigger = $rAgentsTrigger
+    breakdown_fail = $rBreakdownFail
+}}
+[System.IO.File]::WriteAllText('{escaped_json}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        # Act
+        res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+
+        # Assert Case 1: 無関係ファイルのみでは --validate 未起動
+        self.assertTrue(data["unrelated"]["Passed"])
+        self.assertFalse(data["unrelated"]["ValidateExecuted"])
+        self.assertEqual(data["unrelated"]["GateResult"]["status"], "PASSED")
+
+        # Assert Case 2: README.md 単独変更で --validate 自動起動しリンク切れを検知
+        readme_res = data["readme_trigger"]
+        self.assertFalse(readme_res["Passed"])
+        self.assertTrue(readme_res["ValidateExecuted"])
+        self.assertEqual(readme_res["GateResult"]["status"], "FAILED")
+        self.assertEqual(readme_res["Report"]["broken_link_count"], 1)
+        self.assertIn("README.md", "\n".join(readme_res["GateResult"]["details"]))
+
+        # Assert Case 3: AGENTS.md 単独変更で --validate 自動起動しリンク切れを検知
+        agents_res = data["agents_trigger"]
+        self.assertFalse(agents_res["Passed"])
+        self.assertTrue(agents_res["ValidateExecuted"])
+        self.assertEqual(agents_res["GateResult"]["status"], "FAILED")
+        self.assertEqual(agents_res["Report"]["broken_link_count"], 1)
+        self.assertIn("AGENTS.md", "\n".join(agents_res["GateResult"]["details"]))
+
+        # Assert Case 4: toc_error_count および outside_spec_link_count の内訳がサマリと詳細に表示されること
+        bd_res = data["breakdown_fail"]
+        self.assertFalse(bd_res["Passed"])
+        self.assertTrue(bd_res["ValidateExecuted"])
+        self.assertEqual(bd_res["GateResult"]["status"], "FAILED")
+        self.assertEqual(bd_res["Report"]["toc_error_count"], 2)
+        self.assertEqual(bd_res["Report"]["outside_spec_link_count"], 1)
+        self.assertEqual(bd_res["GateResult"]["error_count"], 3)
+        summary = bd_res["GateResult"]["summary"]
+        self.assertIn("toc_error_count", summary)
+        self.assertIn("2件", summary)
+        self.assertIn("outside_spec_link_count", summary)
+        self.assertIn("1件", summary)
+        details_text = "\n".join(bd_res["GateResult"]["details"])
+        self.assertIn("設計/toc.yml", details_text)
+        self.assertIn("../README.md", details_text)
+
 
 if __name__ == "__main__":
     unittest.main()
