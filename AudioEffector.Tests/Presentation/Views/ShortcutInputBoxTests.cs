@@ -22,42 +22,13 @@ public sealed class ShortcutInputBoxTests
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     /// <summary>
     /// 修飾キーなしの単一アルファベットキー（P）およびハードウェアメディアキー（MediaPlayPause）をエラーなく割り当てられることを検証します。
     /// </summary>
     [Fact]
     public void TryAssignShortcut_単一アルファベットキーとメディアキーを指定した場合_正しく割り当てられること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new ShortcutInputBox();
@@ -92,7 +63,7 @@ public sealed class ShortcutInputBoxTests
     [InlineData(Key.CapsLock)]
     public void TryAssignShortcut_無視対象キーを指定した場合_割り当てを拒否すること(Key ignoredKey)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new ShortcutInputBox();
@@ -112,7 +83,7 @@ public sealed class ShortcutInputBoxTests
     [Fact]
     public void WndProc_フォーカス中にWM_APPCOMMANDを受信した場合_対応するメディアキーが割り当てられること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new ShortcutInputBox();
@@ -160,7 +131,7 @@ public sealed class ShortcutInputBoxTests
     [Fact]
     public void InputTextBox_PreviewKeyDown_WM_APPCOMMAND直後に同一メディアキーが着信した場合_二重処理を抑止すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new ShortcutInputBox();
@@ -223,7 +194,7 @@ public sealed class ShortcutInputBoxTests
     [Fact]
     public void TryAssignShortcut_アプリ内重複キー入力時_インライン警告が表示され有効キー入力でクリアされること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var context = new DuplicateShortcutContext();
@@ -264,7 +235,7 @@ public sealed class ShortcutInputBoxTests
     [Fact]
     public void TryAssignShortcut_他アプリ競合キー入力時_インライン警告が表示されクリア操作で消えること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var sut = new ShortcutInputBox

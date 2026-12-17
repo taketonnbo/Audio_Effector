@@ -90,8 +90,6 @@ public sealed class MiniPlayerWindowTests
         return WpfStaTestHelper.CreateThemeDictionary(normalizedPath);
     }
 
-    private static void RunInStaThread(Action action) => WpfStaTestHelper.RunInStaThread(action);
-
     private static void PumpDispatcher() => WpfStaTestHelper.FlushDispatcher();
 
     /// <summary>
@@ -100,7 +98,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void OnSourceInitialized_初期化時_WinUp受信用のウィンドウスタイルが付与されサイズを維持すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -143,7 +141,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_SC_MAXIMIZE受信時_最大化を抑止してミニプレイヤーを閉じ通常位置を保存すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -196,7 +194,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_SC_MAXIMIZE下位ビット付き受信時_マスク判定で最大化を抑止し閉じること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -249,7 +247,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_WM_SIZEでSIZE_MAXIMIZED受信時_ミニプレイヤーを閉じ通常位置を保存すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -301,7 +299,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_WM_WINDOWPOSCHANGINGで拡大要求受信時_サイズ変更を抑止しミニプレイヤーを閉じること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -374,7 +372,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_最大化以外のシステムコマンド受信時_ミニプレイヤーが閉じられないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -422,7 +420,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void OnStateChanged_WindowStateがMaximizedに変更された場合_Normalへ戻しミニプレイヤーを閉じること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -474,7 +472,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void OnClosed_非Normal状態Minimizedで閉じられた場合_直前の通常位置がフォールバック保存されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -526,7 +524,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_SC_MAXIMIZEを連続受信した場合_例外なく一度だけ閉じられること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -766,7 +764,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void ToggleMiniPlayerQueueCommand_展開と格納を切り替えた場合_高さと可視状態が正しく遷移しウィンドウが閉じられないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -830,7 +828,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniQueueListBox_初期化時_UI仮想化およびピクセルスクロール属性が設定されていること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -854,7 +852,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_キュー展開中に最大化サイズ変更を受信した場合_拡大を抑止しミニプレイヤーを閉じること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var savedSettings = new UiSettings();
@@ -935,7 +933,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_キュー展開および格納操作時_バインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1000,7 +998,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_正方形デザイン回転ON設定時_220x284サイズで丸い窓が表示されバインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1083,7 +1081,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void UpdateDesignSettings_再生状態と設定切替時_回転アニメーションおよびレイアウトサイズがリアルタイムに連動すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -1156,7 +1154,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_正方形デザイン再生一時停止再開時_角度が進行し一時停止で維持され再開で続きから進むこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -1234,7 +1232,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_アルバムアート表示_全ImageがMiniPlayerAlbumArtImageバインドかつHighQualityスケーリングであること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1323,13 +1321,7 @@ public sealed class MiniPlayerWindowTests
 
     private static (MainViewModel ViewModel, Mock<IAudioService> AudioServiceMock, Mock<IUiSettingsService> SettingsServiceMock, IDisposable Scope) CreateTestMainViewModel()
     {
-        if (System.Windows.Application.Current == null)
-        {
-            _ = new System.Windows.Application
-            {
-                ShutdownMode = ShutdownMode.OnExplicitShutdown
-            };
-        }
+        _ = WpfStaTestHelper.EnsureApplication();
 
         var appSettingsServiceMock = new Mock<ISettingsService>();
         appSettingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
@@ -1392,7 +1384,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_MainViewModel利用時の未再生およびアート未設定時_既定背景で覆われずImageSourceがnullであること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1470,7 +1462,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MainViewModel_高速曲送りで古い曲の画像読み込みが後から完了した場合_最新曲のアルバムアートが上書きされないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (mainVm, audioServiceMock, _, scope) = CreateTestMainViewModel();
@@ -1516,7 +1508,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MainViewModel_画像読み込み中にCurrentTrackがnullになった場合_後から完了した古い画像で上書きされないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (mainVm, audioServiceMock, _, scope) = CreateTestMainViewModel();
@@ -1551,7 +1543,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void SquareOverlayControlsLayer_正方形デザイン初期化時_IsMouseOverトリガーのみを持ちオーバーレイボタンがFocusableFalseであること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -1597,7 +1589,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void SquareOverlayControlsLayer_オーバーレイボタンへフォーカスや操作を行った後_非ホバー状態ではCollapsedを維持すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
@@ -1665,7 +1657,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindow_正方形デザインで再生キュー展開格納時_220x534と220x284へ遷移すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1734,7 +1726,7 @@ public sealed class MiniPlayerWindowTests
     [InlineData("/AudioEffector;component/Presentation/Themes/LightTheme.xaml")]
     public void SquareInfoDock_曲名アルバム名シークバー表示時_フォールバック含め正しくバインドされエラーが0件であること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary(themePath);
@@ -1835,7 +1827,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void SquareSeekSlider_ドラッグ開始完了およびクリックシーク時_IsDraggingProgressとSeekToが正しく呼ばれること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1925,7 +1917,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void OnClosed_シークバードラッグ中に閉じた場合_IsDraggingProgressが解除されリークしないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -1981,7 +1973,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void ShouldStartWindowDrag_シークバーおよび子要素上ではFalseを返し通常領域ではTrueを返すこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -2041,7 +2033,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void SquareSeekSlider_スライダー外解放および横長切替時_誤シークせずドラッグ状態が安全に解除されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = LoadThemeDictionary();
@@ -2235,7 +2227,7 @@ public sealed class MiniPlayerWindowTests
     [InlineData("LightTheme.xaml")]
     public void MiniPlayerWindow_拡大ボタン構成確認_両テーマでPathアイコンとサイズおよびテンプレート適用が成立すること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();

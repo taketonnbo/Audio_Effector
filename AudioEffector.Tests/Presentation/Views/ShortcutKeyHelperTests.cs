@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -15,35 +16,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 [Trait("Category", "Integration")]
 public sealed class ShortcutKeyHelperTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     /// <summary>
     /// SystemKey・ImeProcessedKey・DeadCharProcessedKey を含む各種キー入力が正しい実キーへ解決されることを検証します。
     /// </summary>
@@ -263,7 +235,7 @@ public sealed class ShortcutKeyHelperTests
     [Fact]
     public void ShouldSkipForTextInput_編集可能なTextBoxフォーカス時_単一キーはスキップしメディアキーは許可すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var editableTextBox = new TextBox { IsReadOnly = false };

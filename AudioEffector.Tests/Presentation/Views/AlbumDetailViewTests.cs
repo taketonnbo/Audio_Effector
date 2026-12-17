@@ -17,6 +17,7 @@ using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 using Track = AudioEffector.Domain.Entities.Track;
@@ -39,44 +40,6 @@ public sealed class AlbumDetailViewTests
     private sealed class DeviceBrowserStub
     {
         public bool IsTransferring { get; set; }
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                System.Threading.SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     private static (AlbumDetailViewModel DetailVm, LibraryViewModel LibraryVm) CreateViewModels(bool isPlaying = false)
@@ -276,7 +239,7 @@ public sealed class AlbumDetailViewTests
     [InlineData("LightTheme.xaml")]
     public void AlbumDetailView_ダークライト両テーマ描画時_Heroと収録曲が表示されバインディングエラーが0件であること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (detailVm, libraryVm) = CreateViewModels();
@@ -355,7 +318,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void TracksListBox_初期化時_UI仮想化4属性が設定され親ScrollViewerに内包されていないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             EnsureApplicationResources();
@@ -397,7 +360,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void ShouldTriggerRowPlay_クリック元要素の種別_子ボタンやCheckBoxやScrollBarはfalseそれ以外はtrueを返すこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var titleText = new TextBlock { Text = "Title" };
@@ -439,7 +402,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void TrackRow_ルーティングイベント経由クリック操作_同一行内押下離上のみで再生が発火すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (detailVm, libraryVm) = CreateViewModels();
@@ -535,7 +498,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void TransferSelectCheckBox_選択モードかつ転送中の場合_表示かつ非活性になること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (detailVm, libraryVm) = CreateViewModels();
@@ -573,7 +536,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void QuickActionButtons_収録曲0件の場合_再生およびキューおよびプレイリスト追加ボタンが無効になること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (detailVm, libraryVm) = CreateViewModels();
@@ -612,7 +575,7 @@ public sealed class AlbumDetailViewTests
     [Fact]
     public void TrackRowContextMenu_PlacementTarget設定時_動的ヘッダーと各コマンドが正しく解決されバインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var (detailVm, libraryVm) = CreateViewModels(isPlaying: true);

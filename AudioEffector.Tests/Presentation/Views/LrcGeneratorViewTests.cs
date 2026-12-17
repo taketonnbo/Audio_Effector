@@ -20,6 +20,7 @@ using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 using Track = AudioEffector.Domain.Entities.Track;
@@ -232,57 +233,6 @@ public sealed class LrcGeneratorViewTests
         }
     }
 
-    private static Task RunInStaThreadAsync(Func<Task> action)
-    {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-            SynchronizationContext.SetSynchronizationContext(
-                new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
-
-            var frame = new System.Windows.Threading.DispatcherFrame();
-            async void RunAsync()
-            {
-                try
-                {
-                    if (System.Windows.Application.Current == null)
-                    {
-                        _ = new System.Windows.Application
-                        {
-                            ShutdownMode = ShutdownMode.OnExplicitShutdown,
-                        };
-                    }
-
-                    await action();
-                    tcs.TrySetResult();
-                }
-                catch (Exception ex)
-                {
-                    tcs.TrySetException(ex);
-                }
-                finally
-                {
-                    frame.Continue = false;
-                }
-            }
-
-            try
-            {
-                dispatcher.BeginInvoke(new Action(RunAsync));
-                System.Windows.Threading.Dispatcher.PushFrame(frame);
-            }
-            finally
-            {
-                dispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return tcs.Task;
-    }
-
     private static async Task RunWithHostWindowAsync(
         LrcGeneratorView view,
         Func<Window, Task> action,
@@ -396,7 +346,7 @@ public sealed class LrcGeneratorViewTests
     [InlineData("LightTheme.xaml")]
     public Task LrcGeneratorView_両テーマで全6状態および確認バーと行編集を描画_バインディングエラー0件と仮想化とビューポート正常を満たす(string themeFileName)
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"ae_view_test_{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempDir);
@@ -524,7 +474,7 @@ public sealed class LrcGeneratorViewTests
     [Fact]
     public Task LrcGeneratorView_状態遷移に応じたButtonIsEnabled実反映_欠損警告承諾処理中ガード保存後有効化を満たす()
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             EnsureApplicationResources();
             using var listener = new BindingErrorTraceListener();
@@ -601,7 +551,7 @@ public sealed class LrcGeneratorViewTests
     [InlineData("LightTheme.xaml")]
     public Task LrcGeneratorView_プレビュー状態描画時_フッターに歌詞表示で確認ボタンが存在せずヘッダー戻るボタンと保存系ボタンが維持される(string themeFileName)
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             // Arrange
             EnsureApplicationResources();
@@ -675,7 +625,7 @@ public sealed class LrcGeneratorViewTests
     [InlineData("LightTheme.xaml")]
     public Task LrcGeneratorView_入力待機状態の自動文字起こしセクション_誤認識と誤表現の注意書きが表示され文字起こしボタンが利用可能である(string themeFileName)
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             // Arrange
             EnsureApplicationResources();
@@ -730,7 +680,7 @@ public sealed class LrcGeneratorViewTests
     [Fact]
     public Task LrcGeneratorView_自動文字起こし保存後の再作成で入力状態へ復帰_テキスト生成と自動文字起こしボタンのIsEnabledが即時反映される()
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             // Arrange
             EnsureApplicationResources();
@@ -791,7 +741,7 @@ public sealed class LrcGeneratorViewTests
     [InlineData("LightTheme.xaml")]
     public Task LrcGeneratorView_既存Lrcあり楽曲で編集画面メイン表示後に再生成ボタン実行_入力画面とボタン活性が即時反映される(string themeFileName)
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             // Arrange
             string tempDir = Path.Combine(Path.GetTempPath(), $"ae_view_lrc_editor_{Guid.NewGuid():N}");
@@ -878,7 +828,7 @@ public sealed class LrcGeneratorViewTests
     [InlineData("LightTheme.xaml")]
     public Task LrcGeneratorView_両テーマと最小幅で著作権ガイドライン未承諾から承諾および詳細トグルを描画_表示切替とボタン活性実反映とバインディングエラー0件を満たす(string themeFileName)
     {
-        return RunInStaThreadAsync(async () =>
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
         {
             // Arrange
             EnsureApplicationResources();
