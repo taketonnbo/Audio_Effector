@@ -27,7 +27,7 @@ public class ThemeResourceTests
     [Fact]
     public void DarkTheme_リソース読み込み時_主要ブラシおよびAlwaysNeonCyanが期待通り定義されていること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var uri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
@@ -63,7 +63,7 @@ public class ThemeResourceTests
     [Fact]
     public void LightTheme_リソース読み込み時_AlwaysNeonCyanがダークサーフェス用ネオンシアン色を保持していること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var uri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
@@ -231,7 +231,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_リソース読み込み時_InverseTextForegroundBrushが両テーマで視認性の高い色として定義されていること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
@@ -287,7 +287,7 @@ public class ThemeResourceTests
     [Fact]
     public void MiniPlayerWindow_テーマリソース参照確認_全DynamicResourceが両テーマに定義され暗幕オーバーレイはAlwaysNeonCyanBrushであること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -353,7 +353,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_タイトルバー拡張トークンと共通スタイル_両テーマで全リソースが定義されTitleBarResourcesが解決できること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -441,7 +441,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_キー集合比較_DarkThemeとLightThemeのリソースキーが完全に一致すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -480,7 +480,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_拡張デザイントークン確認_全トークンが両テーマに定義され透過サーフェスが半透明かつ不透明トークンがFFを維持すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
@@ -608,7 +608,7 @@ public class ThemeResourceTests
     [Fact]
     public void SpectrumAnalyzerResources_リソース読み込みと単独生成時_全計器リソースが解決できること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -1031,7 +1031,7 @@ public class ThemeResourceTests
     [Fact]
     public void CommonControlStyles_リソース読み込み時_必須スタイル定義とApp登録および両テーマ解決が成立すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string rootDir = FindWorkspaceRoot();
@@ -1256,7 +1256,7 @@ public class ThemeResourceTests
     [Fact]
     public void CommonControlStyles_共通ボタンスタイル確認_全7種の共通ボタンスタイルが定義され両テーマで解決できること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkDict = new ResourceDictionary
@@ -1466,7 +1466,7 @@ public class ThemeResourceTests
     [Fact]
     public void CommonControlStyles_共通入力スタイル確認_NeonComboBoxとTextBoxとSearchBoxが定義されAppからNeonComboBoxが撤去されていること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string rootDir = FindWorkspaceRoot();
@@ -1526,7 +1526,7 @@ public class ThemeResourceTests
     [Fact]
     public void CommonControlStyles_NeonComboBoxStyle_ドロップダウン枠が不透明専用ブラシへ分離されフォーカス時枠線トリガーを備えること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string rootDir = FindWorkspaceRoot();
@@ -1581,7 +1581,7 @@ public class ThemeResourceTests
     [Fact]
     public void CommonControlStyles_StandardTextBoxとSearchBoxBorder_不透明背景とキーボードフォーカス時枠線変化を備えること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             string rootDir = FindWorkspaceRoot();
@@ -1769,7 +1769,7 @@ public class ThemeResourceTests
         ];
 
         // Act & Assert
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             var darkDict = new ResourceDictionary
             {
@@ -2452,7 +2452,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_透過サーフェスコントラスト検証_DarkおよびLight両テーマで明暗および高彩度背景上の可読性基準を満たすこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
@@ -2530,7 +2530,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_状態オーバーレイトークン確認_両テーマに3ペアが半透明で定義されControlBackgroundHighlightBrushは不透明を維持すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
@@ -2615,7 +2615,7 @@ public class ThemeResourceTests
     [Fact]
     public void Theme_状態オーバーレイコントラスト検証_DarkおよびLight両テーマで透過および不透明サーフェス合成時の主要文字可読性基準を満たすこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
@@ -3112,7 +3112,7 @@ public class ThemeResourceTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void CommonControlStyles_実WPFテンプレート適用時_両テーマでStateOverlay解決と選択切替が成立すること(string themeRelativePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = new ResourceDictionary
@@ -3732,7 +3732,7 @@ public class ThemeResourceTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void NeonVerticalSliderStyle_実WPFテンプレート適用時_両テーマで下側アクティブ塗りと上側透過が解決されること(string themeRelativePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var themeDict = new ResourceDictionary
@@ -3834,7 +3834,7 @@ public class ThemeResourceTests
     [Fact]
     public void MiniPlayerWindow_拡大ボタン確認_対称ベクターPathアイコンと色直書きなしおよびリソース参照が適切であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -3938,7 +3938,7 @@ public class ThemeResourceTests
     [Fact]
     public void PlayPauseButtonStyle_共通スタイルと適用箇所確認_全5箇所に適用されマイクロインタラクションと非表示時停止ガードを備えること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var rootDir = FindWorkspaceRoot();
@@ -4021,39 +4021,5 @@ public class ThemeResourceTests
             current = parent.FullName;
         }
         throw new InvalidOperationException("AudioEffector.sln が見つかりませんでした。");
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                // STAスレッド終了前にDispatcherをシャットダウンし、
-                // 後続テストでdispatcher.Invoke()がハングするのを防止する
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 }

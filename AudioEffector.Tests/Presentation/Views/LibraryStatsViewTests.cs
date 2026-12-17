@@ -11,6 +11,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using AudioEffector.Tests.TestDoubles;
 using Moq;
 using Xunit;
@@ -58,47 +59,6 @@ public sealed class LibraryStatsViewTests
         }
     }
 
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
     {
         var themeUri = new Uri($"pack://application:,,,/AudioEffector;component/Presentation/Themes/{themeFileName}", UriKind.Absolute);
@@ -135,7 +95,7 @@ public sealed class LibraryStatsViewTests
     [InlineData("LightTheme.xaml")]
     public void LibraryStatsView_DarkおよびLightテーマ描画時_バインディングエラー0件でエンプティと集計表示およびボタン活性が連動すること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var now = new DateTime(2026, 5, 13, 21, 0, 0);

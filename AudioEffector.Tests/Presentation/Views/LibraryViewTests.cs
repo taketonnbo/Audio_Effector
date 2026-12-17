@@ -17,6 +17,7 @@ using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -38,44 +39,6 @@ public sealed class LibraryViewTests
     private sealed class DeviceBrowserStub
     {
         public bool IsTransferring { get; set; }
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                System.Threading.SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
     }
 
     private static LibraryViewModel CreateViewModel()
@@ -169,7 +132,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void ListView展開楽曲リスト_Expander展開時_詳細項目が表示されバインディングエラーが0件であること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -332,7 +295,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void FavoriteToggleButton_実行時_再生要求を発火せずお気に入り状態とアイコンが更新されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -406,7 +369,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void ShouldTriggerRowPlay_クリック元要素の種別_子ボタンやCheckBoxはfalseそれ以外はtrueを返すこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var titleText = new TextBlock { Text = "Title" };
@@ -444,7 +407,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void ListView展開楽曲リスト_Format空文字の場合_形式バッジ枠が非表示になること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -504,7 +467,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void ListTrackRow_ルーティングイベント経由のクリック操作_同一行内押下離上のみで再生が発火すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -623,7 +586,7 @@ public sealed class LibraryViewTests
         bool isGridView,
         string containerGridName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -705,7 +668,7 @@ public sealed class LibraryViewTests
         double expectedCardHeight,
         double expectedExpanderWidth)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -787,7 +750,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void GridView_大量アルバム200件バインド時_UI仮想化により可視範囲周辺のみ生成されバインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -841,7 +804,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void GridView_スクロールリサイクル時と空トラックアルバム混在時_展開状態が持ち越されずバインディングエラーが0件であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -916,7 +879,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void GridView_未展開収録曲遅延生成とEffect排除_折りたたみ時は0件で展開時のみ生成されること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -992,7 +955,7 @@ public sealed class LibraryViewTests
     [InlineData(true)]
     public void AlbumGridSocketTracks_選択モード有無にかかわらず_ミニトラックリストにCheckBoxが生成されないこと(bool isSelectionMode)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1071,7 +1034,7 @@ public sealed class LibraryViewTests
         double expectedItemWidth,
         double expectedItemHeight)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1166,7 +1129,7 @@ public sealed class LibraryViewTests
         double dpiScale,
         int expectedDecodeWidth)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1225,7 +1188,7 @@ public sealed class LibraryViewTests
     [InlineData(true)]
     public void ListView展開楽曲リスト_選択モード有無にかかわらず_CheckBoxが生成されず8列構成でバインディングエラーが0件であること(bool isSelectionMode)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1314,7 +1277,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void Toolbar_ダークライト両テーマ_統一コンテナとNeonComboBoxStyleおよびテーマ連動アイコンが適用されること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1391,7 +1354,7 @@ public sealed class LibraryViewTests
     [Fact]
     public void Toolbar_表示切替時_グリッドとリスト切替ボタンが排他的に表示されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1441,7 +1404,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void Toolbar_検索ボックス_ダークライト両テーマで描画されキーワード入力とクリアと空状態メッセージが連動すること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1517,7 +1480,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void Toolbar_作品数サマリー_ダークライト両テーマで描画され追加と検索絞り込みに連動すること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();
@@ -1578,7 +1541,7 @@ public sealed class LibraryViewTests
     [InlineData("LightTheme.xaml")]
     public void Toolbar_SortComboBox_7種類の日本語ラベルが表示され選択変更で並び順が切り替わること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var vm = CreateViewModel();

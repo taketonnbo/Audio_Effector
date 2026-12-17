@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Diagnostics;
@@ -14,42 +15,6 @@ namespace AudioEffector.Tests.Presentation.Diagnostics;
 [Trait("Category", "Integration")]
 public sealed class BindingErrorDetectionTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application();
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                // STAスレッド終了前にDispatcherをシャットダウンし、
-                // 後続テストでdispatcher.Invoke()がハングするのを防止する
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     private sealed class DummyTarget
     {
         public string ValidProperty => "ValidValue";
@@ -62,7 +27,7 @@ public sealed class BindingErrorDetectionTests
     [Fact]
     public void TraceListener_不正なプロパティバインディング評価時_エラーを正確に検出すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var sut = new BindingErrorTraceListener();
@@ -96,7 +61,7 @@ public sealed class BindingErrorDetectionTests
     [Fact]
     public void TraceListener_正常なプロパティバインディング評価時_エラーが検出されないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var sut = new BindingErrorTraceListener();

@@ -12,6 +12,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 using Track = AudioEffector.Domain.Entities.Track;
@@ -176,47 +177,6 @@ public sealed class SmartTagsViewTests
         }
     }
 
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
     {
         var themeUri = new Uri($"pack://application:,,,/AudioEffector;component/Presentation/Themes/{themeFileName}", UriKind.Absolute);
@@ -253,7 +213,7 @@ public sealed class SmartTagsViewTests
     [InlineData("LightTheme.xaml")]
     public void SmartTagsView_テーマ適用描画とタグ選択状態遷移_バインディングエラー0件かつ再生ボタン活性が即時反映されること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             Track track = CreateTrack("Midnight Song", @"C:\Music\midnight.flac");
