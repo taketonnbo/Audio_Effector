@@ -23,7 +23,7 @@
 - `設計/`: CLDD 設計書（`原典/`〔Read-Only〕・`原典_draft/`・`基本設計/`・`詳細設計/`・`spec_map.json`）
 - `tests/system/`: Windows-MCP 実画面システムテスト規約・シナリオ管理・レポート仕様（[README.md](tests/system/README.md)）
 - `tools/`: `verify_loop.ps1`・ワークツリー管理・静的検証・Python テスト
-- `.agents/rules/`・`.agents/skills/`: 運用ルール正本（全 9）・スキル（全 17）
+- `.agents/rules/`・`.agents/skills/`: 運用ルール正本（全 9）・スキル（全 16）
 - `.agent_worktrees/`・`.agent_logs/`: 専用ワークツリー・検証 JSON／進捗（`.gitignore`）
 
 ## 3. 最重要ガードレール・頻出コマンド
@@ -54,10 +54,10 @@
 - [loop_engineering_rules.md](.agents/rules/loop_engineering_rules.md): 全 10 ゲート・Verifier 保護・独立レビュー
 - [cldd_rules.md](.agents/rules/cldd_rules.md): 原典/異本分離・要件 ID・Gate 10
 
-### 主要スキル（`.agents/skills/` 全 17）
+### 主要スキル（`.agents/skills/` 全 16）
 
 - 開発: [run-dev-loop](.agents/skills/run-dev-loop/SKILL.md) / [run-epic-loop](.agents/skills/run-epic-loop/SKILL.md) / [run-system-test](.agents/skills/run-system-test/SKILL.md) / [review-pr](.agents/skills/review-pr/SKILL.md) / [address-pr-review](.agents/skills/address-pr-review/SKILL.md) / [generate-detailed-issue](.agents/skills/generate-detailed-issue/SKILL.md)（+ `create-pr-from-issue`, `close-completed-issues`, `cleanup-branches`）
-- 仕様: [sync-specs](.agents/skills/sync-specs/SKILL.md) / [collate-specs](.agents/skills/collate-specs/SKILL.md) / [audit-loop-infra](.agents/skills/audit-loop-infra/SKILL.md)（+ `distill-canon`, `create-functional-spec`, `create-ui-spec`, `create-detailed-design`, `check-equivalence`）
+- 仕様: [sync-specs](.agents/skills/sync-specs/SKILL.md) / [collate-specs](.agents/skills/collate-specs/SKILL.md) / [audit-loop-infra](.agents/skills/audit-loop-infra/SKILL.md)（+ `distill-canon`, `create-functional-spec`, `create-ui-spec`, `create-detailed-design`）
 
 ### 主要設計書（`設計/`）
 
