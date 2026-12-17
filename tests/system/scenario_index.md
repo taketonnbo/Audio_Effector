@@ -41,6 +41,14 @@
 | `ST-STAT-001` | STAT | 最近再生履歴・ライブラリ構成統計・期間別統計画面表示 | `CN-STAT-001`, `CN-STAT-002`, `CN-STAT-004`, `CN-STAT-008` | P1 | Active | [ST-STAT-001_recent_and_listening_stats_views.md](scenarios/STAT/ST-STAT-001_recent_and_listening_stats_views.md) |
 | `ST-SET-002` | SET | キーボードショートカット割り当て・実行・外観カスタマイズ | `CN-SET-004`, `CN-SET-007`, `CN-SET-INV-003` | P1 | Active | [ST-SET-002_shortcuts_and_appearance.md](scenarios/SET/ST-SET-002_shortcuts_and_appearance.md) |
 | `ST-MCP-001` | MCP | MCP サーバーステータス表示と IPC ライブ操作の UI 即時同期 | `CN-MCP-004`, `CN-MCP-005`, `CN-MCP-INV-007` | P1 | Active | [ST-MCP-001_mcp_status_and_ipc_ui_sync.md](scenarios/MCP/ST-MCP-001_mcp_status_and_ipc_ui_sync.md) |
+| `ST-APP-002` | APP | 多重起動防止（単一インスタンス制御） | `CN-APP-002` | P2 | Active | [ST-APP-002_single_instance_guard.md](scenarios/APP/ST-APP-002_single_instance_guard.md) |
+| `ST-LIB-004` | LIB | 破損ファイル混在スキャン・存在しないフォルダ指定・手動除外 | `CN-LIB-001`, `CN-LIB-010`, `CN-APP-010`, `CN-LIB-INV-001` | P2 | Active | [ST-LIB-004_corrupt_files_and_manual_exclude.md](scenarios/LIB/ST-LIB-004_corrupt_files_and_manual_exclude.md) |
+| `ST-PQ-003` | PQ | 空キュー操作耐性と破壊的クリアの確認ガード | `CN-PLY-INV-002`, `CN-PQ-008`, `CN-APP-007` | P2 | Active | [ST-PQ-003_empty_queue_and_clear_confirmation.md](scenarios/PQ/ST-PQ-003_empty_queue_and_clear_confirmation.md) |
+| `ST-EQ-003` | EQ | AutoEQ テキスト取込とプリセット JSON エクスポート／インポート | `CN-EQ-010` | P2 | Active | [ST-EQ-003_autoeq_and_preset_io.md](scenarios/EQ/ST-EQ-003_autoeq_and_preset_io.md) |
+| `ST-LYR-003` | LYR | LRC 自動生成の初回利用ガイドライン承諾ガード | `CN-LYR-011`, `CN-LYR-012` | P2 | Active | [ST-LYR-003_lrc_generator_guideline_guard.md](scenarios/LYR/ST-LYR-003_lrc_generator_guideline_guard.md) |
+| `ST-STAT-002` | STAT | リスニング統計の確認付き全リセットと他データ非破壊 | `CN-STAT-009`, `CN-STAT-INV-002` | P2 | Active | [ST-STAT-002_stats_reset_confirmation_and_safety.md](scenarios/STAT/ST-STAT-002_stats_reset_confirmation_and_safety.md) |
+| `ST-SET-003` | SET | オーディオ出力モード／デバイス設定変更とデータ保存先移行ダイアログ | `CN-PLY-007`, `CN-SET-003`, `CN-SET-005`, `CN-SET-008` | P2 | Active | [ST-SET-003_audio_output_and_data_migration_dialog.md](scenarios/SET/ST-SET-003_audio_output_and_data_migration_dialog.md) |
+| `ST-DEV-001` | DEV | 機器転送画面の未接続時安全表示（※実機器接続時は `ST-DEV-002` として任意拡張） | `CN-DEV-001`, `CN-DEV-004`, `CN-DEV-010` | P2 | Active | [ST-DEV-001_device_sync_disconnected_safety.md](scenarios/DEV/ST-DEV-001_device_sync_disconnected_safety.md) |
 
 ---
 
