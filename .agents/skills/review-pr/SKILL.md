@@ -76,40 +76,28 @@ git diff <BaseBranch>...HEAD
 レビュー対象ブランチがローカルにチェックアウトされている（または切り替え可能な）場合、以下を実行して事実確認を行います（`.agents/rules/build_rules.md` 厳守）：
 
 ```powershell
-# 推奨: 統合検証ハーネス（全 10 ゲート一括検証: 隔離ビルド・全5テストプロジェクト・仕様書同期・XAML等価性・Pythonツールテスト・ライセンス同期・コミットメッセージ・DDD境界・ユースケース対応・Gate 10 原典保護）
+# 推奨: 統合検証ハーネス（全 10 ゲート一括検証。詳細: .agents/rules/loop_engineering_rules.md Section 1）
 .\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase
 
-# --- 個別検証コマンド ---
-# 1. 隔離ビルド（エラー 0・警告 0 の確認）
+# --- 個別検証コマンド（必要時のみ単独実行） ---
+# 1. 隔離ビルド・テスト（エラー 0・警告 0）
 dotnet build AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build"
 dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build
 Remove-Item -Recurse -Force -Path '.agent_build' -ErrorAction SilentlyContinue
 
-# 2. XAML 変更を含む場合は静的バインディング・固定インデクサ・UserControl StaticResource 自己完結性検証
+# 2. XAML 静的バインディング・固定インデクサ検証
 python tools/check_equivalence.py --xaml --indexer
 
-# 3. 仕様書同期チェック（変更コードに対応する異本仕様書の更新漏れ・リンク切れ確認）
-# ※ PR レビュー時は PR の baseRefName（通常は develop、Epic 子 Issue PR は epic/<Epic番号>-<説明>）を基準に比較する
+# 3. 仕様書同期・リンク整合（未チェックアウト時は --files 指定可）
 python tools/check_spec_sync.py --base origin/<baseRefName> --strict
 python tools/check_spec_sync.py --validate
-# ※ PR 対象ブランチをチェックアウトしていない場合は、PR の変更ファイル一覧を --files で渡して確認可能
 
-# 4. サードパーティライセンス記載同期チェック（製品 *.csproj のパッケージ追加・更新、外部アセット/モデル変更時の THIRD-PARTY-NOTICES.md 更新漏れ・LGPLリスク確認）
+# 4. ライセンス記載同期・コミットメッセージ・DDD境界・ユースケース対応・原典保護・テストTrait
 python tools/check_license_sync.py --base origin/<baseRefName> --strict
-
-# 5. コミットメッセージ規約チェック（小文字 Type・日本語現在形 Subject・Merge/Revert 免除の機械検証）
 python tools/check_commit_messages.py --base origin/<baseRefName>
-
-# 6. DDD・レイヤー境界順守チェック（Domain 層の UI/シリアライズ/外部層依存および Presentation 層の Infrastructure・I*Repository 直接依存を機械検証）
 python tools/check_ddd_architecture.py --base origin/<baseRefName>
-
-# 7. ユースケース⇔アプリケーション層対応チェック（設計/基本設計/ユースケース/*.md の Service.Method 実在性および ApplicationService 公開メソッドの仕様書網羅を機械検証）
 python tools/check_usecase_app_mapping.py --base origin/<baseRefName>
-
-# 8. Gate 10 原典保護・整合検証（確定済み原典 設計/原典/ の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約を機械検証）
 python tools/check_canon_guard.py --base origin/<baseRefName> --validate
-
-# 9. テスト Trait カテゴリ付与検証（変更・追加テストの Category=Unit / Integration 付与漏れ・無効値を機械検証）
 python tools/check_test_traits.py --base origin/<baseRefName>
 ```
 
@@ -157,26 +145,19 @@ python tools/check_test_traits.py --base origin/<baseRefName>
    - **`UserControl` の `StaticResource` 自己完結性**: `UserControl` 配下からコンバーター等を `{StaticResource ...}` 参照する際、`App.xaml` のみ定義のキーへ暗黙依存せず `<UserControl.Resources>`（またはマージ済み `ResourceDictionary`）へローカル定義しているか（単独 STA ビューテスト時の `XamlParseException` 防止。機械検知は `check_equivalence.py --static-resources` と併用）。
    - **`CanExecute` 更新漏れと操作境界**: `RelayCommand` の状態遷移時に `InvalidateRequerySuggested()` / `CanExecuteChanged` が発火し実 WPF でボタン非活性固着しないか、列ヘッダー幅ズレ、`MouseDoubleClick` の `OriginalSource` 判定、実データ結合。
    - **破壊的データ操作・警告文言の三点突合**: UI 仕様書・PR 本文・実 XAML 表示文言／確認ダイアログ文言（削除対象・削除非対象・復元不可の明記）が一致しているか。
-6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)、仕様書・ライセンス・原典保護の機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` / `check_canon_guard.py` へ委譲）:
-   - **基本規約**: 5 テストプロジェクト 1 対 1 対称配置、`[Trait("Category", "Unit")]` / `[Trait("Category", "Integration")]` の必須付与（`check_test_traits.py` で付与漏れ・無効値 0 件、かつ判定基準に沿った適切な区分であること）、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` 破棄、`WpfStaTestHelper` 利用（`test_rules.md` Section 1〜6.2）。
-   - **単体・結合テスト区分整合確認（古典学派基準）**: 実ファイル I/O・永続化・実 UI 層（WPF `Window`/`UserControl`/`Dialog`・STA）・IPC/MCP・ネイティブ DLL/デバイス等のプロセス外依存・実 UI 境界を改修する PR では、単体テスト先行に加えて結合テスト（`Category=Integration`）の追加・更新漏れがないか、および各テストの `Category=Unit` / `Category=Integration` 判定が古典学派基準（`test_rules.md` Section 2.1）と整合しているか確認する。
-   - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）:
-     - WPF 実ホスト `Window` 検証（非同期コマンドの `CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox` 可視領域・自動スクロール、`Button.IsEnabled` 遷移、破壊的警告文言の `x:Name`＋`FindName` 検証）。
-     - `MainViewModel` 変更時の DI フル登録経路＋一時 `DataDirectoryProvider` 隔離の非 DI フォールバック 2 経路テスト、新規 JSON リポジトリ追加時の `JsonRepositoryConcurrencyAndDiTests`＋専用リポジトリテスト。
-     - ファイル I/O・機器転送変更時の境界ケース（サニタイズ・既存ファイル保護・途中キャンセル・ルート切断・完了追跡）、新規／改修 `ISampleProvider` の NAudio `WaveBuffer` 互換テスト、共有非同期初期化タスクのキャンセル非巻き添え回帰テスト。
-   - **仕様書同期・ライセンス記載確認**: Step 3 の `check_spec_sync.py`・`check_license_sync.py --strict` 結果と突き合わせ、PR 本文に仕様書同期結果（または更新不要理由・スコープ差分）および `THIRD-PARTY-NOTICES.md` 更新要否確認結果が明記されているか、LGPL 静的結合リスクや `bin/` 配下 DLL 誤追跡がないかを確認する。
-     - **形式的な末尾追記の禁止**: `check_spec_sync.py --strict` を通過させるためだけに、仕様書末尾へ「〜同期（#NNN）: ...」のような 1〜2 行メモを追記するだけの形式的な更新を禁止する。
-     - **本文・表・図の旧記述直接書き換え確認**: 仕様書の変更差分がある場合は、ファイル全体の本文・属性表（列見出し含む）・責務文・Mermaid 図に古いプロパティ名・クラス名・レイヤー配置が残っていないかを確認し、矛盾する旧記述が直接書き換えられていることを検証する。
-     - **主要オブジェクト・ユースケース新規追加時の同期網羅確認**: 主要オブジェクト（`AudioEffector.Domain/Entities/**`）やアプリケーション層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）が新規追加された PR では、`設計/基本設計/主要オブジェクト/`・`設計/基本設計/ユースケース/`・各層詳細設計書へ漏れなく反映されていることを確認する。
-     - **内部リファクタリング時の不要追記回避**: 純粋な内部リファクタリングで仕様・UI・永続化契約に変更がない場合は、無意味な末尾追記で仕様書を汚さず、PR 本文へ更新不要理由を明記する（`設計/spec_map.json` のマッピング粒度が過剰な場合は改善候補として記録する）。
-   - **CLDD 原典保護（Gate 10）と簡易校合（必須チェック）**:
-     - **確定済み原典（`設計/原典/`）の無断改変確認**: Step 3 の `check_canon_guard.py` 結果および PR 差分を確認し、人間の明示承認を伴う原典確定 PR 以外で `設計/原典/` 配下に編集・削除・追加が混入していないか検証する（無断改変は 🔴 Critical）。
-     - **原典との簡易校合**: 変更対象機能に対応する原典（`設計/原典/共通/`・`設計/原典/機能要件/`）が存在する場合、変更後の実装および異本（As-Is）が該当原典の要件（`CN-<AREA>-NNN`）・不変条件（`CN-<AREA>-INV-NNN`）・対象外要件に違反していないか簡易校合を行う。違反が疑われる場合は 🟠 High 以上として指摘し、領域全体の網羅的な 4 分類突合が必要な場合は [collate-specs](../collate-specs/SKILL.md) の実行を推奨する。
+6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)・[issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.3。機械検証は Step 3 へ委譲）:
+   - **テスト規約・単体／結合区分（古典学派基準）**: `test_rules.md` Section 1〜6.2（1 対 1 配置、`Category=Unit`/`Integration` 区分整合、`sut`、AAA、日本語名、`using`、`WpfStaTestHelper`）および実ファイル I/O・実 UI 層・IPC/MCP・ネイティブ DLL/デバイス改修時の結合テスト要否を確認する。
+   - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）: WPF 実ホスト `Window` 検証（`CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox`、`Button.IsEnabled`、破壊的警告文言の `FindName`）、`MainViewModel` 変更時の DI／非 DI 2 経路テスト、新規 JSON リポジトリの並行書き込み・DI テスト、ファイル I/O・機器転送の境界ケース、`ISampleProvider` の NAudio `WaveBuffer` 互換テスト、共有非同期初期化タスクのキャンセル非巻き添えテスト。
+   - **仕様書同期・ライセンス記載確認**: PR 本文の仕様書同期結果・`THIRD-PARTY-NOTICES.md` 更新要否確認結果・LGPL/`bin/` DLL 誤追跡を確認する。特に以下 3 点を重点検証する：
+     - **形式的な末尾追記の禁止**: ゲート通過目的の 1〜2 行メモ追記のみを禁止し、本文・属性表・責務文・Mermaid 図の旧記述が直接書き換えられていることを確認する。
+     - **主要オブジェクト・ユースケース新規追加時の同期網羅**: Domain Entities / ApplicationService 新規追加時に `主要オブジェクト/`・`ユースケース/`・各層詳細設計書へ反映されていること。
+     - **内部リファクタリング時の不要追記回避**: 仕様変更なしの場合は仕様書を汚さず PR 本文へ更新不要理由を明記すること。
+   - **CLDD 原典保護（Gate 10）と簡易校合（必須）**: 確定済み原典（`設計/原典/`）への無断改変がないこと（無断改変は 🔴 Critical）、および変更後の実装・異本が該当原典の要件（`CN-<AREA>-NNN`）・不変条件（`CN-<AREA>-INV-NNN`）・対象外要件に違反していないこと（違反疑いは 🟠 High 以上、網羅突合が必要な場合は [collate-specs](../collate-specs/SKILL.md) を推奨）。
 
 #### 重要度基準（正本: [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.4）
-- 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻・イベント多重発火、データ破損、**確定済み原典 `設計/原典/` の無断改変**）
-- 🟠 **High**: 重大な不具合・機能欠損（実アプリ上で動作しない・ボタン非活性固着、`lock` 保持中の同期 UI ディスパッチ等のデッドロックリスク、**`PublishSingleFile` による LGPL 静的結合等のライセンス違反リスク・`bin/` 配下 DLL 誤追跡**、誤操作による意図しない挙動、**明確な原典要件・不変条件違反**）
-- 🟡 **Medium**: 品質・UX・保守性・運用規約改善（**コミット粒度の過大・単一コミット集約**、**仕様・UI・永続化変更に伴う該当仕様書の未更新**、**`check_spec_sync.py --strict` 通過目的の仕様書末尾への形式的追記のみ（本文・表・図の旧記述未修正）**、**製品 `*.csproj` のパッケージ追加・更新に伴う `THIRD-PARTY-NOTICES.md` の更新漏れ**、テーマ視認性低下、レイアウトズレ、デバウンス欠如、ソート不安定、軽微な `CanExecute` 更新漏れ）
+- 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻、データ破損、確定済み原典の無断改変）
+- 🟠 **High**: 重大な不具合・機能欠損（機能不全、デッドロック、LGPL/`bin/` DLL リスク、原典要件・不変条件違反）
+- 🟡 **Medium**: 品質・UX・保守性・規約改善（コミット粒度過大、異本未更新／形式的末尾追記、`THIRD-PARTY-NOTICES.md` 更新漏れ、テーマ/レイアウト/デバウンス/ソート/`CanExecute` 不備）
 - 🟢 **Low**: 軽微・改善提案（テスト拡充、`using` 化、文言・規約微調整）
 
 各指摘には必ず **根拠（ファイルパス・行番号またはコミット SHA・具体的な実行経路/再現条件）** と **具体的な改善案** を記載します。
