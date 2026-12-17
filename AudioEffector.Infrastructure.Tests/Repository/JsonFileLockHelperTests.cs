@@ -297,4 +297,39 @@ public sealed class JsonFileLockHelperTests : IDisposable
         Assert.Equal(TimeSpan.FromMilliseconds(150), ex.Timeout);
         Assert.NotNull(ex.InnerException);
     }
+
+    /// <summary>
+    /// 同一ロックハンドルに対して複数スレッドから並行にDisposeを呼び出しても、
+    /// 二重解放例外やデッドロックが発生せず後続が正常にロックを再取得できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AcquireLockAsync_同一ハンドルを並行で複数回Disposeした場合_二重解放やデッドロックなく後続がロック取得できること()
+    {
+        // Arrange
+        var sut = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        const int iterations = 20;
+        const int concurrentDisposers = 8;
+
+        // Act & Assert
+        for (int i = 0; i < iterations; i++)
+        {
+            using (IDisposable handle = await sut.AcquireLockAsync(_targetFilePath))
+            {
+                using var startGate = new ManualResetEventSlim(false);
+                Task[] disposeTasks = Enumerable.Range(0, concurrentDisposers)
+                    .Select(_ => Task.Run(() =>
+                    {
+                        startGate.Wait();
+                        handle.Dispose();
+                    }))
+                    .ToArray();
+
+                startGate.Set();
+                await Task.WhenAll(disposeTasks);
+            }
+
+            using IDisposable nextHandle = await sut.AcquireLockAsync(_targetFilePath);
+            Assert.NotNull(nextHandle);
+        }
+    }
 }
