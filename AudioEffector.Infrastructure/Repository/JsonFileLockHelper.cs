@@ -385,9 +385,10 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
 
     private sealed class FileLockHandle : IDisposable
     {
-        private FileStream? _stream;
-        private string? _normalizedLockPath;
-        private InProcessLockEntry? _inProcessEntry;
+        private readonly FileStream _stream;
+        private readonly string _normalizedLockPath;
+        private readonly InProcessLockEntry _inProcessEntry;
+        private int _disposed;
 
         public FileLockHandle(string lockPath, string normalizedLockPath, InProcessLockEntry inProcessEntry)
         {
@@ -404,24 +405,18 @@ public sealed class JsonFileLockHelper : IJsonFileLockHelper
 
         public void Dispose()
         {
-            FileStream? stream = Interlocked.Exchange(ref _stream, null);
-            InProcessLockEntry? entry = Interlocked.Exchange(ref _inProcessEntry, null);
-            string? lockPath = Interlocked.Exchange(ref _normalizedLockPath, null);
-            if (stream is null && entry is null)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
             try
             {
-                stream?.Dispose();
+                _stream.Dispose();
             }
             finally
             {
-                if (entry is not null && lockPath is not null)
-                {
-                    ReleaseInProcessEntry(lockPath, entry, releaseSemaphore: true);
-                }
+                ReleaseInProcessEntry(_normalizedLockPath, _inProcessEntry, releaseSemaphore: true);
             }
         }
     }
