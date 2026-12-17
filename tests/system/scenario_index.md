@@ -26,6 +26,21 @@
 | `ST-PLY-003` | PLY | メイン画面 ⇔ ミニプレイヤー切替の連続再生 | `CN-PLY-013`, `CN-APP-003` | P0 | Active | [ST-PLY-003_mini_player_continuity.md](scenarios/PLY/ST-PLY-003_mini_player_continuity.md) |
 | `ST-PL-001` | PL | プレイリスト新規作成・楽曲追加・再生 | `CN-PL-001`, `CN-PL-004`, `CN-PL-007` | P0 | Active | [ST-PL-001_create_playlist_and_play.md](scenarios/PL/ST-PL-001_create_playlist_and_play.md) |
 | `ST-SET-001` | SET | 設定ダイアログ表示とテーマ（Light / Dark）即時切替 | `CN-SET-001`, `CN-SET-002` | P0 | Active | [ST-SET-001_theme_switching.md](scenarios/SET/ST-SET-001_theme_switching.md) |
+| `ST-PLY-004` | PLY | 次曲・前曲操作（3 秒ルール）と連続スキップ安定性 | `CN-PLY-002`, `CN-PLY-003`, `CN-PLY-014` | P1 | Active | [ST-PLY-004_next_prev_and_rapid_skip.md](scenarios/PLY/ST-PLY-004_next_prev_and_rapid_skip.md) |
+| `ST-PQ-001` | PQ | 2 層再生キュー操作（「次に再生」「最後に再生」・任意曲再生） | `CN-PQ-001`, `CN-PQ-004`, `CN-PQ-005`, `CN-PQ-006`, `CN-PQ-INV-004` | P1 | Active | [ST-PQ-001_two_layer_queue_operations.md](scenarios/PQ/ST-PQ-001_two_layer_queue_operations.md) |
+| `ST-PQ-002` | PQ | シャッフル ON/OFF・リピート・セッション履歴の連動 | `CN-PQ-009`, `CN-PQ-012`, `CN-PQ-013`, `CN-PQ-INV-002` | P1 | Active | [ST-PQ-002_shuffle_repeat_and_history.md](scenarios/PQ/ST-PQ-002_shuffle_repeat_and_history.md) |
+| `ST-LIB-002` | LIB | 検索・ソート・クイックアクセス・お気に入り登録 | `CN-LIB-003`, `CN-LIB-008`, `CN-LIB-009` | P1 | Active | [ST-LIB-002_search_sort_and_favorites.md](scenarios/LIB/ST-LIB-002_search_sort_and_favorites.md) |
+| `ST-LIB-003` | LIB | 楽曲プロパティ表示とコマンドパレット操作 | `CN-LIB-006`, `CN-APP-006` | P1 | Active | [ST-LIB-003_track_properties_and_command_palette.md](scenarios/LIB/ST-LIB-003_track_properties_and_command_palette.md) |
+| `ST-PL-002` | PL | プレイリスト編集（名称変更・曲順変更・除外・削除） | `CN-PL-003`, `CN-PL-005`, `CN-PL-006`, `CN-APP-007` | P1 | Active | [ST-PL-002_edit_reorder_and_delete_playlist.md](scenarios/PL/ST-PL-002_edit_reorder_and_delete_playlist.md) |
+| `ST-EQ-001` | EQ | 10 バンド EQ 調整・バイパス・A/B 比較・プリアンプ／リミッター | `CN-EQ-001`〜`CN-EQ-007`, `CN-EQ-INV-003` | P1 | Active | [ST-EQ-001_realtime_eq_bypass_ab_compare.md](scenarios/EQ/ST-EQ-001_realtime_eq_bypass_ab_compare.md) |
+| `ST-EQ-002` | EQ | EQ プリセット切替とカスタムプリセット作成・削除 | `CN-EQ-008`, `CN-EQ-009`, `CN-EQ-INV-001` | P1 | Active | [ST-EQ-002_eq_presets_management.md](scenarios/EQ/ST-EQ-002_eq_presets_management.md) |
+| `ST-LYR-001` | LYR | 外部 `.lrc` 同期表示・アクティブ行追従・行クリックシーク | `CN-LYR-001`, `CN-LYR-005`, `CN-LYR-006` | P1 | Active | [ST-LYR-001_lrc_sync_display_and_click_seek.md](scenarios/LYR/ST-LYR-001_lrc_sync_display_and_click_seek.md) |
+| `ST-LYR-002` | LYR | LRC エディタ画面での既存 `.lrc` 読み込みと手動編集 | `CN-LYR-009`, `CN-LYR-010`, `CN-LYR-INV-002` | P1 | Active | [ST-LYR-002_lrc_editor_manual_edit.md](scenarios/LYR/ST-LYR-002_lrc_editor_manual_edit.md) |
+| `ST-TAG-001` | TAG | スマートタグ付与・正規化・タグクラウド・AND/OR フィルタ | `CN-TAG-001`, `CN-TAG-002`, `CN-TAG-004`, `CN-TAG-005` | P1 | Active | [ST-TAG-001_smart_tags_and_filtering.md](scenarios/TAG/ST-TAG-001_smart_tags_and_filtering.md) |
+| `ST-TAG-002` | TAG | スマートミックス生成・再生連携・プレイリスト保存 | `CN-TAG-006`, `CN-TAG-007` | P1 | Active | [ST-TAG-002_smart_mix_and_playlist_save.md](scenarios/TAG/ST-TAG-002_smart_mix_and_playlist_save.md) |
+| `ST-STAT-001` | STAT | 最近再生履歴・ライブラリ構成統計・期間別統計画面表示 | `CN-STAT-001`, `CN-STAT-002`, `CN-STAT-004`, `CN-STAT-008` | P1 | Active | [ST-STAT-001_recent_and_listening_stats_views.md](scenarios/STAT/ST-STAT-001_recent_and_listening_stats_views.md) |
+| `ST-SET-002` | SET | キーボードショートカット割り当て・実行・外観カスタマイズ | `CN-SET-004`, `CN-SET-007`, `CN-SET-INV-003` | P1 | Active | [ST-SET-002_shortcuts_and_appearance.md](scenarios/SET/ST-SET-002_shortcuts_and_appearance.md) |
+| `ST-MCP-001` | MCP | MCP サーバーステータス表示と IPC ライブ操作の UI 即時同期 | `CN-MCP-004`, `CN-MCP-005`, `CN-MCP-INV-007` | P1 | Active | [ST-MCP-001_mcp_status_and_ipc_ui_sync.md](scenarios/MCP/ST-MCP-001_mcp_status_and_ipc_ui_sync.md) |
 
 ---
 
