@@ -13,12 +13,12 @@ namespace AudioEffector.Tests.Presentation.Services;
 /// <see cref="ToastService"/> の DI 登録・種別発行・最大同時表示件数制限・デバウンス・
 /// 手動消去・自動消去・UI スレッドマーシャリング・Dispose 解放を検証するテストクラス
 /// </summary>
-[Trait("Category", "Integration")]
 public sealed class ToastServiceTests
 {
     /// <summary>
     /// AddPresentationServices で IToastService が ToastService のシングルトンとして登録されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void DI登録_AddPresentationServices呼び出し時_IToastServiceがToastServiceシングルトンで解決されること()
     {
@@ -41,6 +41,7 @@ public sealed class ToastServiceTests
     /// ShowSuccess / ShowInfo / ShowWarning / ShowError を呼び出した場合、
     /// 対応する種別・メッセージ・ID・作成日時・表示時間を持つ通知が追加されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 通知追加_全4種別を発行した場合_正しいToastTypeとプロパティで追加されること()
     {
@@ -82,6 +83,7 @@ public sealed class ToastServiceTests
     /// <summary>
     /// 空文字または空白のみのメッセージを渡した場合、通知が追加されず Guid.Empty が返ることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -101,6 +103,7 @@ public sealed class ToastServiceTests
     /// <summary>
     /// 最大同時表示件数（3 件）を超えて通知を追加した場合、最古の通知から押し出されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 最大同時表示件数_上限3件を超えて追加した場合_最古の通知が押し出されること()
     {
@@ -127,6 +130,7 @@ public sealed class ToastServiceTests
     /// <summary>
     /// Dismiss および Clear により対象通知のみまたは全通知が安全に消去されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 手動消去と全消去_DismissとClear実行時_対象のみまたは全件が安全に削除されること()
     {
@@ -161,6 +165,7 @@ public sealed class ToastServiceTests
     /// 短時間連打デバウンス時間内に同一種別・同一メッセージを連続発行した場合は集約され、
     /// 別種別やデバウンス時間経過後は新規追加されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void 連打デバウンス_短時間の同一種別同一メッセージ連打時_既存通知へ集約され別種別や時間経過後は新規追加されること()
     {
@@ -192,6 +197,7 @@ public sealed class ToastServiceTests
     /// <summary>
     /// 指定された表示時間およびフェードアウト時間経過後に IsClosing を経由して自動消去されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public async Task 自動消去_表示時間とフェードアウト経過時_IsClosing遷移後にコレクションから除去されること()
     {
@@ -219,6 +225,7 @@ public sealed class ToastServiceTests
     /// バックグラウンドスレッドから Show / Dismiss を呼び出した場合でも、
     /// UI スレッド（Dispatcher スレッド）へ安全にマーシャリングされて反映されることを検証します
     /// </summary>
+    [Trait("Category", "Integration")]
     [Fact]
     public async Task スレッドマーシャリング_バックグラウンドスレッドから呼び出し時_UIスレッドへ安全に反映されること()
     {
@@ -271,6 +278,7 @@ public sealed class ToastServiceTests
     /// Dispose 呼び出し後は既存通知およびタイマーが解放され、
     /// 後続の Show 呼び出しや多重 Dispose でも例外なく安全に無視されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Fact]
     public void Dispose解放_Dispose実行後_通知がクリアされ後続Showや多重Disposeでも例外が発生しないこと()
     {
@@ -296,6 +304,7 @@ public sealed class ToastServiceTests
     /// デバウンス延長後に古い世代の自動消去タイマーコールバックが遅延実行された場合でも、
     /// フェードアウトあり・なしの両経路で延長済み通知が誤消去されず、現行世代でのみ消去されることを検証します
     /// </summary>
+    [Trait("Category", "Unit")]
     [Theory]
     [InlineData(0)]
     [InlineData(50)]
