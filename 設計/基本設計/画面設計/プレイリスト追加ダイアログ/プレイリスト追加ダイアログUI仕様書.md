@@ -43,7 +43,7 @@
 
 ## 4. 適用するデザインシステム要素
 
-- **サーフェス区分**: 不透明維持サーフェス（ウィンドウ・検索欄・リスト枠・サムネイル背景・ボタンのすべてを不透明維持）。
+- **サーフェス区分**: 不透明維持サーフェス（ウィンドウ・検索欄・リスト枠・サムネイル背景・ボタンのすべてを不透明維持）。OS 標準タイトルバーは `WindowThemeHelper.EnableTitleBarTheme(this)` により現在の UI テーマ（`Dark` / `Light` / `System`）へ即時追従する。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ダイアログ背景）、`ControlBackgroundBrush`（リスト枠背景）、`PanelBackgroundBrush`（サムネイル枠下地）、`BorderBrush`（リスト枠・サムネイル枠境界線）
   - `NeonCyanBrush`（選択中プレイリスト名強調・`追加` ボタン背景・検索欄フォーカス枠）

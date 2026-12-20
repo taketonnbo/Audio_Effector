@@ -50,7 +50,7 @@
 
 - **サーフェス区分**:
   - **透過対象サーフェス**: 上部ツールバー・スマート自動切替バー・PREAMP パネルの 3 セクションに `SurfacePanelBorderStyle`（`CornerRadius="8"`, `BorderThickness="1"`）を適用。
-  - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。
+  - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。専用モーダル 2 種（`AutoEqImportDialog` / `EqualizerAutoSwitchSettingsDialog`）の OS 標準タイトルバーは `WindowThemeHelper.EnableTitleBarTheme(this)` により現在の UI テーマ（`Dark` / `Light` / `System`）へ即時追従する。
 - **主要カラートークン**:
   - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・`0.0 dB` 時帯域値・`0 dB` 基準ガイドライン・ゴーストカーブ）、`MutedTextForegroundBrush`（見出し・周波数ラベル・dB スケール端値・バイパス時カーブ）
   - `NeonCyanBrush`（アクティブ枠線・縦スライダー下側アクティブ充填・フェーダーノブ枠線および中央インジケーターバー・非 `0.0 dB` 帯域ゲイン値強調・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・フェーダーノブホバー／ドラッグ強調・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・フェーダーノブドラッグ時インジケーター・選択中タブ／セグメント文字）
