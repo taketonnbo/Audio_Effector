@@ -50,7 +50,7 @@
 
 ## 4. 適用するデザインシステム要素
 
-- **サーフェス区分**: 不透明維持サーフェス（モーダルダイアログ全体・進捗パネル・操作ボタンのすべてを不透明維持）。
+- **サーフェス区分**: 不透明維持サーフェス（モーダルダイアログ全体・進捗パネル・操作ボタンのすべてを不透明維持）。OS 標準タイトルバーは `WindowThemeHelper.EnableTitleBarTheme(this)` により現在の UI テーマ（`Dark` / `Light` / `System`）へ即時追従する。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ウィンドウ背景）、`ControlBackgroundBrush`（進捗パネル背景）、`ControlBackgroundHighlightBrush`（進捗トラック・中止ボタン背景）、`BorderBrush`（進捗パネル・中止ボタン枠線）
   - `NeonCyanBrush`（見出し `Installed Albums on Device`・不定／確定プログレスバー・PC 取り込みアイコン `⬇`・取り込みフェーズテキスト）

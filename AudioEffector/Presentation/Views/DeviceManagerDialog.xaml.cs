@@ -22,6 +22,7 @@ public partial class DeviceManagerDialog : Window
     public DeviceManagerDialog(DeviceManagerViewModel viewModel, IDialogService? dialogService = null)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         DataContext = viewModel;
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()

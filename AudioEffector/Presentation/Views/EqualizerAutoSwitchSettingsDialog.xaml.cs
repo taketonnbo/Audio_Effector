@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
+using AudioEffector.Presentation.Services;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -52,6 +53,7 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
         IReadOnlyDictionary<string, string> currentDeviceMappings)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
 
         var presetChoices = new List<string> { UNSET_LABEL };
         presetChoices.AddRange(availablePresetNames.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase));

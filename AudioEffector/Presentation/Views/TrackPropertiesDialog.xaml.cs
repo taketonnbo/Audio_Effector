@@ -80,6 +80,7 @@ public partial class TrackPropertiesDialog : Window
         _filePath = track.FilePath.Value;
 
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
 
         PopulateTrackProperties();
         Loaded += TrackPropertiesDialog_Loaded;

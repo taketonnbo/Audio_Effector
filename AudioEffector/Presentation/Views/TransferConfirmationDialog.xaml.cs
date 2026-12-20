@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Controls;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -28,6 +29,7 @@ public partial class TransferConfirmationDialog : Window
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         DataContext = Request;
 
         if (Request.IsInsufficientSpace)

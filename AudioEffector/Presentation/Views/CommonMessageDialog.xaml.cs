@@ -71,6 +71,7 @@ public partial class CommonMessageDialog : Window
         bool isDestructive = false)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
 
         _buttons = buttons;
         DialogIcon = icon;

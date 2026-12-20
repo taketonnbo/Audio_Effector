@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Interop;
+using AudioEffector.Presentation.Services;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -171,6 +172,7 @@ public partial class InputBox : Window, INotifyPropertyChanged
         Func<string, string?>? validator = null)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
 
         _dialogTitle = string.IsNullOrWhiteSpace(title) ? DefaultTitle : title;
         Title = _dialogTitle;

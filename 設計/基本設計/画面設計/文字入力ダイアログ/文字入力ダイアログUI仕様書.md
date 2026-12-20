@@ -41,7 +41,7 @@
 
 ## 4. 適用するデザインシステム要素
 
-- **サーフェス区分**: 不透明維持サーフェス（ウィンドウ本体・入力欄・ボタンのすべてを不透明維持）。
+- **サーフェス区分**: 不透明維持サーフェス（ウィンドウ本体・入力欄・ボタンのすべてを不透明維持）。OS 標準タイトルバーは `WindowThemeHelper.EnableTitleBarTheme(this)` により現在の UI テーマ（`Dark` / `Light` / `System`）へ即時追従する。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ダイアログ背景）
   - `NeonCyanBrush`（上部 `3px` アクセントバー `AccentTopBar`・`OK` ボタン背景・入力欄フォーカス枠）

@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Collections;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -150,6 +151,7 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
     public PlaylistSelectionDialog(ObservableCollection<PlaylistItemViewModel> playlists, Track track, int trackCount = 1)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         Playlists = playlists ?? new ObservableCollection<PlaylistItemViewModel>();
         Track = track ?? throw new ArgumentNullException(nameof(track));
         TrackCount = Math.Max(1, trackCount);
