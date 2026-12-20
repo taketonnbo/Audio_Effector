@@ -1215,7 +1215,6 @@ Apache License
 - **`AudioEffector/Audio_Effector_icon_1.0.1.ico`**: Project-generated original app icon asset created for Audio Effector (minimalist geometric 7-bar equalizer with wave line; background transparency and multi-size ICO packaging `256/128/64/48/32/24/16px` applied in Issue #758).
 - **`AudioEffector/Assets/Images/default_now_playing_bg.png`**: Project-generated original default background / fallback artwork asset created for Audio Effector (diagonal neon acoustic wave arcs on dark background, generated without watermarks or text in Issue #758).
 - Unused legacy assets (`default_spectrum_bg.png`, `favorites_bg.png`, `AudioEffector_icon.ico`) were removed in Issue #758.
-- Simple integer-grid geometric UI primitives (`MainWindow.xaml` right-panel chevron handle and `MainWindow.xaml` / `MiniPlayerWindow.xaml` 16×16 symmetric expand/collapse diagonal arrows) are original project-authored vector line primitives retained for exact pixel-snapped rendering.
-
+- Simple integer-grid geometric UI primitives (`MainWindow.xaml` right-panel chevron handle, `MainWindow.xaml` / `MiniPlayerWindow.xaml` 16×16 symmetric expand/collapse diagonal arrows, and `CommonControlStyles.xaml` loading spinner arc) are original project-authored vector line primitives retained for exact stroke/pixel-snapped rendering.
 
 *Note: Build-time static analyzer packages (`StyleCop.Analyzers` and `StyleCop.Analyzers.Unstable`, MIT License, `PrivateAssets="all"`) and test-only packages (`xunit`, `Moq`, `Microsoft.NET.Test.Sdk`, `coverlet.collector`) are not distributed in product runtime binaries.*
