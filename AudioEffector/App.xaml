@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/TitleBarResources.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/SpectrumAnalyzerResources.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml" />
             </ResourceDictionary.MergedDictionaries>
             
             <!-- Global Converters -->

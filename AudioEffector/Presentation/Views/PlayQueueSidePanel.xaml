@@ -68,7 +68,7 @@
                             VerticalAlignment="Center" Margin="0,0,6,0" Padding="2,4"
                             ToolTip="ドラッグして再生順を変更">
                         <Path x:Name="DragHandleIcon"
-                              Data="M9,3H11V5H9V3M13,3H15V5H13V3M9,7H11V9H9V7M13,7H15V9H13V7M9,11H11V13H9V11M13,11H15V13H13V11M9,15H11V17H9V15M13,15H15V17H13V15Z"
+                              Data="{DynamicResource IconDragIndicator}"
                               Fill="{DynamicResource MutedTextForegroundBrush}"
                               Opacity="0.45"
                               Width="8" Height="14" Stretch="Uniform"
@@ -126,7 +126,7 @@
                             ToolTip="キューから削除"
                             Width="20" Height="22"
                             VerticalAlignment="Center">
-                        <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                        <Path Data="{DynamicResource IconClose}"
                               Fill="{DynamicResource MutedTextForegroundBrush}" Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Button>
                     </Grid>
@@ -159,7 +159,7 @@
 
                 <!-- Title & Count -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource AlwaysNeonCyanBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Path Data="{DynamicResource IconFormatListBulleted}" Fill="{DynamicResource AlwaysNeonCyanBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock Text="再生キュー" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AlwaysNeonCyanBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -185,7 +185,7 @@
                                 </TextBlock>
                             </ToolTip>
                         </Button.ToolTip>
-                        <Path Data="M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z"
+                        <Path Data="{DynamicResource IconDelete}"
                               Fill="{DynamicResource MutedTextForegroundBrush}"
                               Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Button>
@@ -195,7 +195,7 @@
                             Style="{DynamicResource IconButtonStyle}"
                             ToolTip="再生キューを閉じる"
                             Width="28" Height="28">
-                        <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                        <Path Data="{DynamicResource IconClose}"
                               Fill="{DynamicResource TextForegroundBrush}"
                               Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Button>
@@ -298,7 +298,7 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <Path Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" Fill="{DynamicResource MutedTextForegroundBrush}" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Opacity="0.4" Margin="0,0,0,10"/>
+                    <Path Data="{DynamicResource IconMusicNote}" Fill="{DynamicResource MutedTextForegroundBrush}" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Opacity="0.4" Margin="0,0,0,10"/>
                     <TextBlock Text="再生キューは空です" FontSize="14" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center"/>
                     <TextBlock Text="楽曲を右クリックして「最後に再生」または「次に再生」できます" FontSize="11" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" Opacity="0.7"/>
                 </StackPanel>
@@ -440,7 +440,7 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <Path Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z"
+                    <Path Data="{DynamicResource IconSchedule}"
                           Fill="{DynamicResource MutedTextForegroundBrush}" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Opacity="0.4" Margin="0,0,0,10"/>
                     <TextBlock Text="再生履歴はありません" FontSize="14" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center"/>
                     <TextBlock Text="再生が終了した楽曲がここに表示されます" FontSize="11" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" Opacity="0.7"/>
@@ -572,7 +572,7 @@
                                             ToolTip="履歴から削除"
                                             Width="20" Height="22"
                                             VerticalAlignment="Center">
-                                        <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                                        <Path Data="{DynamicResource IconClose}"
                                               Fill="{DynamicResource MutedTextForegroundBrush}" Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Button>
                                     </Grid>

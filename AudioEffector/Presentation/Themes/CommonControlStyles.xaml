@@ -628,8 +628,11 @@
                                                 SnapsToDevicePixels="True"
                                                 Width="{DynamicResource {x:Static SystemParameters.VerticalScrollBarWidthKey}}">
                                             <Path x:Name="arrow"
-                                                  Data="F1 M 0,0 L 2.667,2.66665 L 5.3334,0 L 5.3334,-1.78168 L 2.6667,0.88501 L0,-1.78168 L0,0 Z"
+                                                  Data="{DynamicResource IconKeyboardArrowDown}"
                                                   Fill="{DynamicResource TextForegroundBrush}"
+                                                  Width="14"
+                                                  Height="14"
+                                                  Stretch="Uniform"
                                                   HorizontalAlignment="Center"
                                                   Margin="0"
                                                   VerticalAlignment="Center"/>
@@ -1304,11 +1307,11 @@
                             </Grid.RenderTransform>
                             <Viewbox Stretch="Uniform">
                                 <Canvas Width="48" Height="48">
-                                    <Path Data="M 24,2 A 22,22 0 1 1 2,24"
-                                          Stroke="{TemplateBinding BorderBrush}"
-                                          StrokeThickness="2.5"
-                                          StrokeStartLineCap="Round"
-                                          StrokeEndLineCap="Round"/>
+                                    <Path Data="{DynamicResource IconProgressActivity}"
+                                          Fill="{TemplateBinding BorderBrush}"
+                                          Width="48"
+                                          Height="48"
+                                          Stretch="Uniform"/>
                                 </Canvas>
                             </Viewbox>
                         </Grid>
@@ -1339,7 +1342,7 @@
                                         <Canvas Width="32" Height="32">
                                             <!-- Play Icon (▶) -->
                                             <Path x:Name="PlayIcon"
-                                                  Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                  Data="{DynamicResource IconPlayArrow}"
                                                   Fill="{TemplateBinding Foreground}"
                                                   Width="12"
                                                   Height="13"
@@ -1348,7 +1351,7 @@
                                                   Stretch="Uniform"/>
                                             <!-- Pause Icon (⏸) -->
                                             <Path x:Name="PauseIcon"
-                                                  Data="M6,19h4V5H6V19z M14,5v14h4V5H14z"
+                                                  Data="{DynamicResource IconPause}"
                                                   Fill="{TemplateBinding Foreground}"
                                                   Width="11.5"
                                                   Height="13"
