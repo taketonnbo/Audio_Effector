@@ -299,6 +299,7 @@ public class ThemeResourceTests
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
             var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
             var commonStylesDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml") };
+            var iconsDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml") };
 
             // Act
             var referencedKeys = System.Text.RegularExpressions.Regex
@@ -320,9 +321,9 @@ public class ThemeResourceTests
             Assert.NotEmpty(referencedKeys);
             foreach (var key in referencedKeys)
             {
-                bool inCommon = commonStylesDict.Contains(key);
-                Assert.True(inCommon || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
-                Assert.True(inCommon || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
+                bool inShared = commonStylesDict.Contains(key) || iconsDict.Contains(key);
+                Assert.True(inShared || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml / Icons.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
+                Assert.True(inShared || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml / Icons.xaml に未定義のリソース '{key}' が MiniPlayerWindow.xaml で参照されています。");
             }
 
             // 横長レイアウト（テーマ背景上）では AlwaysNeonCyanBrush を誤用せず NeonCyanBrush を使用する
@@ -363,6 +364,7 @@ public class ThemeResourceTests
             string titleBarResourcesXaml = File.ReadAllText(titleBarResourcesPath);
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
             var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            var iconsDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml") };
 
             string[] requiredBrushKeys =
             [
@@ -426,8 +428,9 @@ public class ThemeResourceTests
             Assert.NotEmpty(referencedKeys);
             foreach (string key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
+                bool inIcons = iconsDict.Contains(key);
+                Assert.True(inIcons || darkDict.Contains(key), $"DarkTheme.xaml / Icons.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
+                Assert.True(inIcons || lightDict.Contains(key), $"LightTheme.xaml / Icons.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
             }
 
             Assert.False(sut.Contains("TitleBarMenuButtonStyle"), "未使用スタイル TitleBarMenuButtonStyle が TitleBarResources.xaml に残存しています。");
@@ -618,6 +621,7 @@ public class ThemeResourceTests
             string drawerXaml = File.ReadAllText(drawerPath);
             var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
             var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            var iconsDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml") };
 
             // Act
             var sut = new ResourceDictionary
@@ -644,10 +648,10 @@ public class ThemeResourceTests
             Assert.NotEmpty(referencedKeys);
             foreach (string key in referencedKeys)
             {
-                bool inDark = darkDict.Contains(key) || sut.Contains(key);
-                bool inLight = lightDict.Contains(key) || sut.Contains(key);
-                Assert.True(inDark, $"DarkTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
-                Assert.True(inLight, $"LightTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+                bool inDark = darkDict.Contains(key) || sut.Contains(key) || iconsDict.Contains(key);
+                bool inLight = lightDict.Contains(key) || sut.Contains(key) || iconsDict.Contains(key);
+                Assert.True(inDark, $"DarkTheme + SpectrumAnalyzerResources + Icons に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+                Assert.True(inLight, $"LightTheme + SpectrumAnalyzerResources + Icons に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
             }
         });
     }
@@ -1083,10 +1087,15 @@ public class ThemeResourceTests
             }
 
             Assert.NotEmpty(referencedKeys);
+            var iconsDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            };
             foreach (string key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                bool inIcons = iconsDict.Contains(key);
+                Assert.True(inIcons || darkDict.Contains(key), $"DarkTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(inIcons || lightDict.Contains(key), $"LightTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
             }
         });
     }
@@ -1301,10 +1310,15 @@ public class ThemeResourceTests
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
+            var iconsDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            };
             foreach (string key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                bool inIcons = iconsDict.Contains(key);
+                Assert.True(inIcons || darkDict.Contains(key), $"DarkTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(inIcons || lightDict.Contains(key), $"LightTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
             }
         });
     }
@@ -1510,10 +1524,15 @@ public class ThemeResourceTests
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
+            var iconsDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            };
             foreach (string key in referencedKeys)
             {
-                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
-                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                bool inIcons = iconsDict.Contains(key);
+                Assert.True(inIcons || darkDict.Contains(key), $"DarkTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(inIcons || lightDict.Contains(key), $"LightTheme.xaml / Icons.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
             }
         });
     }
@@ -2428,7 +2447,8 @@ public class ThemeResourceTests
             Path.Combine(appDir, "Presentation", "Themes", "CommonControlStyles.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "ScrollBarResources.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "TitleBarResources.xaml"),
-            Path.Combine(appDir, "Presentation", "Themes", "SpectrumAnalyzerResources.xaml")
+            Path.Combine(appDir, "Presentation", "Themes", "SpectrumAnalyzerResources.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "Icons.xaml")
         ];
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -2857,7 +2877,8 @@ public class ThemeResourceTests
         // Assert
         Assert.Empty(heartViolations);
         Assert.Empty(favoriteAccentViolations);
-        Assert.Contains(starPathData, sidebarXaml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource IconStar}", sidebarXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain(starPathData, sidebarXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolTip=\"Favorite\"", mainWindowXaml, StringComparison.Ordinal);
         Assert.Equal(2, favoriteButtons.Count);
         foreach (XElement button in favoriteButtons)
@@ -2865,7 +2886,11 @@ public class ThemeResourceTests
             Assert.Equal("お気に入り切り替え", button.Attribute("ToolTip")?.Value);
             XElement? path = button.Descendants(wpfNs + "Path").FirstOrDefault();
             Assert.NotNull(path);
-            Assert.Equal(starPathData, path.Attribute("Data")?.Value);
+            bool hasDefaultStar = path
+                .Descendants(wpfNs + "Setter")
+                .Any(s => string.Equals(s.Attribute("Property")?.Value, "Data", StringComparison.Ordinal)
+                    && string.Equals(s.Attribute("Value")?.Value, "{DynamicResource IconStar}", StringComparison.Ordinal));
+            Assert.True(hasDefaultStar);
 
             bool hasNeonCyanActiveTrigger = path
                 .Descendants(wpfNs + "DataTrigger")
@@ -2875,6 +2900,15 @@ public class ThemeResourceTests
                 .Any(s => string.Equals(s.Attribute("Property")?.Value, "Fill", StringComparison.Ordinal)
                     && string.Equals(s.Attribute("Value")?.Value, "{DynamicResource NeonCyanBrush}", StringComparison.Ordinal));
             Assert.True(hasNeonCyanActiveTrigger);
+
+            bool hasFilledStarActiveTrigger = path
+                .Descendants(wpfNs + "DataTrigger")
+                .Where(dt => string.Equals(dt.Attribute("Binding")?.Value, "{Binding CurrentTrackItem.IsFavorite}", StringComparison.Ordinal)
+                    && string.Equals(dt.Attribute("Value")?.Value, "True", StringComparison.Ordinal))
+                .SelectMany(dt => dt.Elements(wpfNs + "Setter"))
+                .Any(s => string.Equals(s.Attribute("Property")?.Value, "Data", StringComparison.Ordinal)
+                    && string.Equals(s.Attribute("Value")?.Value, "{DynamicResource IconStarFilled}", StringComparison.Ordinal));
+            Assert.True(hasFilledStarActiveTrigger);
         }
     }
 
@@ -3866,15 +3900,16 @@ public class ThemeResourceTests
             Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}", xamlContent);
 
             // 全 DynamicResource キーが DarkTheme / LightTheme 双方に定義されていること
+            var iconsDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml") };
             var referencedKeys = Regex.Matches(xamlContent, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
                 .Select(m => m.Groups[1].Value)
                 .Distinct()
                 .ToList();
             foreach (var key in referencedKeys)
             {
-                bool inCommon = commonStylesDict.Contains(key);
-                Assert.True(inCommon || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が参照されています。");
-                Assert.True(inCommon || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml に未定義のリソース '{key}' が参照されています。");
+                bool inShared = commonStylesDict.Contains(key) || iconsDict.Contains(key);
+                Assert.True(inShared || darkDict.Contains(key), $"DarkTheme.xaml / CommonControlStyles.xaml / Icons.xaml に未定義のリソース '{key}' が参照されています。");
+                Assert.True(inShared || lightDict.Contains(key), $"LightTheme.xaml / CommonControlStyles.xaml / Icons.xaml に未定義のリソース '{key}' が参照されています。");
             }
 
             // スクエアモード SquareRestoreButton のサイズ・スタイル・Path アイコン検証
@@ -4007,6 +4042,70 @@ public class ThemeResourceTests
             Assert.Equal("{DynamicResource AlwaysNeonCyanBrush}", squareButton.Attribute("BorderBrush")?.Value);
         });
     }
+    /// <summary>
+    /// Icons.xaml に定義された全 Material Symbols の StreamGeometry が正常にロード可能かつ
+    /// 全 Views / Themes XAML の Icon* DynamicResource 参照が漏れなく解決できることを検証します。
+    /// また、Issue #758 で破棄した未使用画像・旧アイコンが残留していないことも確認します。
+    /// </summary>
+    [Fact]
+    public void Icons_全StreamGeometryと全XAML参照および不要アセット削除が整合していること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var iconsUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml");
+            var appXamlPath = Path.Combine(rootDir, "AudioEffector", "App.xaml");
+            var presentationDir = Path.Combine(rootDir, "AudioEffector", "Presentation");
+
+            // Act
+            var iconsDict = new ResourceDictionary { Source = iconsUri };
+            var appXamlText = File.ReadAllText(appXamlPath);
+            var xamlFiles = Directory.GetFiles(presentationDir, "*.xaml", SearchOption.AllDirectories);
+
+            // Assert: App.xaml に Icons.xaml が登録されていること
+            Assert.Contains("Presentation/Themes/Icons.xaml", appXamlText);
+
+            // Assert: 全アイコンリソースが StreamGeometry かつ 0..24 座標系で妥当であること
+            Assert.NotEmpty(iconsDict.Keys);
+            foreach (object key in iconsDict.Keys)
+            {
+                var geometry = Assert.IsType<StreamGeometry>(iconsDict[key]);
+                Assert.False(geometry.Bounds.IsEmpty, $"アイコン '{key}' の Bounds が空です。");
+                Assert.True(geometry.Bounds.Left >= -0.5 && geometry.Bounds.Right <= 24.5,
+                    $"アイコン '{key}' の横範囲 ({geometry.Bounds.Left}..{geometry.Bounds.Right}) が 0..24 座標系から外れています。");
+                Assert.True(geometry.Bounds.Top >= -0.5 && geometry.Bounds.Bottom <= 24.5,
+                    $"アイコン '{key}' の縦範囲 ({geometry.Bounds.Top}..{geometry.Bounds.Bottom}) が 0..24 座標系から外れています。");
+            }
+
+            // Assert: 全 Views/Themes XAML 内の Icon* ジオメトリ参照（Data / Setter Property="Data"）が Icons.xaml に定義されていること
+            var iconRefRegex = new Regex(@"(?:Data\s*=\s*""|Property\s*=\s*""Data""[^>]*Value\s*=\s*"")\{DynamicResource\s+(Icon[A-Za-z0-9_]+)\}");
+            var referencedIconKeys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in xamlFiles)
+            {
+                var content = File.ReadAllText(file);
+                foreach (Match match in iconRefRegex.Matches(content))
+                {
+                    string iconKey = match.Groups[1].Value;
+                    referencedIconKeys.Add(iconKey);
+                    Assert.True(iconsDict.Contains(iconKey),
+                        $"'{Path.GetFileName(file)}' が参照する '{iconKey}' が Icons.xaml に定義されていません。");
+                }
+            }
+
+            Assert.Contains("IconLibraryMusic", referencedIconKeys);
+            Assert.Contains("IconArtist", referencedIconKeys);
+            Assert.Contains("IconDiscoverTune", referencedIconKeys);
+
+            // Assert: Issue #758 で破棄した未使用 3 ファイルが存在しないこと
+            Assert.False(File.Exists(Path.Combine(rootDir, "AudioEffector", "Assets", "Images", "default_spectrum_bg.png")));
+            Assert.False(File.Exists(Path.Combine(rootDir, "AudioEffector", "Assets", "Images", "favorites_bg.png")));
+            Assert.False(File.Exists(Path.Combine(rootDir, "AudioEffector", "AudioEffector_icon.ico")));
+            Assert.True(File.Exists(Path.Combine(rootDir, "AudioEffector", "Assets", "Images", "default_now_playing_bg.png")));
+            Assert.True(File.Exists(Path.Combine(rootDir, "AudioEffector", "Audio_Effector_icon_1.0.1.ico")));
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
