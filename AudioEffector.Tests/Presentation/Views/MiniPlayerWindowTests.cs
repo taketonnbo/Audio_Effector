@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -2279,6 +2280,128 @@ public sealed class MiniPlayerWindowTests
             Assert.True(standardPath.SnapsToDevicePixels);
             Assert.True(standardPath.UseLayoutRounding);
         });
+    }
+
+    /// <summary>
+    /// ミニプレイヤーの主要アイコンボタン（標準／スクエア／再生キュードロワー）に期待する AutomationProperties.Name と UIA Peer 名が露出すること、
+    /// および ToggleQueueButton の Name が再生キュー開閉状態に追従して切り替わることを検証します
+    /// </summary>
+    [Fact]
+    public void MiniPlayerWindow_主要アイコンボタン_AutomationPropertiesNameとUIA名が露出すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
+            using var playerVm = CreateTestPlayerControlViewModel(settingsServiceMock.Object);
+            playerVm.PlayQueue = new ObservableCollection<Track>
+            {
+                new Track { Title = "Test Track", Artist = "Test Artist", Album = "Test Album" }
+            };
+
+            var sut = new MiniPlayerWindow(settingsServiceMock.Object)
+            {
+                DataContext = playerVm,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 100,
+                Top = 100,
+                Opacity = 0,
+                ShowInTaskbar = false,
+                ShowActivated = false
+            };
+            sut.Resources.MergedDictionaries.Add(LoadThemeDictionary("Presentation/Themes/DarkTheme.xaml"));
+
+            try
+            {
+                sut.Show();
+                sut.UpdateLayout();
+                PumpDispatcher();
+
+                // Assert: 名前付き主要ボタン（標準／スクエア）
+                var expectedNamedButtons = new (string ElementName, string ExpectedName)[]
+                {
+                    ("BarPlayPauseButton", "再生 / 一時停止"),
+                    ("StandardRestoreButton", "元に戻す"),
+                    ("ToggleQueueButton", "再生キューを表示"),
+                    ("SquareRestoreButton", "元に戻す"),
+                    ("SquarePreviousButton", "前の曲"),
+                    ("SquarePlayPauseButton", "再生 / 一時停止"),
+                    ("SquareNextButton", "次の曲")
+                };
+
+                foreach (var (elementName, expectedName) in expectedNamedButtons)
+                {
+                    var button = Assert.IsType<Button>(sut.FindName(elementName));
+                    Assert.Equal(expectedName, AutomationProperties.GetName(button));
+                    Assert.Equal(expectedName, new ButtonAutomationPeer(button).GetName());
+                }
+
+                // Act & Assert: 再生キュー展開で ToggleQueueButton の UIA Name が追従切替すること
+                var toggleQueueButton = Assert.IsType<Button>(sut.FindName("ToggleQueueButton"));
+                playerVm.IsMiniPlayerQueueOpen = true;
+                WaitUntil(() => string.Equals(AutomationProperties.GetName(toggleQueueButton), "再生キューを閉じる", StringComparison.Ordinal));
+                sut.UpdateLayout();
+                PumpDispatcher();
+
+                Assert.Equal("再生キューを閉じる", AutomationProperties.GetName(toggleQueueButton));
+                Assert.Equal("再生キューを閉じる", new ButtonAutomationPeer(toggleQueueButton).GetName());
+
+                // Assert: x:Name なしのアイコンボタン（標準前/次曲・キュー操作・キュー行アイコン）にも UIA Name が付与されていること
+                var allButtons = new List<Button>();
+                CollectVisualChildren(sut, allButtons);
+
+                var expectedUnnamedButtonNames = new[]
+                {
+                    "前の曲",
+                    "次の曲",
+                    "再生キューをすべてクリア",
+                    "再生キューを閉じる",
+                    "再生",
+                    "キューから削除"
+                };
+
+                foreach (var expectedName in expectedUnnamedButtonNames)
+                {
+                    Assert.Contains(
+                        allButtons,
+                        b => string.Equals(AutomationProperties.GetName(b), expectedName, StringComparison.Ordinal) &&
+                             string.Equals(new ButtonAutomationPeer(b).GetName(), expectedName, StringComparison.Ordinal));
+                }
+
+                // Assert: 標準レイアウトの前/次曲ボタンの ToolTip も揃っていること
+                var standardPrevButton = Assert.Single(allButtons, b =>
+                    b.Name != "SquarePreviousButton" &&
+                    string.Equals(AutomationProperties.GetName(b), "前の曲", StringComparison.Ordinal));
+                var standardNextButton = Assert.Single(allButtons, b =>
+                    b.Name != "SquareNextButton" &&
+                    string.Equals(AutomationProperties.GetName(b), "次の曲", StringComparison.Ordinal));
+                Assert.Equal("前の曲", standardPrevButton.ToolTip);
+                Assert.Equal("次の曲", standardNextButton.ToolTip);
+            }
+            finally
+            {
+                sut.DataContext = null;
+                sut.Close();
+                PumpDispatcher();
+            }
+        });
+    }
+
+    private static void CollectVisualChildren<T>(DependencyObject root, List<T> results)
+        where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed)
+            {
+                results.Add(typed);
+            }
+
+            CollectVisualChildren(child, results);
+        }
     }
 
     private sealed class BindingPathErrorListener : System.Diagnostics.TraceListener

@@ -289,4 +289,144 @@ public class SpectrumCalculatorTests
             Assert.True(val >= 0.0);
         });
     }
+
+    /// <summary>
+    /// 全ビン無音（0.0）でデフォルトの高域チルト補正を有効にした場合、16kHzを含む全64バンドが0.0となることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(44100)]
+    [InlineData(48000)]
+    public void CalculateBars_全ビン無音かつデフォルトチルト補正_全64バンドが0であること(int sampleRate)
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var fftMagnitudes = new double[512]; // 全要素0.0
+
+        // Act
+        var bars = sut.CalculateBars(fftMagnitudes, sampleRate, barCount: SpectrumCalculator.DEFAULT_BAR_COUNT);
+
+        // Assert
+        Assert.Equal(SpectrumCalculator.DEFAULT_BAR_COUNT, bars.Length);
+        Assert.All(bars, val => Assert.Equal(0.0, val));
+    }
+
+    /// <summary>
+    /// 極小ノイズ（1e-8）や閾値境界（1e-7）、およびノイズフロア（-65dB）以下の入力に対して、
+    /// デフォルトの高域チルト補正が加算されず全64バンドが0.0となることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(1e-8)]
+    [InlineData(1e-7)]
+    [InlineData(1e-5)]
+    [InlineData(1e-4)]
+    [InlineData(5.6e-4)] // 約 -65.04 dB（フロア直下）
+    public void CalculateBars_極小ノイズおよびフロア以下入力_全64バンドが0であること(double magnitude)
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var fftMagnitudes = new double[512];
+        Array.Fill(fftMagnitudes, magnitude);
+
+        // Act
+        var bars = sut.CalculateBars(
+            fftMagnitudes,
+            sampleRate: 44100,
+            barCount: SpectrumCalculator.DEFAULT_BAR_COUNT,
+            sensitivity: 1.65,
+            bassScale: 0.55,
+            midScale: 0.90,
+            trebleScale: 2.90,
+            trebleTiltDb: SpectrumCalculator.DEFAULT_TREBLE_TILT_DB);
+
+        // Assert
+        Assert.Equal(SpectrumCalculator.DEFAULT_BAR_COUNT, bars.Length);
+        Assert.All(bars, val => Assert.Equal(0.0, val));
+    }
+
+    /// <summary>
+    /// 440Hz正弦波相当の単一ピークを入力した際、440Hz帯域のみ立ち上がり、4kHz〜16kHzを含む高域帯域が0.0のままとなることを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_440Hz単一ピーク入力_440Hz帯域のみ立ち上がり高域帯域が0のままであること()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        const int sampleRate = 44100;
+        const int fftLength = 1024;
+        double binWidth = (double)sampleRate / fftLength;
+        var fftMagnitudes = new double[fftLength / 2];
+        int targetBin = (int)Math.Round(440.0 / binWidth); // bin 10 (約430.7Hz)
+        fftMagnitudes[targetBin] = 1.0;
+
+        // Act
+        var bars = sut.CalculateBars(
+            fftMagnitudes,
+            sampleRate,
+            barCount: SpectrumCalculator.DEFAULT_BAR_COUNT,
+            sensitivity: 1.65,
+            bassScale: 0.55,
+            midScale: 0.90,
+            trebleScale: 2.90,
+            trebleTiltDb: SpectrumCalculator.DEFAULT_TREBLE_TILT_DB);
+
+        // Assert
+        Assert.Equal(SpectrumCalculator.DEFAULT_BAR_COUNT, bars.Length);
+
+        double minFreq = SpectrumCalculator.MIN_FREQUENCY_HZ;
+        double maxFreq = Math.Min(SpectrumCalculator.MAX_FREQUENCY_HZ, sampleRate / 2.0);
+        bool hasActive440HzBand = false;
+
+        for (int i = 0; i < bars.Length; i++)
+        {
+            double fStart = minFreq * Math.Pow(maxFreq / minFreq, (double)i / bars.Length);
+            double fEnd = minFreq * Math.Pow(maxFreq / minFreq, (double)(i + 1) / bars.Length);
+            int binStart = Math.Clamp((int)Math.Floor(fStart / binWidth), 0, fftMagnitudes.Length - 1);
+            int binEnd = Math.Clamp((int)Math.Ceiling(fEnd / binWidth), binStart, fftMagnitudes.Length - 1);
+
+            if (targetBin >= binStart && targetBin <= binEnd)
+            {
+                Assert.True(bars[i] > 0.0, $"440Hz帯域バー[{i}] ({fStart:F1}-{fEnd:F1}Hz) が立ち上がること");
+                hasActive440HzBand = true;
+            }
+            else
+            {
+                Assert.Equal(0.0, bars[i]);
+            }
+        }
+
+        Assert.True(hasActive440HzBand);
+    }
+
+    /// <summary>
+    /// ノイズフロア（-65dB）境界ちょうどでは0.0となり、わずかに超えた実信号ビンでは高域チルト補正とスケーリングが適用されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_ノイズフロア境界および直上入力_境界では0で直上ではチルト補正が適用されること()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        const int sampleRate = 44100;
+        const int fftLength = 1024;
+        double binWidth = (double)sampleRate / fftLength;
+        int highBin = (int)Math.Round(16000.0 / binWidth);
+
+        var atFloor = new double[fftLength / 2];
+        atFloor[highBin] = Math.Pow(10.0, -SpectrumCalculator.DB_FLOOR_THRESHOLD / 20.0);
+
+        var aboveFloor = new double[fftLength / 2];
+        aboveFloor[highBin] = Math.Pow(10.0, (-SpectrumCalculator.DB_FLOOR_THRESHOLD + 0.1) / 20.0);
+
+        // Act
+        var barsAtFloor = sut.CalculateBars(atFloor, sampleRate, barCount: SpectrumCalculator.DEFAULT_BAR_COUNT);
+        var barsAboveFloorNoTilt = sut.CalculateBars(aboveFloor, sampleRate, barCount: SpectrumCalculator.DEFAULT_BAR_COUNT, trebleTiltDb: 0.0);
+        var barsAboveFloorWithTilt = sut.CalculateBars(aboveFloor, sampleRate, barCount: SpectrumCalculator.DEFAULT_BAR_COUNT, trebleTiltDb: SpectrumCalculator.DEFAULT_TREBLE_TILT_DB);
+
+        // Assert
+        Assert.All(barsAtFloor, val => Assert.Equal(0.0, val));
+        Assert.Contains(barsAboveFloorWithTilt, val => val > 0.0);
+        for (int i = 0; i < SpectrumCalculator.DEFAULT_BAR_COUNT; i++)
+        {
+            Assert.True(barsAboveFloorWithTilt[i] >= barsAboveFloorNoTilt[i]);
+        }
+    }
 }

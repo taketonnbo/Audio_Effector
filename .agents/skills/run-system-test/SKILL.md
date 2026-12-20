@@ -65,13 +65,19 @@ flowchart TD
    ```powershell
    dotnet build AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build"
    ```
-5. **環境退避・フィクスチャ準備・隔離ビルド `AudioEffector.exe` 起動**:
-   - `<RunId>` を `yyyyMMdd_HHmmss` 形式で決定し、必要に応じ `-GenerateFixtures`（または事前に `-Action GenerateFixtures -Json`）を付けて `Setup` を実行する：
+5. **環境退避・フィクスチャ準備・隔離ビルド `AudioEffector.exe` 起動（2 ステップ）**:
+   - `<RunId>` を `yyyyMMdd_HHmmss` 形式で決定し、`-SkipLaunch` を付けて `Setup` を実行して `%APPDATA%` 退避・クリーン設定配置・フィクスチャ準備のみを行う：
    ```powershell
    $runId = Get-Date -Format "yyyyMMdd_HHmmss"
-   .\tools\system_test_env.ps1 -Action Setup -RunId $runId -BuildConfiguration Debug -GenerateFixtures -Json
+   .\tools\system_test_env.ps1 -Action Setup -RunId $runId -BuildConfiguration Debug -GenerateFixtures -SkipLaunch -Json
    ```
-   - 返却 JSON の `ok: true`、`run_dir`、`evidence_dir`、`test_log_dir`、`launched_pid` を確認する。
+   - 返却 JSON の `ok: true`、`run_dir`、`evidence_dir`、`test_log_dir`、`exe_path`（および `launched_pid: 0`）を確認する。
+     - ※`-SkipLaunch` 指定時は exe 存在チェックがスキップされるため、手順 4 の隔離ビルドが完了し `exe_path` が実在することを前提とする。
+   - 続いて、`windows-mcp` の `App` ツールで隔離ビルド済み `AudioEffector.exe` を起動する（`<exe_dir>` は `exe_path` の親ディレクトリ）：
+   ```text
+   App(mode="launch_executable", executable="<exe_path>", cwd="<exe_dir>")
+   ```
+   - **理由**: `run_command` 経由で `Setup` から起動すると、コマンド終了時のジョブオブジェクト終了に巻き込まれてアプリが自動終了するため、`App(mode="launch_executable")` を使用する。終了時の `-Action Teardown` はプロセス名 `AudioEffector` でも探索して安全終了するため、`launched_pid: 0` でも停止・ログ回収・復元は正常に完了する。
 
 ---
 
@@ -85,6 +91,7 @@ flowchart TD
 2. **操作実行と状態確認**:
    - シナリオ手順（[scenario_template.md](../../../tests/system/templates/scenario_template.md)）に従い、`Click` / `Type` / `Shortcut` / `Scroll` 等で 1 ステップずつ操作し、都度 `Snapshot` で期待する UI 変化・フリーズ有無・レイアウト崩れ有無を確認する。
    - 音源読み込みが必要なシナリオでは、必ず `.agent_logs/system_tests/fixtures/` 配下の固定フィクスチャのみを使用する。
+   - **再生系シナリオ実行時の注意点（曲終了の回避）**: 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_8s.wav`）は再生時間 **8 秒** であり、AI エージェントのターン往復時間（5〜10 秒）で曲終了することがある。スペクトラム・ミニプレイヤー・EQ・歌詞追従など再生中状態の検証では、**最初にリピート ON にする** か、**再生開始〜撮影〜停止を同一バッチで行う** こと。
 3. **原寸 PNG エビデンスの取得・保存**:
    - 各シナリオの撮影ポイントで `Screenshot(display=[<index>], use_annotation=False)` 等を用いてクリーンな画面を撮影し、`.agent_logs/system_tests/<RunId>/evidence/` 配下へ原寸 PNG として保存する。
    - ファイル名規則: `ST-<AREA>-NNN_<2桁連番>_<簡潔な説明>.png`（例: `ST-PL-001_01_created.png`）。

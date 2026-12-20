@@ -1505,7 +1505,7 @@
                                                                         <MultiDataTrigger>
                                                                             <MultiDataTrigger.Conditions>
                                                                                 <Condition Binding="{Binding IsPlaying}" Value="True"/>
-                                                                                <Condition Binding="{Binding DataContext.IsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                                                                <Condition Binding="{Binding IsAudioPlaying}" Value="True"/>
                                                                             </MultiDataTrigger.Conditions>
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </MultiDataTrigger>
@@ -1523,7 +1523,7 @@
                                                                         <MultiDataTrigger>
                                                                             <MultiDataTrigger.Conditions>
                                                                                 <Condition Binding="{Binding IsPlaying}" Value="True"/>
-                                                                                <Condition Binding="{Binding DataContext.IsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+                                                                                <Condition Binding="{Binding IsAudioPlaying}" Value="False"/>
                                                                             </MultiDataTrigger.Conditions>
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </MultiDataTrigger>

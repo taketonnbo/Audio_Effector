@@ -599,7 +599,7 @@
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
 
-                                                        <DataTrigger Binding="{Binding DataContext.IsSelectionMode, ElementName=MainWindowRoot}" Value="True">
+                                                        <DataTrigger Binding="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=False}" Value="True">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsOnDevice}" Value="True">
@@ -607,7 +607,7 @@
                                                             <Setter Property="IsChecked" Value="False"/>
                                                             <Setter Property="Opacity" Value="0.5"/>
                                                         </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.DeviceBrowser.IsTransferring, ElementName=MainWindowRoot}" Value="True">
+                                                        <DataTrigger Binding="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=False}" Value="True">
                                                             <Setter Property="IsEnabled" Value="False"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -1121,7 +1121,7 @@
                                                                         <Setter Property="IsChecked" Value="False"/>
                                                                         <Setter Property="Opacity" Value="0.5"/>
                                                                     </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding DataContext.DeviceBrowser.IsTransferring, ElementName=MainWindowRoot}" Value="True">
+                                                                    <DataTrigger Binding="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=False}" Value="True">
                                                                         <Setter Property="IsEnabled" Value="False"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
