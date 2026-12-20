@@ -1663,6 +1663,31 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 確認ダイアログを表示し、ユーザーが承諾した場合のみ再生履歴を全クリアします。
+    /// 再生履歴が空の場合は確認ダイアログを表示せず無操作とします。
+    /// </summary>
+    public void ClearHistoryWithConfirmation()
+    {
+        if (PlayHistory.Count == 0)
+        {
+            return;
+        }
+
+        bool confirmed = _dialogService.ShowConfirmation(
+            "再生履歴をすべてクリアしますか？",
+            "再生履歴のクリア",
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            isDestructive: true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        ClearHistory();
+    }
+
+    /// <summary>
     /// 再生履歴を全クリアします
     /// </summary>
     public void ClearHistory()
@@ -1694,13 +1719,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     /// <summary>
     /// 選択中のタブ（0: 再生キュー, 1: 履歴）に応じて全クリアを実行します。
-    /// 再生キュータブ選択時は確認ダイアログ経由で全クリアを実行します。
+    /// 再生キュータブ／履歴タブともに確認ダイアログ経由で全クリアを実行します。
     /// </summary>
     public void ClearCurrentTabWithConfirmation()
     {
         if (SelectedQueueTabIndex == 1)
         {
-            ClearHistory();
+            ClearHistoryWithConfirmation();
         }
         else
         {
