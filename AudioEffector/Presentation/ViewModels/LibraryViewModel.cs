@@ -209,6 +209,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 IsOnDevice = existing.IsOnDevice,
                 IsSelected = existing.IsSelected,
                 IsTracksExpanded = existing.IsTracksExpanded,
+                IsTrayFlippedUp = existing.IsTrayFlippedUp,
             };
             _albumItemsById[album.Id] = replacement;
             return replacement;
