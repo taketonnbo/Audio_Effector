@@ -241,6 +241,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0"
                                                Text="よく聴く曲 TOP 10"
+                                               ToolTip="累計再生時間順（同値時は再生回数・最終再生日時・曲名順）"
                                                FontSize="14"
                                                FontWeight="Bold"
                                                Foreground="{DynamicResource TextForegroundBrush}"
@@ -326,15 +327,15 @@
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
 
-                                                    <!-- 再生回数 -->
+                                                    <!-- 累計再生時間 -->
                                                     <TextBlock Grid.Column="3" Grid.Row="0"
-                                                               Text="{Binding PlayCountDisplay}"
+                                                               Text="{Binding TotalListeningTimeDisplay}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextForegroundBrush}"
                                                                VerticalAlignment="Center"/>
 
-                                                    <!-- 再生回数ゲージバー -->
+                                                    <!-- 累計再生時間ゲージバー -->
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
