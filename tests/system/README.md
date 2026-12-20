@@ -25,10 +25,11 @@
    - Windows-MCP によるクリック・入力・ショートカット送信の対象は **`Audio Effector` のメインウィンドウ、ミニプレイヤー、およびその子ダイアログに厳格限定** する。
    - 他アプリケーション、タスクバー、OS システム設定、ブラウザ、エクスプローラー上のユーザー個人フォルダ等への操作は一切禁止する。
 2. **ユーザー環境データ（`%APPDATA%\AudioEffector`）の退避・復元必須**:
-   - テスト実行前に必ず `tools/system_test_env.ps1 -Action Setup` で `%APPDATA%\AudioEffector` を退避し、クリーンなテスト環境で起動する。
+   - テスト実行前に必ず `tools/system_test_env.ps1 -Action Setup`（AI エージェント実行時は `-SkipLaunch` で退避・フィクスチャ準備のみ行い、`windows-mcp` の `App(mode="launch_executable")` で起動）で `%APPDATA%\AudioEffector` を退避し、クリーンなテスト環境で起動する。
    - 正常終了・異常中断を問わず、終了時は必ず `-Action Teardown`（または異常復旧用 `-Action Restore`）を実行してユーザーデータを 1 バイトの欠損・汚染もなく復元する（`CN-APP-INV-004`）。
 3. **ローカル音声ファイルの非破壊**:
    - ユーザーの既存音楽フォルダをテスト対象とせず、テスト専用に自動生成した固定フィクスチャ（`.agent_logs/system_tests/fixtures/`）のみを使用する（`CN-APP-INV-001`）。
+   - 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_8s.wav`）は 8 秒のため、AI エージェントが再生中状態（スペクトラム・ミニプレイヤー・EQ・歌詞追従等）を検証する際は、最初にリピート ON にするか、再生開始〜撮影〜停止を同一バッチで実行する（詳細手順: [run-system-test](../../.agents/skills/run-system-test/SKILL.md)）。
 
 ---
 
