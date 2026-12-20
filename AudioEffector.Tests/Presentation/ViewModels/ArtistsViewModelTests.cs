@@ -905,4 +905,304 @@ public sealed class ArtistsViewModelTests
         Assert.NotNull(sut.SelectedArtist);
         Assert.Equal("Daft Punk", sut.SelectedArtist!.Name);
     }
+
+    /// <summary>
+    /// 複数アーティスト・複数アルバム構成時、ソート確定順（アルバム名昇順→トラック番号昇順→曲名昇順）に従って
+    /// 1始まりの連番が各アーティストのDisplayTracksへ漏れなく割り当てられることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void RefreshArtists_複数アーティスト複数アルバム構成時_ソート確定順で1始まりの連番がDisplayTracksに割り当てられること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        var trackB1 = CreateTrackWithNumber("Beta", "Artist A", "Album 2", 2);
+        var trackA2 = CreateTrackWithNumber("Alpha", "Artist A", "Album 2", 2);
+        var trackA1 = CreateTrackWithNumber("First", "Artist A", "Album 1", 1);
+        var trackC1 = CreateTrackWithNumber("Solo", "Artist B", "Album X", 5);
+
+        // Act
+        library.Tracks.Add(trackB1);
+        library.Tracks.Add(trackA2);
+        library.Tracks.Add(trackA1);
+        library.Tracks.Add(trackC1);
+
+        // Assert
+        var artistA = sut.FilteredArtists.Single(a => a.Name == "Artist A");
+        Assert.Equal(new[] { 1, 2, 3 }, artistA.DisplayTracks.Select(r => r.DisplayNumber).ToArray());
+        Assert.Equal(new[] { "First", "Alpha", "Beta" }, artistA.DisplayTracks.Select(r => r.Track.Title).ToArray());
+        for (int i = 0; i < artistA.Tracks.Count; i++)
+        {
+            Assert.Same(artistA.Tracks[i], artistA.DisplayTracks[i].Track);
+        }
+
+        var artistB = sut.FilteredArtists.Single(a => a.Name == "Artist B");
+        Assert.Single(artistB.DisplayTracks);
+        Assert.Equal(1, artistB.DisplayTracks[0].DisplayNumber);
+        Assert.Equal("Solo", artistB.DisplayTracks[0].Track.Title);
+        Assert.Same(artistB.Tracks[0], artistB.DisplayTracks[0].Track);
+    }
+
+    /// <summary>
+    /// 100曲以上の楽曲を持つアーティストにおいて、DisplayTracksへ3桁の連番まで昇順で漏れなく割り当てられることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void ArtistGroup_100曲以上の楽曲構成時_3桁連番まで昇順で割り当てられること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        const int trackCount = 120;
+        for (int i = 0; i < trackCount; i++)
+        {
+            var track = CreateTrackWithNumber($"Track {i + 1:000}", "Prolific Artist", "Anthology", (uint)(trackCount - i));
+            library.Tracks.Add(track);
+        }
+
+        // Act
+        var artist = sut.FilteredArtists.Single();
+
+        // Assert
+        Assert.Equal(trackCount, artist.DisplayTracks.Count);
+        Assert.Equal(Enumerable.Range(1, trackCount), artist.DisplayTracks.Select(r => r.DisplayNumber));
+        Assert.Equal("Track 120", artist.DisplayTracks[0].Track.Title);
+        Assert.Equal("Track 001", artist.DisplayTracks[trackCount - 1].Track.Title);
+    }
+
+    /// <summary>
+    /// SelectedTrackとSelectedTrackItemが相互に同期され、別アーティストへの切替時に両方nullへリセットされることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void SelectedTrack_SelectedTrackItemとの相互同期とアーティスト切替時リセットが正しく動作すること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        var trackA1 = CreateTrackWithNumber("Song A1", "Artist A", "Album A", 1);
+        var trackA2 = CreateTrackWithNumber("Song A2", "Artist A", "Album A", 2);
+        var trackB1 = CreateTrackWithNumber("Song B1", "Artist B", "Album B", 1);
+        library.Tracks.Add(trackA1);
+        library.Tracks.Add(trackA2);
+        library.Tracks.Add(trackB1);
+        var artistA = sut.FilteredArtists.Single(a => a.Name == "Artist A");
+        var artistB = sut.FilteredArtists.Single(a => a.Name == "Artist B");
+        sut.SelectedArtist = artistA;
+
+        // Act & Assert 1: SelectedTrack -> SelectedTrackItem
+        sut.SelectedTrack = trackA2;
+        Assert.NotNull(sut.SelectedTrackItem);
+        Assert.Equal(2, sut.SelectedTrackItem!.DisplayNumber);
+        Assert.Same(trackA2, sut.SelectedTrackItem.Model);
+
+        // Act & Assert 2: SelectedTrackItem -> SelectedTrack
+        sut.SelectedTrackItem = artistA.DisplayTracks[0];
+        Assert.Same(trackA1, sut.SelectedTrack);
+
+        // Act & Assert 3: アーティスト切替で両方リセット
+        sut.SelectedArtist = artistB;
+        Assert.Null(sut.SelectedTrack);
+        Assert.Null(sut.SelectedTrackItem);
+    }
+
+    /// <summary>
+    /// ArtistsView.xamlのArtistTracksListBoxがAlternationCount=2かつ仮想化4属性を維持し、
+    /// 行番号がDisplayNumberへバインドされ実描画・アーティスト切替後も正しい連番・ゼブラ背景・エラー0件であることを検証します。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public void ArtistsView_ArtistTracksListBoxの仮想化と連番定義_AlternationCountが2でDisplayNumberへバインドされエラーが0件であること()
+    {
+        // Arrange & Assert (XAML 静的構造検証)
+        var xamlPath = FindRepositoryFile("AudioEffector", "Presentation", "Views", "ArtistsView.xaml");
+        var doc = System.Xml.Linq.XDocument.Load(xamlPath);
+        var tracksListBoxElement = doc.Descendants()
+            .Single(e => e.Name.LocalName == "ListBox" &&
+                string.Equals((string?)e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value, "ArtistTracksListBox", StringComparison.Ordinal));
+
+        Assert.Equal("{Binding SelectedArtist.DisplayTracks}", (string?)tracksListBoxElement.Attribute("ItemsSource"));
+        Assert.Equal("2", (string?)tracksListBoxElement.Attribute("AlternationCount"));
+        Assert.Equal("True", (string?)tracksListBoxElement.Attribute("ScrollViewer.CanContentScroll"));
+        Assert.Equal("True", (string?)tracksListBoxElement.Attribute("VirtualizingPanel.IsVirtualizing"));
+        Assert.Equal("Recycling", (string?)tracksListBoxElement.Attribute("VirtualizingPanel.VirtualizationMode"));
+        Assert.Equal("Pixel", (string?)tracksListBoxElement.Attribute("VirtualizingPanel.ScrollUnit"));
+
+        var columnDefs = tracksListBoxElement.Descendants()
+            .Where(e => e.Name.LocalName == "ColumnDefinition")
+            .ToList();
+        Assert.Equal("Auto", (string?)columnDefs[0].Attribute("Width"));
+        Assert.Equal("32", (string?)columnDefs[0].Attribute("MinWidth"));
+
+        var indexTextBlockElement = tracksListBoxElement.Descendants()
+            .First(e => e.Name.LocalName == "TextBlock" && string.Equals((string?)e.Attribute("Grid.Column"), "0", StringComparison.Ordinal));
+        var indexTextBinding = (string?)indexTextBlockElement.Attribute("Text") ?? string.Empty;
+        Assert.Equal("{Binding DisplayNumber}", indexTextBinding);
+        Assert.DoesNotContain("AlternationIndex", indexTextBinding, StringComparison.Ordinal);
+        Assert.DoesNotContain("IndexConverter", indexTextBinding, StringComparison.Ordinal);
+
+        var menuItems = tracksListBoxElement.Descendants()
+            .Where(e => e.Name.LocalName == "MenuItem")
+            .ToList();
+        Assert.Equal(8, menuItems.Count);
+        Assert.All(menuItems, item => Assert.Equal("{Binding Track}", (string?)item.Attribute("CommandParameter")));
+
+        // Arrange & Act & Assert (実 WPF 描画・アーティスト切替・ゼブラ背景検証)
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            System.Threading.SynchronizationContext.SetSynchronizationContext(
+                new System.Windows.Threading.DispatcherSynchronizationContext(
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher));
+
+            var (viewModel, library, _) = CreateSut(TimeSpan.Zero);
+            using var _lib = library;
+            using var _vm = viewModel;
+            for (int i = 1; i <= 120; i++)
+            {
+                var track = CreateTrackWithNumber($"Long Track {i:000}", "Alpha Artist", "Collection", (uint)i);
+                track.Relocate(default);
+                library.Tracks.Add(track);
+            }
+
+            for (int i = 1; i <= 6; i++)
+            {
+                var track = CreateTrackWithNumber($"Short Track {i:00}", "Beta Artist", "EP", (uint)i);
+                track.Relocate(default);
+                library.Tracks.Add(track);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var view = new ArtistsView();
+            view.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            });
+            view.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            });
+            view.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml")
+            });
+            view.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            });
+            view.Resources["BoolToVis"] = new BoolToVisConverter();
+            view.Resources["IndexConverter"] = new IndexConverter();
+            view.DataContext = viewModel;
+
+            var hostWindow = new Window
+            {
+                Content = view,
+                Width = 900,
+                Height = 600,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -10000,
+                Top = -10000,
+            };
+
+            try
+            {
+                hostWindow.Show();
+                WpfStaTestHelper.FlushDispatcher();
+                view.UpdateLayout();
+
+                var listBox = Assert.IsType<System.Windows.Controls.ListBox>(view.FindName("ArtistTracksListBox"));
+                Assert.Equal(2, listBox.AlternationCount);
+
+                // 長いリストから短いリストへ切替、さらに戻してコンテナ再利用を誘発
+                var alpha = viewModel.FilteredArtists.Single(a => a.Name == "Alpha Artist");
+                var beta = viewModel.FilteredArtists.Single(a => a.Name == "Beta Artist");
+                viewModel.SelectedArtist = alpha;
+                WpfStaTestHelper.FlushDispatcher();
+                view.UpdateLayout();
+                viewModel.SelectedArtist = beta;
+                WpfStaTestHelper.FlushDispatcher();
+                view.UpdateLayout();
+
+                Assert.Equal(6, listBox.Items.Count);
+                var zebraBrush = view.TryFindResource("ZebraOddBackgroundBrush");
+                Assert.NotNull(zebraBrush);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    var container = Assert.IsType<System.Windows.Controls.ListBoxItem>(
+                        listBox.ItemContainerGenerator.ContainerFromIndex(i));
+                    var displayedNumber = FindFirstTextBlockText(container);
+                    Assert.Equal((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), displayedNumber);
+
+                    var rootBorder = Assert.IsType<System.Windows.Controls.Border>(
+                        container.Template.FindName("RootBorder", container));
+                    Assert.Equal(i % 2, System.Windows.Controls.ItemsControl.GetAlternationIndex(container));
+                    if (i % 2 == 1)
+                    {
+                        Assert.Same(zebraBrush, rootBorder.Background);
+                    }
+                    else
+                    {
+                        Assert.NotSame(zebraBrush, rootBorder.Background);
+                    }
+                }
+
+                // 再び 120 曲アーティストへ戻しても先頭行番号が 1, 2, 3, 4 であること
+                viewModel.SelectedArtist = alpha;
+                WpfStaTestHelper.FlushDispatcher();
+                view.UpdateLayout();
+                for (int i = 0; i < 4; i++)
+                {
+                    var container = Assert.IsType<System.Windows.Controls.ListBoxItem>(
+                        listBox.ItemContainerGenerator.ContainerFromIndex(i));
+                    Assert.Equal(
+                        (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FindFirstTextBlockText(container));
+                }
+
+                Assert.False(listener.HasErrors, $"ArtistsView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+                Assert.Equal(0, listener.ErrorCount);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    private static Track CreateTrackWithNumber(string title, string artist, string album, uint trackNumber, uint year = 2020)
+    {
+        return new Track
+        {
+            FilePath = $@"C:\music\{artist}\{album}\{title}.flac",
+            Title = title,
+            Artist = artist,
+            Album = album,
+            TrackNumber = trackNumber,
+            Year = year,
+            Duration = TimeSpan.FromMinutes(3),
+        };
+    }
+
+    private static string FindRepositoryFile(params string[] relativeSegments)
+    {
+        var current = AppDomain.CurrentDomain.BaseDirectory;
+        while (!string.IsNullOrEmpty(current))
+        {
+            var candidate = System.IO.Path.Combine(new[] { current }.Concat(relativeSegments).ToArray());
+            if (System.IO.File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            current = System.IO.Directory.GetParent(current)?.FullName;
+        }
+
+        throw new System.IO.FileNotFoundException($"リポジトリ内ファイルが見つかりません: {string.Join('/', relativeSegments)}");
+    }
 }
