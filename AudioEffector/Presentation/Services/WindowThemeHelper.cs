@@ -72,7 +72,7 @@ public static class WindowThemeHelper
             return false;
         }
 
-        // window を強参照キャプチャしない静的ラムダを渡し、未クローズ破棄時の GC 回収を妨げない
+        // window を強参照キャプチャしない静的メソッドを渡し、未クローズ破棄時の GC 回収を妨げない
         var subscription = new TitleBarThemeSubscription(
             window,
             effectiveThemeProvider,
@@ -80,7 +80,7 @@ public static class WindowThemeHelper
             unsubscribeThemeChanged,
             handleProvider,
             dwmAttributeSetter,
-            static w => Subscriptions.Remove(w),
+            RemoveSubscription,
             themeResolver);
 
         Subscriptions.Add(window, subscription);
@@ -238,6 +238,11 @@ public static class WindowThemeHelper
         {
             return false;
         }
+    }
+
+    private static void RemoveSubscription(Window window)
+    {
+        _ = Subscriptions.Remove(window);
     }
 
     private static IntPtr GetWindowHandle(Window window)
