@@ -1066,10 +1066,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                             RemovedCount: 0,
                             UpdatedCount: 0,
                             TotalTrackCount: Tracks.Count,
-                            TotalAlbumCount: Albums.Count);
+                            TotalAlbumCount: Albums.Count,
+                            SkippedEmptyFileCount: plan.SkippedEmptyFileCount);
                         LastSyncResult = syncResult;
                         InvalidateOfflineFavoriteTracksCache();
                         LibrarySynced?.Invoke(syncResult);
+                        if (syncResult.SkippedEmptyFileCount > 0)
+                        {
+                            NotifyLibrarySyncResult(syncResult);
+                        }
                     });
                     return;
                 }
@@ -1239,7 +1244,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         RemovedCount: plan.RemovedTracks.Count,
                         UpdatedCount: updatedCount,
                         TotalTrackCount: Tracks.Count,
-                        TotalAlbumCount: Albums.Count);
+                        TotalAlbumCount: Albums.Count,
+                        SkippedEmptyFileCount: plan.SkippedEmptyFileCount);
                     LastSyncResult = syncResult;
                     InvalidateOfflineFavoriteTracksCache();
                     LibrarySynced?.Invoke(syncResult);
@@ -2284,7 +2290,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var parts = new List<string>(3);
+        var parts = new List<string>(4);
         if (syncResult.AddedCount > 0)
         {
             parts.Add($"新規 {syncResult.AddedCount} 曲");
@@ -2300,9 +2306,22 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             parts.Add($"削除 {syncResult.RemovedCount} 曲");
         }
 
+        string skipMessage = syncResult.SkippedEmptyFileCount > 0
+            ? $"空ファイル {syncResult.SkippedEmptyFileCount} 件をスキップしました"
+            : string.Empty;
+
         if (parts.Count > 0)
         {
+            if (skipMessage.Length > 0)
+            {
+                parts.Add(skipMessage);
+            }
+
             _toastService.ShowSuccess($"ライブラリスキャン完了（{string.Join(" / ", parts)}）");
+        }
+        else if (skipMessage.Length > 0)
+        {
+            _toastService.ShowInfo($"ライブラリスキャン完了（全 {syncResult.TotalTrackCount} 曲・変更なし / {skipMessage}）");
         }
         else
         {
@@ -3037,9 +3056,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 /// <param name="UpdatedCount">メタデータ再解析により更新された楽曲数</param>
 /// <param name="TotalTrackCount">同期完了後の総楽曲数</param>
 /// <param name="TotalAlbumCount">同期完了後の総アルバム数</param>
+/// <param name="SkippedEmptyFileCount">スキャン時にスキップした 0 バイト空ファイルの件数</param>
 public sealed record LibrarySyncResult(
     int AddedCount,
     int RemovedCount,
     int UpdatedCount,
     int TotalTrackCount,
-    int TotalAlbumCount);
+    int TotalAlbumCount,
+    int SkippedEmptyFileCount = 0);
