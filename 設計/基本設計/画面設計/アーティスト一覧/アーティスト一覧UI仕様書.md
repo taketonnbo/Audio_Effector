@@ -57,7 +57,7 @@
 - **右ペイン（選択アーティスト詳細）**:
   - **詳細ヘッダー**: `56×56px` 円形アバター（`NeonCyanBrush` 枠線）、アーティスト名（`18pt / Bold`）、サマリー、「▶ すべて再生」（`PrimaryButtonStyle`）、「シャッフル」（`SecondaryButtonStyle`）。
   - **所属アルバム横リスト**: 幅 `180px`・角丸 `6px` のボタンカード（`40×40px` 角丸 `4px` ジャケット＋タイトル＋曲数）。`AlbumCard` 内の `StateOverlay`（角丸 `5px`・`IsHitTestVisible="False"`）により、ホバー時に `StateHoverOverlayBrush` と枠線 `NeonCyanBrush`、押下時に `StatePressedOverlayBrush` を重ね掛けする。
-  - **所属楽曲リスト（`ArtistTracksListBox`）**: 連番（`AlternationIndex` 基準）、お気に入りトグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アルバム名、再生時間。
+  - **所属楽曲リスト（`ArtistTracksListBox`）**: 連番（`ArtistGroup.DisplayTracks` の `AllSongsTrackItem.DisplayNumber` による 1 始まり連番、列幅 `Auto` / `MinWidth="32"`）、お気に入りトグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アルバム名、再生時間。`AlternationCount="2"` と `StandardListBoxItemStyle` により偶数行のゼブラ背景を交互適用する。
 - **空状態（Empty State）**: 表示対象アーティストが 0 件のとき「表示するアーティストがありません」および案内文言を表示する。
 
 ## 6. インタラクション
