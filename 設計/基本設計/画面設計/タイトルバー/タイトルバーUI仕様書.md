@@ -42,6 +42,7 @@
 - **共通コントロールスタイル**:
   - `TitleBarResources.xaml`: `TitleBarButtonStyle` / `TitleBarMinimizeButtonStyle` / `TitleBarMaximizeButtonStyle` / `TitleBarCloseButtonStyle`、`TitleBarIconButtonStyle` / `TitleBarIconToggleButtonStyle`、`TitleBarStatusChipToggleButtonStyle`、`TitleBarCommandCenterTriggerStyle`、`TitleBarDropdownBorderStyle`、`TitleBarMenuStyle` / `TitleBarMenuItemStyle` / `TitleBarMenuSeparatorStyle`。
   - `CommonControlStyles.xaml`: `FormatBadgeBorderStyle`（`Ctrl+K` ヒントバッジ）。
+- **アイコン・ロゴアセット**: アプリロゴは透過マルチサイズ `Audio_Effector_icon_1.0.1.ico`（`256..16px`）、各種ベクターアイコンは `Presentation/Themes/Icons.xaml`（`IconPushPin`, `IconSearch`, `IconRefresh`, `IconLeftPanelOpen`, `IconLeftPanelClose`, `IconBottomPanelOpen`, `IconRightPanelOpen`, `IconPlaylistPlay`, `IconCropSquare`, `IconFilterNone`, `IconClose`, `IconCheck`, `IconChevronRight`）を参照する。
 
 ## 5. 構成要素と状態表現
 

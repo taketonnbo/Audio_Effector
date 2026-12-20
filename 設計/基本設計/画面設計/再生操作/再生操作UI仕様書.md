@@ -51,6 +51,7 @@
   - `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：上部バー・右側拡大 Player Pod・右側拡大大判アルバムアートオーバーレイ・右側コンパクトの全 4 箇所の再生／一時停止ボタンへ `{DynamicResource}` 適用）。
   - `NeonSliderStyle`（`MainWindow.xaml` 定義：ヒット領域 `MinHeight="18"`, レール高 `4px`, つまみヒット `16×16px`・視覚径 通常 `10px` / ホバー・ドラッグ時 `12px`, `IsMoveToPointEnabled="True"`）。
   - `FormatBadgeBorderStyle`（右側プレイヤーの音質ラベルバッジ）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から再生バー・Quick Actions 用の `IconPlayArrow`, `IconPause`, `IconSkipPrevious`, `IconSkipNext`, `IconShuffle`, `IconRepeat`, `IconVolumeUp`, `IconVolumeOff`, `IconFormatListBulleted`, `IconAdd`, `IconStar`（未登録）, `IconStarFilled`（登録済）, `IconMusicNote` を参照する（再生ボタン外周スピナー円弧は `StrokeThickness="2.5"` の自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 

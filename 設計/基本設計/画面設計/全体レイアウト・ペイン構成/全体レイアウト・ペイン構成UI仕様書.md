@@ -86,6 +86,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `FormatBadgeBorderStyle`（音質ラベルバッジ）
   - `NeonSliderStyle`（上部コンパクトプレイヤー・右側最大化／コンパクトシークバー）
   - `AlbumArtDropShadowEffect` / `CardDropShadowEffect`（右側アートベゼル・Player Pod・収録曲カード）
+- **アイコン・背景アセット**: ウィンドウアイコンは `Audio_Effector_icon_1.0.1.ico`、既定カバー／フォールバック背景は `default_now_playing_bg.png`（`1152×864`）を使用する。ペイン／タブ操作アイコンは `Presentation/Themes/Icons.xaml`（`IconDescription`, `IconInsertChart`, `IconLabel`, `IconFullscreenExit` 等）を参照する（右パネル開閉シェブロンと拡大縮小対角矢印は整数グリッド自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 

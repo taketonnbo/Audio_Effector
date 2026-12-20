@@ -11,6 +11,7 @@ Release_vXX.zipファイルをダウンロードしてください。
 - NAudio (MIT License)
 - MediaDevices (MIT License)
 - TagLibSharp (LGPL-2.1)
+- Google Material Symbols (Apache License 2.0)
 
 ## ドキュメント
 

@@ -54,6 +54,7 @@
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（キュー行 `ItemBorder`・履歴行 `HistoryItemBorder` 内 `StateOverlay` のホバー重ね掛け、および `IconButtonStyle` のヘッダー・削除ボタン状態表現）
   - `ControlBackgroundHighlightBrush`（空予約キュードロップゾーンのドラッグオーバー強調）
 - **共通コントロールスタイル**: `SurfacePanelBorderStyle`、`IconButtonStyle`（ヘッダークリア／閉じるボタン、キュー行・履歴行の削除ボタン）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconDragIndicator`, `IconClose`, `IconFormatListBulleted`, `IconDelete`, `IconMusicNote`, `IconSchedule` を参照する。
 
 ## 5. 構成要素と状態表現
 

@@ -360,7 +360,7 @@
                                         </TextBlock>
                                     </ToolTip>
                                 </Button.ToolTip>
-                                <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H15V18H3V16Z"
+                                <Path Data="{DynamicResource IconFormatListBulleted}"
                                       Width="13" Height="13" Stretch="Uniform"
                                       HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
@@ -660,7 +660,7 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H15V18H3V16Z"
+                                <Path Data="{DynamicResource IconFormatListBulleted}"
                                       Fill="{DynamicResource NeonCyanBrush}"
                                       Width="12" Height="12" Stretch="Uniform"
                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -680,7 +680,7 @@
                                         Width="22" Height="22" Margin="0,0,2,0"
                                         ToolTip="再生キューをすべてクリア"
                                         AutomationProperties.Name="再生キューをすべてクリア">
-                                    <Path Data="M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z"
+                                    <Path Data="{DynamicResource IconDelete}"
                                           Fill="{DynamicResource MutedTextForegroundBrush}"
                                           Width="12" Height="12" Stretch="Uniform"/>
                                 </Button>
@@ -689,7 +689,7 @@
                                         Width="22" Height="22"
                                         ToolTip="再生キューを閉じる"
                                         AutomationProperties.Name="再生キューを閉じる">
-                                    <Path Data="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z"
+                                    <Path Data="{DynamicResource IconKeyboardArrowUp}"
                                           Fill="{DynamicResource TextForegroundBrush}"
                                           Width="12" Height="12" Stretch="Uniform"/>
                                 </Button>
@@ -781,7 +781,7 @@
                                                     Width="24" Height="24" Margin="0,0,6,0"
                                                     ToolTip="再生"
                                                     AutomationProperties.Name="再生">
-                                                <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                <Path Data="{DynamicResource IconPlayArrow}"
                                                       Fill="{DynamicResource NeonCyanBrush}"
                                                       Width="10" Height="10" Stretch="Uniform"/>
                                             </Button>
@@ -822,7 +822,7 @@
                                                     Width="22" Height="22" Margin="4,0,0,0"
                                                     ToolTip="キューから削除"
                                                     AutomationProperties.Name="キューから削除">
-                                                <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                                                <Path Data="{DynamicResource IconClose}"
                                                       Fill="{DynamicResource MutedTextForegroundBrush}"
                                                       Width="9" Height="9" Stretch="Uniform"/>
                                             </Button>

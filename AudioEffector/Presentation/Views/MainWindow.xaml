@@ -320,7 +320,7 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Grid Background="Transparent">
-                                        <Path Data="M10.59,9.17L5.41,4L4,5.41L9.17,10.58L10.59,9.17M14.5,4L16.54,6.04L4,18.59L5.41,20L17.96,7.46L20,9.5V4M14.83,13.41L13.42,14.83L16.55,17.96L14.5,20H20V14.5L17.96,16.54" 
+                                        <Path Data="{DynamicResource IconShuffle}" 
                                               Stretch="Uniform" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path.Style>
                                                 <Style TargetType="Path">
@@ -339,7 +339,7 @@
                         </ToggleButton>
                         
                         <Button Command="{Binding PreviousCommand}" Width="24" Height="24" Margin="0,0,15,0">
-                            <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
+                            <Path Data="{DynamicResource IconSkipPrevious}" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
                         </Button>
                         <Button x:Name="TopBarPlayPauseButton"
                                 Command="{Binding TogglePlayPauseCommand}"
@@ -349,14 +349,14 @@
                                 Margin="0,0,15,0"
                                 ToolTip="Play/Pause"/>
                         <Button Command="{Binding NextCommand}" Width="24" Height="24" Margin="0,0,15,0">
-                            <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
+                            <Path Data="{DynamicResource IconSkipNext}" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
                         </Button>
                         <!-- Repeat Button (Top Bar) -->
                         <ToggleButton Command="{Binding ToggleRepeatCommand}" IsChecked="{Binding IsAlbumRepeat, Mode=OneWay}" Width="24" Height="24" Background="Transparent" BorderThickness="0" Margin="0,0,15,0" ToolTip="Repeat">
                              <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Grid Background="Transparent">
-                                        <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Path Data="{DynamicResource IconRepeat}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path.Style>
                                                 <Style TargetType="Path">
                                                     <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
@@ -374,7 +374,7 @@
                         </ToggleButton>
 
                         <Button Command="{Binding TogglePlayQueuePanelCommand}" ToolTip="Play Queue" Background="Transparent" BorderThickness="0" Width="16" Height="16">
-                            <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
+                            <Path Data="{DynamicResource IconFormatListBulleted}" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
                         </Button>
                     </StackPanel>
 
@@ -401,14 +401,14 @@
                                 <Style TargetType="ContentControl">
                                     <Setter Property="Content">
                                         <Setter.Value>
-                                            <Path Data="M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
+                                            <Path Data="{DynamicResource IconVolumeUp}" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
                                         </Setter.Value>
                                     </Setter>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsMuted}" Value="True">
                                             <Setter Property="Content">
                                                 <Setter.Value>
-                                                    <Path Data="M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z" Fill="{DynamicResource MutedTextForegroundBrush}" Stretch="Uniform"/>
+                                                    <Path Data="{DynamicResource IconVolumeOff}" Fill="{DynamicResource MutedTextForegroundBrush}" Stretch="Uniform"/>
                                                 </Setter.Value>
                                             </Setter>
                                         </DataTrigger>
@@ -1143,7 +1143,7 @@
                                                     ToolTip="歌詞を表示"
                                                     AutomationProperties.Name="歌詞を表示">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                    <Path Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M16,18H8V16H16V18M16,14H8V12H16V14M13,9V3.5L18.5,9H13Z"
+                                                    <Path Data="{DynamicResource IconDescription}"
                                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                           Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                                     <TextBlock Text="歌詞" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1159,7 +1159,7 @@
                                                     ToolTip="リスニング統計を表示"
                                                     AutomationProperties.Name="リスニング統計を表示">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                    <Path Data="M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z"
+                                                    <Path Data="{DynamicResource IconInsertChart}"
                                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                           Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                                     <TextBlock Text="統計" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1175,7 +1175,7 @@
                                                     ToolTip="スマートタグを表示"
                                                     AutomationProperties.Name="スマートタグを表示">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                    <Path Data="M5.5,7A1.5,1.5 0 0,1 4,5.5A1.5,1.5 0 0,1 5.5,4A1.5,1.5 0 0,1 7,5.5A1.5,1.5 0 0,1 5.5,7M21.41,11.58L12.41,2.58C12.05,2.22 11.55,2 11,2H4C2.89,2 2,2.89 2,4V11C2,11.55 2.22,12.05 2.59,12.41L11.58,21.41C11.95,21.77 12.45,22 13,22C13.55,22 14.05,21.77 14.41,21.41L21.41,14.41C21.78,14.05 22,13.55 22,13C22,12.45 21.77,11.94 21.41,11.58Z"
+                                                    <Path Data="{DynamicResource IconLabel}"
                                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                           Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                                     <TextBlock Text="タグ" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1226,21 +1226,22 @@
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,14">
                                     <!-- Play Queue -->
                                     <Button Command="{Binding TogglePlayQueuePanelCommand}" Margin="0,0,10,0" ToolTip="Play Queue" Background="Transparent" BorderThickness="0" Width="18" Height="18">
-                                        <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource MutedTextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
+                                        <Path Data="{DynamicResource IconFormatListBulleted}" Fill="{DynamicResource MutedTextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
                                     </Button>
                                     <!-- Add to Playlist -->
                                     <Button Command="{Binding Playlist.ShowAddToPlaylistDialogCommand}" CommandParameter="{Binding CurrentTrack}" Margin="0,0,10,0" Background="Transparent" BorderThickness="0" ToolTip="Add to Playlist">
-                                        <Path Data="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6V13z" Fill="{DynamicResource MutedTextForegroundBrush}" Width="14" Height="14" Stretch="Uniform"/>
+                                        <Path Data="{DynamicResource IconAdd}" Fill="{DynamicResource MutedTextForegroundBrush}" Width="14" Height="14" Stretch="Uniform"/>
                                     </Button>
                                     <!-- Favorite -->
                                     <Button Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding CurrentTrack}" Background="Transparent" BorderThickness="0" ToolTip="お気に入り切り替え">
-                                        <Path Data="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"
-                                              Width="14" Height="14" Stretch="Uniform">
+                                        <Path Width="14" Height="14" Stretch="Uniform">
                                             <Path.Style>
                                                 <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="{DynamicResource IconStar}"/>
                                                     <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite}" Value="True">
+                                                            <Setter Property="Data" Value="{DynamicResource IconStarFilled}"/>
                                                             <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -1257,7 +1258,7 @@
                                         <ToggleButton.Template>
                                             <ControlTemplate TargetType="ToggleButton">
                                                 <Grid Background="Transparent">
-                                                    <Path Data="M10.59,9.17L5.41,4L4,5.41L9.17,10.58L10.59,9.17M14.5,4L16.54,6.04L4,18.59L5.41,20L17.96,7.46L20,9.5V4M14.83,13.41L13.42,14.83L16.55,17.96L14.5,20H20V14.5L17.96,16.54" 
+                                                    <Path Data="{DynamicResource IconShuffle}" 
                                                           Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <Path.Style>
                                                             <Style TargetType="Path">
@@ -1277,7 +1278,7 @@
 
                                     <!-- Prev -->
                                     <Button Command="{Binding PreviousCommand}" Margin="0,0,16,0" ToolTip="Previous" Background="Transparent" BorderThickness="0">
-                                        <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
+                                        <Path Data="{DynamicResource IconSkipPrevious}" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
                                     </Button>
                                     
                                     <!-- Play/Pause (Enhanced Prominent Circle Accent Button: 48x48px) -->
@@ -1291,7 +1292,7 @@
 
                                     <!-- Next -->
                                     <Button Command="{Binding NextCommand}" Margin="0,0,16,0" ToolTip="Next" Background="Transparent" BorderThickness="0">
-                                        <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
+                                        <Path Data="{DynamicResource IconSkipNext}" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
                                     </Button>
 
                                     <!-- Repeat -->
@@ -1299,7 +1300,7 @@
                                          <ToggleButton.Template>
                                             <ControlTemplate TargetType="ToggleButton">
                                                 <Grid Background="Transparent">
-                                                    <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="14" Height="14">
+                                                    <Path Data="{DynamicResource IconRepeat}" Stretch="Uniform" Width="14" Height="14">
                                                         <Path.Style>
                                                             <Style TargetType="Path">
                                                                 <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
@@ -1388,7 +1389,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </StackPanel.Style>
-                                    <Path Data="M12,3V13.55A4,4 0 1,0 14,17V7H18V3H12Z" Fill="{DynamicResource MutedTextForegroundBrush}" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Opacity="0.4" Margin="0,0,0,10"/>
+                                    <Path Data="{DynamicResource IconMusicNote}" Fill="{DynamicResource MutedTextForegroundBrush}" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Opacity="0.4" Margin="0,0,0,10"/>
                                     <TextBlock Text="プレイリストは空です" FontSize="13" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center"/>
                                 </StackPanel>
 
@@ -1497,7 +1498,7 @@
                                                         </TextBlock>
 
                                                         <!-- Playing Indicator (Triangle ▶, 再生中のみ表示) -->
-                                                        <Path Grid.Column="0" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <Path Grid.Column="0" Data="{DynamicResource IconPlayArrow}" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                             <Path.Style>
                                                                 <Style TargetType="Path">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -1515,7 +1516,7 @@
                                                         </Path>
 
                                                         <!-- Paused Indicator (Pause Bars ⏸, 一時停止中のみ表示) -->
-                                                        <Path Grid.Column="0" Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <Path Grid.Column="0" Data="{DynamicResource IconPause}" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                             <Path.Style>
                                                                 <Style TargetType="Path">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -1626,7 +1627,7 @@
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Grid Background="Transparent">
-                                            <Path Data="M10.59,9.17L5.41,4L4,5.41L9.17,10.58L10.59,9.17M14.5,4L16.54,6.04L4,18.59L5.41,20L17.96,7.46L20,9.5V4M14.83,13.41L13.42,14.83L16.55,17.96L14.5,20H20V14.5L17.96,16.54" 
+                                            <Path Data="{DynamicResource IconShuffle}" 
                                                   Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                 <Path.Style>
                                                     <Style TargetType="Path">
@@ -1645,7 +1646,7 @@
                             </ToggleButton>
 
                             <Button Command="{Binding PreviousCommand}" Margin="0,0,8,0" ToolTip="Previous" Background="Transparent" BorderThickness="0">
-                                <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
+                                <Path Data="{DynamicResource IconSkipPrevious}" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
                             </Button>
                             
                             <Button x:Name="CompactPlayPauseButton"
@@ -1661,14 +1662,14 @@
                                     ToolTip="Play/Pause"/>
 
                             <Button Command="{Binding NextCommand}" Margin="0,0,8,0" ToolTip="Next" Background="Transparent" BorderThickness="0">
-                                <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
+                                <Path Data="{DynamicResource IconSkipNext}" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
                             </Button>
 
                             <ToggleButton Command="{Binding ToggleRepeatCommand}" IsChecked="{Binding IsAlbumRepeat, Mode=OneWay}" Width="14" Height="14" Margin="0,0,8,0" Background="Transparent" BorderThickness="0" ToolTip="Repeat">
                                  <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Grid Background="Transparent">
-                                            <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="13" Height="13">
+                                            <Path Data="{DynamicResource IconRepeat}" Stretch="Uniform" Width="13" Height="13">
                                                 <Path.Style>
                                                     <Style TargetType="Path">
                                                         <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
@@ -1686,7 +1687,7 @@
                             </ToggleButton>
                             
                             <Button Command="{Binding TogglePlayQueuePanelCommand}" ToolTip="Play Queue" Background="Transparent" BorderThickness="0" Width="14" Height="14">
-                                <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
+                                <Path Data="{DynamicResource IconFormatListBulleted}" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
                             </Button>
                         </StackPanel>
 
@@ -1713,16 +1714,17 @@
                         <!-- Right Group: Fav & Add -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Command="{Binding Playlist.ShowAddToPlaylistDialogCommand}" CommandParameter="{Binding CurrentTrack}" Margin="0,0,8,0" Background="Transparent" BorderThickness="0" ToolTip="Add to Playlist">
-                                <Path Data="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6V13z" Fill="{DynamicResource MutedTextForegroundBrush}" Width="14" Height="14" Stretch="Uniform"/>
+                                <Path Data="{DynamicResource IconAdd}" Fill="{DynamicResource MutedTextForegroundBrush}" Width="14" Height="14" Stretch="Uniform"/>
                             </Button>
                             <Button Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding CurrentTrack}" Background="Transparent" BorderThickness="0" ToolTip="お気に入り切り替え">
-                                <Path Data="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z"
-                                      Width="14" Height="14" Stretch="Uniform">
+                                <Path Width="14" Height="14" Stretch="Uniform">
                                     <Path.Style>
                                         <Style TargetType="Path">
+                                            <Setter Property="Data" Value="{DynamicResource IconStar}"/>
                                             <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite}" Value="True">
+                                                    <Setter Property="Data" Value="{DynamicResource IconStarFilled}"/>
                                                     <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -1887,7 +1889,7 @@
                 </Style>
             </Button.Style>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Path Data="M5,16 H8 V19 H10 V14 H5 V16 Z M8,8 H5 V10 H10 V5 H8 V8 Z M14,19 H16 V16 H19 V14 H14 V19 Z M16,8 V5 H14 V10 H19 V8 H16 Z"
+                <Path Data="{DynamicResource IconFullscreenExit}"
                       Width="12"
                       Height="12"
                       Stretch="Uniform"

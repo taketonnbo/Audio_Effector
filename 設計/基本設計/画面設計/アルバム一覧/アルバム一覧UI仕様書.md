@@ -71,6 +71,7 @@
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush`（アルバム名・アーティスト名・サマリー・補足情報）
 - **共通コントロールスタイル**:
   - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）を参照する。
 
 ## 5. 構成要素と状態表現
 

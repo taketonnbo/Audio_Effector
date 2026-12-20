@@ -278,7 +278,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="10">
                             <Path x:Name="ChevronIcon"
-                                  Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"
+                                  Data="{DynamicResource IconKeyboardArrowDown}"
                                   Fill="{DynamicResource TextForegroundBrush}"
                                   Stretch="Uniform"
                                   Width="10" Height="10"
@@ -346,7 +346,7 @@
                                 CornerRadius="10">
                             <!-- 三点リーダーアイコン（通常時: 白 / ホバー時: 水色ハイライト） -->
                             <Path x:Name="DotsIcon"
-                                  Data="M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z"
+                                  Data="{DynamicResource IconMoreHoriz}"
                                   Fill="{DynamicResource TextForegroundBrush}"
                                   Stretch="Uniform"
                                   Width="11" Height="11"
@@ -442,10 +442,10 @@
                         <Path Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="10" Height="10">
                             <Path.Style>
                                 <Style TargetType="Path">
-                                    <Setter Property="Data" Value="M7,10L12,15L17,10H7Z"/>
+                                    <Setter Property="Data" Value="{DynamicResource IconArrowDropDown}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsAscending}" Value="True">
-                                            <Setter Property="Data" Value="M7,14L12,9L17,14H7Z"/>
+                                            <Setter Property="Data" Value="{DynamicResource IconArrowDropUp}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -461,7 +461,7 @@
                             Padding="0"
                             ToolTip="グリッド表示に切り替え"
                             Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
-                        <Path Data="M4,4H8V8H4V4M10,4H14V8H10V4M16,4H20V8H16V4M4,10H8V14H4V10M10,10H14V14H10V10M16,10H20V14H16V10M4,16H8V20H4V16M10,16H14V20H10V16M16,16H20V20H16V16"
+                        <Path Data="{DynamicResource IconGridView}"
                               Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
                     </Button>
                     <Button x:Name="ToggleToListViewButton"
@@ -472,7 +472,7 @@
                             Padding="0"
                             ToolTip="リスト表示に切り替え"
                             Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}}">
-                        <Path Data="M4,5H20V19H4V5M4,5H20V7H4V5M4,9H20V11H4V9M4,13H20V15H4V13M4,17H20V19H4V17"
+                        <Path Data="{DynamicResource IconViewList}"
                               Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
                     </Button>
                 </StackPanel>
@@ -646,12 +646,12 @@
                                                     </Style>
                                                 </Button.Style>
                                                 <Grid Background="{DynamicResource OverlayBackdropBrush}">
-                                                    <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource AlwaysNeonCyanBrush}" Stretch="Uniform" Width="20" Height="20">
+                                                    <Path Data="{DynamicResource IconPlayArrow}" Fill="{DynamicResource AlwaysNeonCyanBrush}" Stretch="Uniform" Width="20" Height="20">
                                                         <Path.Effect>
                                                             <DropShadowEffect Color="{DynamicResource AlwaysNeonCyanColor}" BlurRadius="10" ShadowDepth="0" Opacity="0.8"/>
                                                         </Path.Effect>
                                                     </Path>
-                                                    <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Stroke="{DynamicResource AlwaysNeonCyanBrush}" StrokeThickness="2" Stretch="Uniform" Width="20" Height="20">
+                                                    <Path Data="{DynamicResource IconPlayArrow}" Stroke="{DynamicResource AlwaysNeonCyanBrush}" StrokeThickness="2" Stretch="Uniform" Width="20" Height="20">
                                                         <Path.Effect>
                                                             <DropShadowEffect Color="{DynamicResource AlwaysNeonCyanColor}" BlurRadius="5" ShadowDepth="0" Opacity="0.5"/>
                                                         </Path.Effect>
@@ -1067,7 +1067,7 @@
                                                         </Button.Style>
                                                         <Grid Background="{DynamicResource OverlayBackdropBrush}">
                                                             <!-- 外側グロー（GPU描画 / #506 + #190 動的サイズ連動） -->
-                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                            <Path Data="{DynamicResource IconPlayArrow}"
                                                                   Fill="Transparent"
                                                                   Stroke="{DynamicResource AlwaysNeonCyanBrush}"
                                                                   StrokeThickness="6"
@@ -1075,14 +1075,14 @@
                                                                   Stretch="Uniform"
                                                                   Width="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"
                                                                   Height="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"/>
-                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                            <Path Data="{DynamicResource IconPlayArrow}"
                                                                   Fill="Transparent"
                                                                   Stroke="{DynamicResource AlwaysNeonCyanBrush}"
                                                                   StrokeThickness="3"
                                                                   Stretch="Uniform"
                                                                   Width="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"
                                                                   Height="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"/>
-                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                            <Path Data="{DynamicResource IconPlayArrow}"
                                                                   Fill="{DynamicResource AlwaysNeonCyanBrush}"
                                                                   Opacity="0.2"
                                                                   Stretch="Uniform"

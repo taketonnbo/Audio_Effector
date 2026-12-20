@@ -63,6 +63,7 @@
 - **共通コントロールスタイル・ローカルスタイル**:
   - 共通スタイル: `FormatBadgeBorderStyle`（`SourceTypeBadge`）, `IconButtonStyle`（ヘッダー 3 ボタン）, `PrimaryButtonStyle`（未検出時 `LRC を自動生成する`）, `SecondaryButtonStyle`（再読み込み）, `SubtleButtonStyle`（エラー時 `LRC を自動生成する`）。
   - ローカルスタイル: `LyricsFloatingResumeButtonStyle`（角丸 `9999px` ピルボタン）, `LyricsListBoxTemplate`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconMusicNote`, `IconRefresh`, `IconAutoAwesome`, `IconClose`, `IconArrowDownward`, `IconError` を参照する。
 
 ## 5. 構成要素と状態表現
 

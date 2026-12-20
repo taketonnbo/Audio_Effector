@@ -74,6 +74,7 @@
 - **共通コントロールスタイル・ローカルスタイル**:
   - 共通スタイル: `SurfaceCardBorderStyle`, `SurfacePanelBorderStyle`, `PrimaryButtonStyle`, `SecondaryButtonStyle`, `AccentOutlineButtonStyle`（音声文字起こしボタン）, `SubtleButtonStyle`, `NeonComboBoxStyle`, `FormatBadgeBorderStyle`, `StandardListBoxItemStyle`, `StandardTextBoxStyle`。
   - ローカルスタイル: `LrcProgressBarStyle`（角丸 `4px`・確定／不定両対応）, `LrcPreviewListBoxTemplate`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconAutoAwesome`（AI 自動生成スパークル）を参照する。
 
 ## 5. 構成要素と状態表現
 

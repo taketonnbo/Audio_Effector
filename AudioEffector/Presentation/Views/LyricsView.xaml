@@ -114,7 +114,7 @@
 
                     <!-- 左側: 音符アイコン + 見出し「歌詞」 + 状態バッジ -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                        <Path Data="{DynamicResource IconMusicNote}"
                               Fill="{DynamicResource NeonCyanBrush}"
                               Width="14" Height="14" Stretch="Uniform"
                               VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -160,7 +160,7 @@
                                 Margin="0,0,4,0"
                                 ToolTip="歌詞を再読み込み"
                                 AutomationProperties.Name="歌詞を再読み込み">
-                            <Path Data="M17.65,6.35A7.958,7.958 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+                            <Path Data="{DynamicResource IconRefresh}"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   Width="14" Height="14" Stretch="Uniform"/>
                         </Button>
@@ -174,7 +174,7 @@
                                 Margin="0,0,4,0"
                                 ToolTip="{Binding GenerateLrcToolTip}"
                                 AutomationProperties.Name="LRC を自動生成・再生成">
-                            <Path Data="M12,2L14.4,9.6L22,12L14.4,14.4L12,22L9.6,14.4L2,12L9.6,9.6L12,2Z"
+                            <Path Data="{DynamicResource IconAutoAwesome}"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   Width="14" Height="14" Stretch="Uniform"/>
                         </Button>
@@ -186,7 +186,7 @@
                                 Command="{Binding ClosePanelCommand}"
                                 ToolTip="歌詞を閉じる"
                                 AutomationProperties.Name="歌詞を閉じる">
-                            <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                            <Path Data="{DynamicResource IconClose}"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   Width="12" Height="12" Stretch="Uniform"/>
                         </Button>
@@ -398,7 +398,7 @@
                         <Thickness Left="0" Top="0" Right="0" Bottom="16"/>
                     </Button.Margin>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Data="M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z"
+                        <Path Data="{DynamicResource IconArrowDownward}"
                               Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                               Width="11" Height="11" Stretch="Uniform"
                               VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -410,7 +410,7 @@
                 <Grid x:Name="LyricsNotFoundContainer"
                       Visibility="{Binding IsLyricsNotFoundState, Converter={StaticResource BoolToVis}}">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
-                        <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                        <Path Data="{DynamicResource IconMusicNote}"
                               Fill="{DynamicResource MutedTextForegroundBrush}"
                               Width="32" Height="32" Stretch="Uniform"
                               HorizontalAlignment="Center" Margin="0,0,0,12">
@@ -508,7 +508,7 @@
                 <Grid x:Name="NoTrackContainer"
                       Visibility="{Binding IsNoTrackState, Converter={StaticResource BoolToVis}}">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
-                        <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                        <Path Data="{DynamicResource IconMusicNote}"
                               Fill="{DynamicResource MutedTextForegroundBrush}"
                               Width="32" Height="32" Stretch="Uniform"
                               HorizontalAlignment="Center" Margin="0,0,0,12">
@@ -586,7 +586,7 @@
                 <Grid x:Name="ErrorContainer"
                       Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
-                        <Path Data="M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z"
+                        <Path Data="{DynamicResource IconError}"
                               Fill="{DynamicResource MutedTextForegroundBrush}"
                               Width="32" Height="32" Stretch="Uniform"
                               HorizontalAlignment="Center" Margin="0,0,0,12">

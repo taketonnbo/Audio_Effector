@@ -126,7 +126,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.AllSongs}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.AllSongs}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17C6 19.21 7.79 21 10 21C12.21 21 14 19.21 14 17V7H18V3H12Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconMusicNote}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="すべての曲" />
                     </StackPanel>
                 </RadioButton>
@@ -137,7 +137,7 @@
                              IsChecked="{Binding IsAlbumsSectionActive, Mode=OneWay}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Albums}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,8A4,4 0 0,0 8,12A4,4 0 0,0 12,16A4,4 0 0,0 16,12A4,4 0 0,0 12,8M12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconLibraryMusic}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アルバム" />
                     </StackPanel>
                 </RadioButton>
@@ -148,7 +148,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Artists}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Artists}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconArtist}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アーティスト" />
                     </StackPanel>
                 </RadioButton>
@@ -159,7 +159,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Folders}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Folders}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M10 4H4C2.9 4 2.01 4.9 2.01 6L2 18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V8C22 6.9 21.1 6 20 6H12L10 4Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconFolder}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="フォルダ" />
                     </StackPanel>
                 </RadioButton>
@@ -170,7 +170,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Favorites}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Favorites}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconStar}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="お気に入り" />
                     </StackPanel>
                 </RadioButton>
@@ -181,7 +181,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Playlists}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Playlists}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M15,6H3V8H15V6M15,10H3V12H15V10M3,16H11V14H3V16M17,6V14.18C16.69,14.07 16.35,14 16,14A3,3 0 0,0 13,17A3,3 0 0,0 16,20A3,3 0 0,0 19,17V8H22V6H17Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconQueueMusic}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="プレイリスト" />
                     </StackPanel>
                 </RadioButton>
@@ -192,7 +192,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Recent}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Recent}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,11V5H12.5V10.4L17.3,15.2L16.2,16.2Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSchedule}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="最近再生した曲" />
                     </StackPanel>
                 </RadioButton>
@@ -204,7 +204,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.ListeningStats}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.ListeningStats}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M5,9.2H8V19H5V9.2M10.6,5H13.4V19H10.6V5M16.2,13H19V19H16.2V13Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconBarChart}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="リスニング統計" />
                     </StackPanel>
                 </RadioButton>
@@ -215,7 +215,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Equalizer}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Equalizer}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M14,19H18V5H14M6,19H10V5H6M12,5V19H12V5Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" StrokeThickness="2" Fill="Transparent"/>
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconDiscoverTune}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="イコライザー" />
                     </StackPanel>
                 </RadioButton>
@@ -226,7 +226,7 @@
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.DeviceSync}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.DeviceSync}" Visibility="{Binding IsDeviceConnected, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M16 0H8C6.9 0 6 .9 6 2V22C6 23.1 6.9 24 8 24H16C17.1 24 18 23.1 18 22V2C18 .9 17.1 0 16 0ZM16 20H8V4H16V20Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSmartphone}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="機器転送" />
                     </StackPanel>
                 </RadioButton>
@@ -239,7 +239,7 @@
                         ToolTip="設定"
                         Command="{Binding ShowSettingsCommand}">
                     <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.68 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z" />
+                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSettings}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="設定" />
                     </StackPanel>
                 </Button>

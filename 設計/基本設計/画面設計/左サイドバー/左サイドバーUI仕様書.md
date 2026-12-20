@@ -50,6 +50,7 @@
   - `TextForegroundBrush`（通常時の文字・アイコン前景色）
   - `NeonCyanBrush`（選択中の左端 `4px` アクセント縦バーおよび選択時／設定ホバー時の文字・アイコン前景色）
 - **ローカルスタイル**: `SidebarRadioButtonStyle`、`SidebarButtonStyle`、`SidebarIconStyle`、`SidebarTextStyle`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined / wght@400 / GRAD@0 / opsz@24`、Apache License 2.0）から `{DynamicResource Icon...}` で参照。アルバムは `library_music`、アーティストは `artist`、イコライザーは `discover_tune` を採用し、描画色はテーマトークンで動的適用する。
 
 ## 5. 構成要素と状態表現
 

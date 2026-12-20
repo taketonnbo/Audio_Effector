@@ -169,7 +169,7 @@
                                         <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="3" IsHitTestVisible="False"/>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
                                             <Path x:Name="ArrowIcon" Width="9" Height="9" Stretch="Uniform" Fill="{DynamicResource MutedTextForegroundBrush}" Margin="0,0,6,0"
-                                                  Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+                                                  Data="{DynamicResource IconKeyboardArrowDown}"/>
                                             <TextBlock Text="SPECTRUM ANALYZER" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Grid>
@@ -182,7 +182,7 @@
                                         <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                                     </Trigger>
                                     <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False">
-                                        <Setter TargetName="ArrowIcon" Property="Data" Value="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z"/>
+                                        <Setter TargetName="ArrowIcon" Property="Data" Value="{DynamicResource IconKeyboardArrowUp}"/>
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>

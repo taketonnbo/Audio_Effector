@@ -62,6 +62,7 @@
   - `TextForegroundBrush`（曲名・通常アイコン）、`SecondaryTextForegroundBrush`（アーティスト・アルバム名）、`MutedTextForegroundBrush`（経過／総時間・フォールバック `♫`）
   - `DangerBrush`（右クリックメニュー「削除」）
 - **共通・ローカルスタイル**: 共通 `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：横長 `BarPlayPauseButton` `34×34px` および正方形 `SquarePlayPauseButton` `38×38px` へ `{DynamicResource}` 適用）、ローカル `IconButtonStyle`、`QueueActionButtonStyle`、`SquareOverlayIconButtonStyle`、`SquareOverlayRestoreButtonStyle`、`MiniPlayerSeekSliderStyle`（トラック高 `3px`, サム通常 `6px` / ホバー・ドラッグ時 `10px`）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconFormatListBulleted`, `IconDelete`, `IconKeyboardArrowUp`, `IconPlayArrow`, `IconClose` を参照する（元に戻すボタンの `16×16` 対称対角矢印のみ整数グリッド自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 
