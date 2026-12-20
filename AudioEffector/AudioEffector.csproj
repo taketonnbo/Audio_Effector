@@ -21,9 +21,7 @@
 
   <ItemGroup>
     <Resource Include="Audio_Effector_icon_1.0.1.ico" />
-    <Resource Include="Assets\Images\default_spectrum_bg.png" />
     <Resource Include="Assets\Images\default_now_playing_bg.png" />
-    <Resource Include="Assets\Images\favorites_bg.png" />
   </ItemGroup>
 
   <ItemGroup>
