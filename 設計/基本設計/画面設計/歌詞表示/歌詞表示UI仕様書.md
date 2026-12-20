@@ -82,3 +82,5 @@
   - シーク可能歌詞行の左クリック（`LyricRow_PreviewMouseLeftButtonDown` / `Up`）で該当時刻へ再生位置をシークし、自動スクロール追従へ即時復帰する。
   - マウスホイール（`PreviewMouseWheel`）や方向キー・`PageUp` / `PageDown`（`PreviewKeyDown`）による手動スクロールで自動追従を一時停止し、フローティングボタンを表示する（復帰ボタンクリック・行クリックシーク・楽曲切替・無操作 5 秒経過のいずれかで追従復帰）。
   - ヘッダー／エンプティ／エラーの「再読み込み」で `ReloadLyricsCommand`、「LRC を自動生成する」で `RequestGenerateLrcCommand`（`LrcGeneratorView` へ切替）、閉じるボタンで `ClosePanelCommand` を実行する。
+
+- 音符・再読み込み・自動生成・閉じる・下矢印・エラーアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を参照する。（使用キー: `IconMusicNote`, `IconRefresh`, `IconAutoAwesome`, `IconClose`, `IconArrowDownward`, `IconError`）

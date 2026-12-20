@@ -68,3 +68,5 @@
 - **ウィンドウ操作**: 最小化・最大化／復元・閉じるボタンは `MinimizeRequested` / `MaximizeRestoreRequested` / `CloseRequested` イベントを `MainWindow` へ通知して `SystemCommands` で実行する。非操作領域のドラッグ移動およびダブルクリック最大化は `WindowChrome` に委譲する。閉じる操作時に転送中・LRC 生成中・モデルダウンロード中・未保存 LRC がある場合は共通カスタム確認ダイアログ（`CommonMessageDialog`）を表示する。
 - **コマンドパレット操作**: トリガー押下、`表示` メニュー、または `Ctrl+K`（検索モード）／`Ctrl+Shift+P`（コマンドモード）で開き、検索入力欄へ自動フォーカスする。`↑` / `↓` で候補移動、`Enter` または項目クリックで確定実行して閉じ、`Esc` または背景クリックでキャンセルする。表示中は再生系ショートカットを抑止し文字入力（および IME 変換）を優先する。
 - **手動画面リフレッシュ操作**: `RefreshWorkspaceButton` クリック、`表示 → 表示を最新の状態に更新`、キーボード `F5`、またはコマンドパレットの「表示を最新の状態に更新（リフレッシュ）」から `RefreshWorkspaceCommand` を実行する。再生中の音声出力や適用中イコライザーゲインを中断・上書きせず各画面データを非同期で最新化し、完了時に非ブロッキングトーストで通知する。
+
+- タイトルバーのロゴにはマルチサイズ透過アイコン `Audio_Effector_icon_1.0.1.ico` を使用し、各ベクターアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を参照する。（使用キー: `IconCropSquare`, `IconFilterNone`, `IconClose`, `IconCheck`, `IconChevronRight`, `IconPushPin`, `IconSearch`, `IconRefresh`, `IconLeftPanelOpen`, `IconLeftPanelClose`, `IconBottomPanelOpen`, `IconRightPanelOpen`, `IconPlaylistPlay`）

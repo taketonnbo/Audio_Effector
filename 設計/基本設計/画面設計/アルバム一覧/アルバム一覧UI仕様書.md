@@ -94,3 +94,5 @@
   - **コンテキストメニュー**:
     - アルバム: 再生、次に再生、最後に再生、アルバム詳細情報を表示、お気に入りに追加／解除、プレイリストに追加...、削除（`CommonMessageDialog` 確認）。
     - トラック: 再生／停止、次に再生、最後に再生、お気に入りに追加／解除、プレイリストに追加...、プロパティ（`TrackPropertiesDialog`）、ファイルの場所を開く、削除（`CommonMessageDialog` 確認）。なお、オフライン状態（`IsAvailable == false`）の楽曲に対する再生・キュー追加・プロパティ・ファイルの場所を開く操作、および実ファイル不在楽曲に対するプロパティ・ファイルの場所を開く操作は `LibraryViewModel` の `CanExecute` および実行ガードで抑止される。
+
+- 画面内ベクターアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を `{DynamicResource Icon...}` で参照する（再生ボタン外周グローの多重 `Path` も `IconPlayArrow` を使用）。（使用キー: `IconKeyboardArrowDown`, `IconMoreHoriz`, `IconArrowDropDown`, `IconArrowDropUp`, `IconGridView`, `IconViewList`, `IconPlayArrow`）

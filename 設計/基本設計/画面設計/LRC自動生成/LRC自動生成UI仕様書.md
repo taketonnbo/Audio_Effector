@@ -90,3 +90,5 @@
   - プレビュー行のクリック（`PreviewLineBorder_MouseLeftButtonUp`、非編集中のみ）で対象時刻へシーク確認を行い、`✎` で行編集開始、編集欄内の `Enter` / `Esc`（`EditTextBox_KeyDown`）で確定／取消を実行する。
   - ヘッダーの `← 歌詞へ戻る`（`BackToLyricsCommand`）で `LyricsView` へ戻り、`✕`（`CloseGeneratorCommand`）で下部拡張パネルを閉じる（生成・DL 中は無効化）。
   - `LRC を保存`（`SaveLrcCommand`）実行時、既存ファイルがある場合は `OverwriteConfirmBanner` を表示して上書き確認後に保存し、`保存先フォルダを開く`（`OpenSavedFolderCommand`）で保存先を開く。
+
+- ベクターアイコン（スパークル）は `Presentation/Themes/Icons.xaml` の `{DynamicResource IconAutoAwesome}`（Google Material Symbols `Outlined`）を参照する。（使用キー: `IconAutoAwesome`）

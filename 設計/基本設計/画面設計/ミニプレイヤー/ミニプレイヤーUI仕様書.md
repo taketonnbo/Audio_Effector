@@ -82,3 +82,5 @@
   - `SquareSeekSlider` は `SeekSliderInteractionController` と同等のクリック／ドラッグ排他シーク制御を行う。
   - メイン画面と同じカスタムショートカット（`PreviewKeyDown`）およびハードウェアメディアキー（`WM_APPCOMMAND`）を `WindowShortcutHandler` 経由で処理する（修飾キー状態との組み合わせ判定を含み、未割り当ての修飾キー併用時は標準メディアキーへフォールバックしない。グローバルショートカット有効時は `--mini-player` 直接起動時も非表示 `MainWindow` の HWND を確定してグローバルホットキーを稼働させ、`IGlobalHotkeyManager` 登録済みキーのアクティブ時二重発火を抑止する）。
   - 右クリックメニュー（両デザイン共通）：お気に入りに追加／解除、プレイリストに追加...、プロパティ表示（`TrackPropertiesDialog`）、ファイルの場所を開く、再生キューを表示／閉じる、削除。
+
+- キュー・再生・削除・閉じる等のベクターアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を参照する（元に戻すボタンの `16×16` 対称対角矢印のみ整数グリッド自作プリミティブを維持）。（使用キー: `IconFormatListBulleted`, `IconDelete`, `IconKeyboardArrowUp`, `IconPlayArrow`, `IconClose`）

@@ -74,3 +74,5 @@
   - `SIGNAL PATH` ブロックのホバーで詳細ツールチップ（`SignalPathDetailToolTip`）を表示する。
 - **画面間連携**:
   - 右側パネル最大化時は開閉に連動して右側アルバムアートおよび左カラム幅が追従し、機器転送画面（`ViewType.DeviceSync`）へ遷移した際は自動格納される。
+
+- 開閉矢印アイコンは `Presentation/Themes/Icons.xaml`（`IconKeyboardArrowDown` / `IconKeyboardArrowUp`、Google Material Symbols `Outlined`）を参照する。（使用キー: `IconKeyboardArrowDown`, `IconKeyboardArrowUp`）
