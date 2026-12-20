@@ -51,6 +51,7 @@
   - `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：上部バー・右側拡大 Player Pod・右側拡大大判アルバムアートオーバーレイ・右側コンパクトの全 4 箇所の再生／一時停止ボタンへ `{DynamicResource}` 適用）。
   - `NeonSliderStyle`（`MainWindow.xaml` 定義：ヒット領域 `MinHeight="18"`, レール高 `4px`, つまみヒット `16×16px`・視覚径 通常 `10px` / ホバー・ドラッグ時 `12px`, `IsMoveToPointEnabled="True"`）。
   - `FormatBadgeBorderStyle`（右側プレイヤーの音質ラベルバッジ）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から再生バー・Quick Actions 用の `IconPlayArrow`, `IconPause`, `IconSkipPrevious`, `IconSkipNext`, `IconShuffle`, `IconRepeat`, `IconVolumeUp`, `IconVolumeOff`, `IconFormatListBulleted`, `IconAdd`, `IconStar`（未登録）, `IconStarFilled`（登録済）, `IconMusicNote` を参照する（再生ボタン外周スピナー円弧は `StrokeThickness="2.5"` の自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 
@@ -72,5 +73,3 @@
 - **単曲再生・キュー追加ガード**: `PlayerControlViewModel` の `PlayTrackCommand` / `PlayNextCommand` / `EnqueueTrackCommand` / `PlayLastCommand` は `IsAvailable == true` の楽曲のみ実行可能とし、オフライン楽曲に対する再生およびキュー追加を `CanExecute` と実行ガードの双方で抑止する。
 - **キーボードショートカット・メディアキー**: カスタムショートカット 7 種（再生/一時停止・停止・次・前・ミュート・音量上げ/下げ `±5%`）およびハードウェアメディアキー（`Key.Media*` / Win32 `WM_APPCOMMAND`、二重発火抑止付き）に対応する（編集可能テキスト入力中は修飾なし／`Shift` のみのショートカットを抑止）。また、グローバルショートカット有効時は Win32 `WM_HOTKEY` 経由で非アクティブ／最小化状態でも操作でき、アクティブ時の二重発火を抑止する。
 - **出力フォールバック時の非ブロッキング通知**: WASAPI 排他モードや DoP 出力の初期化に失敗して段階的自動フォールバックが発生したとき、`PlayerControlViewModel` が `IAudioService.OutputFallbackOccurred` を購読して `IToastService.ShowWarning` へ警告トーストを出力する。通常再生開始時（フォールバック非発生時）には通知せず、モーダルダイアログによる再生・操作ブロックも行わない（連続切替時の同一メッセージ短時間連打は `ToastService` のデバウンスで集約、`Dispose` 時に購読解除）。
-
-- 再生／一時停止・前後・シャッフル・リピート・音量・お気に入り（登録済 `IconStarFilled`）・追加・キューアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を参照する。（使用キー: `IconShuffle`, `IconSkipPrevious`, `IconSkipNext`, `IconRepeat`, `IconFormatListBulleted`, `IconVolumeUp`, `IconVolumeOff`, `IconDescription`, `IconInsertChart`, `IconLabel`, `IconAdd`, `IconStar`, `IconStarFilled`, `IconMusicNote`, `IconPlayArrow`, `IconPause`, `IconFullscreenExit`, `IconDragIndicator`, `IconClose`, `IconDelete`, `IconSchedule`）

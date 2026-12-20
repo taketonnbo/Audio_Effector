@@ -86,6 +86,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `FormatBadgeBorderStyle`（音質ラベルバッジ）
   - `NeonSliderStyle`（上部コンパクトプレイヤー・右側最大化／コンパクトシークバー）
   - `AlbumArtDropShadowEffect` / `CardDropShadowEffect`（右側アートベゼル・Player Pod・収録曲カード）
+- **アイコン・背景アセット**: ウィンドウアイコンは `Audio_Effector_icon_1.0.1.ico`、既定カバー／フォールバック背景は `default_now_playing_bg.png`（`1152×864`）を使用する。ペイン／タブ操作アイコンは `Presentation/Themes/Icons.xaml`（`IconDescription`, `IconInsertChart`, `IconLabel`, `IconFullscreenExit` 等）を参照する（右パネル開閉シェブロンと拡大縮小対角矢印は整数グリッド自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 
@@ -109,5 +110,3 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **右側パネルサイズ切替・大判アルバムアート操作・収録曲操作**: 右上サイズ切替ボタンで最大化／コンパクトを排他切替する（スペクトラム開閉時は左カラム幅・アート寸法が連動追従）。大判アルバムアート上では、ホバー時の中央ボタンまたはジャケット余白左クリックで再生／一時停止（Player Pod と即時同期）、下部 3 ボタン（`歌詞` / `統計` / `タグ`）で対応する右側拡張タブへ 1 クリック遷移（背景ボタンと兄弟配置のため再生/一時停止を誤発火しない）、右クリックメニューから再生/一時停止（`IsPlaying` 連動文言）・歌詞表示・ダッシュボード表示・タグ表示・LRC エディタ・お気に入り追加/解除（`CurrentTrackItem.IsFavorite` 連動文言）・プレイリスト追加・プロパティ・ファイルの場所を開くを現在再生中楽曲に対して実行できる。右側収録曲行のクリックで再生／一時停止を切り替え、右クリックメニューから再生・キュー追加・お気に入り・プレイリスト追加・ダッシュボード／タグ／LRC エディタ直接遷移・プロパティ・ファイルの場所を開く・削除を実行できる。
 - **フォーカスモード・レイアウトプリセット**: 上部メニューまたはコマンドパレットからフォーカスモード（Zen Mode）およびレイアウトプリセット（`Listening` / `Editing` / `Default`）を適用可能。Zen Mode 中は解除フロートボタンまたは `Esc` で開始前レイアウトへ復帰する。
 - **ウィンドウ状態・ショートカット・外部イベント**: `Ctrl+K` / `Ctrl+Shift+P` によるコマンドパレット起動、`F5` による手動画面リフレッシュ（文字入力中・IME 変換中・パレット開時・オーバーレイ表示中は抑止）、カスタムショートカット・ハードウェアメディアキーおよびグローバルホットキー（`WM_HOTKEY` / `IGlobalHotkeyManager`、終了時解放およびアクティブ時二重発火抑止付き）処理、USB/MTP デバイス着脱通知（`WM_DEVICECHANGE`）、最小化時のミニプレイヤー遷移、処理中・未保存時の終了確認ガードを統合制御する。
-
-- 主要ベクターアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）へ統一し、ウィンドウアイコンは `Audio_Effector_icon_1.0.1.ico`、既定フォールバック背景は `default_now_playing_bg.png`（`1152×864`）を使用する（右パネル開閉シェブロン・拡大縮小対角矢印は整数グリッド自作プリミティブを維持）。（使用キー: `IconShuffle`, `IconSkipPrevious`, `IconSkipNext`, `IconRepeat`, `IconFormatListBulleted`, `IconVolumeUp`, `IconVolumeOff`, `IconDescription`, `IconInsertChart`, `IconLabel`, `IconAdd`, `IconStar`, `IconStarFilled`, `IconMusicNote`, `IconPlayArrow`, `IconPause`, `IconFullscreenExit`）

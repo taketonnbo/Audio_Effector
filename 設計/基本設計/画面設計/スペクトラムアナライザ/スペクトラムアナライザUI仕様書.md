@@ -52,6 +52,7 @@
   - 計器専用固定トークン（`SpectrumAnalyzerResources.xaml`）: `SpectrumBackdropBrush`, `SpectrumDividerBrush`, `SpectrumMeterTrackBrush`, `SpectrumRmsOverlayBrush`, `SpectrumPeakHoldLineBrush`, `SpectrumPhaseTrackBrush`, `SpectrumPhaseCenterLineBrush`, `SpectrumPhasePositiveBarBrush`, `SpectrumPhaseNegativeBarBrush`, `SpectrumPhasePositiveTextBrush`, `SpectrumPhaseNegativeTextBrush`, `SpectrumClipBackgroundBrush`, `SpectrumClipBorderBrush`, `SpectrumClipHoverBackgroundBrush`, `SpectrumLimiterActiveBrush`, `SpectrumLowBandBrush`, `SpectrumMidBandBrush`, `SpectrumHighBandBrush`, `SpectrumStatusGoodBadgeBrush`, `SpectrumStatusNormalBadgeBrush`, `SpectrumStatusWarnBadgeBrush`, `SpectrumStatusNeutralBadgeBrush`, `SpectrumChipBackgroundBrush`, `SpectrumArrowForegroundBrush`, `SpectrumSignalOutputForegroundBrush`, `SpectrumLabelForegroundBrush`, `SpectrumValuePrimaryForegroundBrush`, `SpectrumValueSecondaryForegroundBrush`, `SpectrumValueHighlightForegroundBrush`, `SpectrumBadgeForegroundBrush`
   - アルバムアート連動動的ブラシ: `SpectrumBarBrush` / `SpectrumBorderBrush`（中央スペクトラム・ベースライン・Goniometer アクセント・L/R ピークメーター）
 - **ローカルスタイル**: `ModeChipButtonStyle`（表示モードチップ：`Tag` バインディング＋`StateOverlay` による非選択ホバー・選択中・押下表現）, `OptionChipToggleStyle`（`PEAK` / `dB` / 歯車トグル：`StateOverlay` による非選択ホバー・選択中・押下表現）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から開閉矢印 `IconKeyboardArrowDown` / `IconKeyboardArrowUp` を参照する。
 
 ## 5. 構成要素と状態表現
 
@@ -74,5 +75,3 @@
   - `SIGNAL PATH` ブロックのホバーで詳細ツールチップ（`SignalPathDetailToolTip`）を表示する。
 - **画面間連携**:
   - 右側パネル最大化時は開閉に連動して右側アルバムアートおよび左カラム幅が追従し、機器転送画面（`ViewType.DeviceSync`）へ遷移した際は自動格納される。
-
-- 開閉矢印アイコンは `Presentation/Themes/Icons.xaml`（`IconKeyboardArrowDown` / `IconKeyboardArrowUp`、Google Material Symbols `Outlined`）を参照する。（使用キー: `IconKeyboardArrowDown`, `IconKeyboardArrowUp`）

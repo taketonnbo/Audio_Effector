@@ -54,6 +54,7 @@
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（キュー行 `ItemBorder`・履歴行 `HistoryItemBorder` 内 `StateOverlay` のホバー重ね掛け、および `IconButtonStyle` のヘッダー・削除ボタン状態表現）
   - `ControlBackgroundHighlightBrush`（空予約キュードロップゾーンのドラッグオーバー強調）
 - **共通コントロールスタイル**: `SurfacePanelBorderStyle`、`IconButtonStyle`（ヘッダークリア／閉じるボタン、キュー行・履歴行の削除ボタン）。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconDragIndicator`, `IconClose`, `IconFormatListBulleted`, `IconDelete`, `IconMusicNote`, `IconSchedule` を参照する。
 
 ## 5. 構成要素と状態表現
 
@@ -75,5 +76,3 @@
   - 再生リスト行クリックまたは右クリック「再生」で `PlayFromQueueCommand`、履歴行クリックまたは右クリック「再生」で `PlayFromHistoryCommand`（実行後タブ 0 へ切替）。曲切替・再生／一時停止時は共有 `TrackItemViewModel` の `IsPlaying` / `IsAudioPlaying` が排他同期される。再生準備中はプレイヤー側再生ボタンのスピナー（`IsPlaybackLoading`）と連動し、再生開始時に排他モードや DoP からの段階的自動フォールバックが発生した場合も、パネル開閉状態に右余白が自動追従する非ブロッキング警告トースト通知（`ToastOverlayHost`）で提示し、パネル操作を阻害しない。
   - ゴミ箱ボタン押下時、タブ 0 ではキューに 1 件以上の楽曲（`TotalPlayQueueCount > 0`：予約キュー・アルバムの残り曲・未補充バックログのいずれか）がある場合に `CommonMessageDialog`（安全側既定「いいえ」）の確認後に現在再生中楽曲を維持したままキューのみを全消去し（キューが空のときは再生中であっても確認せず無操作）、タブ 1 では履歴に 1 件以上（`PlayHistory.Count > 0`）がある場合に `CommonMessageDialog`（タイトル「再生履歴のクリア」・安全側既定「いいえ」）の確認後に再生キューへ影響せず履歴のみを全消去する（履歴が空のときは確認せず無操作）。
   - 右クリックメニューから「再生」「次に再生」「最後に再生」（履歴のみ）「キュー／履歴から削除」「お気に入りに追加／解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」を実行できる。なお、オフライン状態（`IsAvailable == false`）の楽曲に対する「次に再生」「最後に再生」は `PlayerControlViewModel` の `CanExecute` および実行ガードで抑止される。
-
-- ドラッグハンドル・閉じる・ゴミ箱・空状態音符／履歴時計等のアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を参照する。（使用キー: `IconDragIndicator`, `IconClose`, `IconFormatListBulleted`, `IconDelete`, `IconMusicNote`, `IconSchedule`）

@@ -6,6 +6,7 @@
 再生中楽曲に対応する同期歌詞（`.lrc`）および埋め込み歌詞を自動探索して再生位置とリアルタイム同期表示・行クリックシークできる歌詞表示機能と、完全ローカル・オフラインの音声認識モデルを用いてタイムタグ付き歌詞（`.lrc`）を自動生成・プレビュー微調整・手動編集・保存できる LRC 自動生成機能を提供する。
 
 ---
+- **UI アイコン参照**: 歌詞表示・LRC 自動生成画面のアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を `{DynamicResource Icon...}` で参照する。
 
 ## 2. 提供機能
 
@@ -62,5 +63,3 @@
   - ネイティブライブラリ欠損・モデル破損・ファイル障害・通信障害等の例外時は音楽再生を止めず、原因と対処案を含む日本語メッセージへ変換して通知する。
 - **著作権・利用ガイドラインの初回承諾ガード**:
   - 私的使用の範囲内利用・無断共有禁止・ローカル完結処理のガイドラインを初回利用時に提示して承諾状態を永続化する。未承諾状態では 2 モードの自動生成実行をブロックする（既存 `.lrc` の手動編集・保存は許可）。承諾後は控えめな常設注意表示と詳細展開トグルへ切り替える。
-
-- UI アイコン参照統一（`#758`）: 歌詞表示・LRC 自動生成画面のアイコンは `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）を `{DynamicResource Icon...}` で参照する。（使用キー: `IconAutoAwesome`, `IconMusicNote`, `IconRefresh`, `IconClose`, `IconArrowDownward`, `IconError`）
