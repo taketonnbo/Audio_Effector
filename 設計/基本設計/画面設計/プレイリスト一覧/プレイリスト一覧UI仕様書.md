@@ -36,7 +36,7 @@
 - **レイアウト構造（ルート 3 列 `Grid`, `Background="Transparent"`）**:
   - `Column 0 (Width="260", MinWidth="200", MaxWidth="420")`: 左ペイン（マスター一覧）。3 行構成：`Row 0 (Auto)` 上部操作（新規作成ボタン・検索ボックス・ソート行）、`Row 1 (*)` プレイリスト一覧 `PlaylistsListBox`＋Empty State、`Row 2 (Auto)` 総件数フッター。
   - `Column 1 (Width="4")`: `GridSplitter`（`ResizeBehavior="PreviousAndNext"`, `Cursor="SizeWE"`, 背景 `Transparent`）。
-  - `Column 2 (*)`: 右ペイン（選択中プレイリスト詳細・楽曲一覧）。
+  - `Column 2 (*)`: 右ペイン（選択中プレイリスト詳細・楽曲一覧。Hero ヘッダーツールバーは幅に応じて 1 行 ⇔ 2 段自動切替、詳細は「プレイリスト内楽曲 UI仕様書」を参照）。
 
 ## 4. 適用するデザインシステム要素
 

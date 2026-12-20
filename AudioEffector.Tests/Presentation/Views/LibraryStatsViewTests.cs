@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
@@ -203,5 +205,144 @@ public sealed class LibraryStatsViewTests
                 playlistVm.Dispose();
             }
         });
+    }
+
+    /// <summary>
+    /// 「よく聴く曲 TOP 10」の各行が再生回数ではなく累計再生時間（<see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/>）を表示し、
+    /// 長時間楽曲でも見切れずバインディングエラー 0 件で描画されること、およびアーティスト TOP 10 が従来通り再生回数を表示することを検証します（#1148 / CN-STAT-005）。
+    /// </summary>
+    [Fact]
+    public void TopTracksItemsControl_累計再生時間が異なる楽曲描画時_累計再生時間のみを見切れなく表示すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var now = new DateTime(2026, 5, 13, 21, 0, 0);
+            var longTrack = new Track
+            {
+                FilePath = @"C:\music\long_track.flac",
+                Title = "とても長いタイトルの長時間再生楽曲サンプル（見切れ検証用テストトラック）",
+                Artist = "Long Artist",
+                Album = "Long Album",
+                Duration = TimeSpan.FromMinutes(83), // 1時間 23分
+            };
+            var shortTrack = new Track
+            {
+                FilePath = @"C:\music\short_track.wav",
+                Title = "Short Track",
+                Artist = "Short Artist",
+                Album = "Short Album",
+                Duration = TimeSpan.FromSeconds(13),
+            };
+
+            var records = new List<TrackPlayRecord>
+            {
+                TrackPlayRecord.FromTrack(longTrack, now.AddMinutes(-120)),
+                TrackPlayRecord.FromTrack(shortTrack, now.AddMinutes(-30)),
+                TrackPlayRecord.FromTrack(shortTrack, now.AddMinutes(-20)),
+                TrackPlayRecord.FromTrack(shortTrack, now.AddMinutes(-10)),
+            };
+
+            var repo = new InMemoryListeningStatsRepository(new ListeningStatsSnapshot(Array.Empty<TrackListeningStat>(), records));
+            var audioMock = new Mock<IAudioService>();
+            var (libraryVm, playlistVm) = CreateLibraryAndPlaylist(audioMock.Object);
+            libraryVm.Tracks.Add(longTrack);
+            libraryVm.Tracks.Add(shortTrack);
+            var dispatcher = new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+
+            using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+            var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+            using var vm = new LibraryStatsViewModel(
+                libraryStatsSvc,
+                listeningSvc,
+                libraryVm,
+                audioMock.Object,
+                dispatcher,
+                playlistVm,
+                playlistNamePrompt: _ => null,
+                messageNotifier: (_, _, _) => { })
+            {
+                IsActiveView = true,
+            };
+
+            using var bindingListener = new BindingErrorTraceListener();
+            var sut = new LibraryStatsView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+
+            var hostWindow = new Window
+            {
+                Width = 1040,
+                Height = 760,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut,
+            };
+            AttachThemeResources(hostWindow.Resources, "DarkTheme.xaml");
+
+            try
+            {
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var topTracksControl = Assert.IsType<ItemsControl>(sut.FindName("TopTracksItemsControl"));
+                var topArtistsControl = Assert.IsType<ItemsControl>(sut.FindName("TopArtistsItemsControl"));
+
+                Assert.Equal(2, topTracksControl.Items.Count);
+                var trackRow0 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(0);
+                var trackRow1 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(1);
+                var artistRow0 = (FrameworkElement)topArtistsControl.ItemContainerGenerator.ContainerFromIndex(0);
+
+                // Assert: #1 長時間再生楽曲（1時間 23分）・#2 短時間再生楽曲（39秒）
+                TextBlock[] row0Texts = FindVisualChildren<TextBlock>(trackRow0);
+                TextBlock[] row1Texts = FindVisualChildren<TextBlock>(trackRow1);
+                TextBlock[] artistRow0Texts = FindVisualChildren<TextBlock>(artistRow0);
+
+                TextBlock row0Duration = Assert.Single(row0Texts, tb => tb.Text == "1時間 23分");
+                Assert.DoesNotContain(row0Texts, tb => tb.Text == "1 回");
+                Assert.True(row0Duration.ActualWidth >= row0Duration.DesiredSize.Width - 0.5);
+
+                TextBlock row1Duration = Assert.Single(row1Texts, tb => tb.Text == "39秒");
+                Assert.DoesNotContain(row1Texts, tb => tb.Text == "3 回");
+                Assert.True(row1Duration.ActualWidth >= row1Duration.DesiredSize.Width - 0.5);
+
+                // アーティストランキングは従来の再生回数表示に退行がないこと
+                Assert.Contains(artistRow0Texts, tb => tb.Text == "1 回");
+                Assert.Empty(bindingListener.Errors);
+            }
+            finally
+            {
+                hostWindow.Close();
+                playlistVm.Dispose();
+            }
+        });
+    }
+
+    private static T[] FindVisualChildren<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        var results = new List<T>();
+        var queue = new Queue<DependencyObject>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            DependencyObject current = queue.Dequeue();
+            int count = VisualTreeHelper.GetChildrenCount(current);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(current, i);
+                if (child is T typed)
+                {
+                    results.Add(typed);
+                }
+
+                queue.Enqueue(child);
+            }
+        }
+
+        return results.ToArray();
     }
 }
