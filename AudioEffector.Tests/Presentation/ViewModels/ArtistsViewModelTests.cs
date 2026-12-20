@@ -644,11 +644,6 @@ public sealed class ArtistsViewModelTests
         {
             appResources["BoolToVis"] = new BoolToVisConverter();
         }
-
-        if (!appResources.Contains("IndexConverter"))
-        {
-            appResources["IndexConverter"] = new IndexConverter();
-        }
     }
 
     private static void AttachRequiredResources(ResourceDictionary target)
@@ -662,7 +657,6 @@ public sealed class ArtistsViewModelTests
             Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml")
         });
         target["BoolToVis"] = new BoolToVisConverter();
-        target["IndexConverter"] = new IndexConverter();
         var appStyle = LoadNeonComboBoxStyle();
         target["NeonComboBoxStyle"] = appStyle ?? new Style(typeof(System.Windows.Controls.ComboBox));
     }
@@ -1036,7 +1030,7 @@ public sealed class ArtistsViewModelTests
             .Where(e => e.Name.LocalName == "ColumnDefinition")
             .ToList();
         Assert.Equal("Auto", (string?)columnDefs[0].Attribute("Width"));
-        Assert.Equal("32", (string?)columnDefs[0].Attribute("MinWidth"));
+        Assert.Equal("36", (string?)columnDefs[0].Attribute("MinWidth"));
 
         var indexTextBlockElement = tracksListBoxElement.Descendants()
             .First(e => e.Name.LocalName == "TextBlock" && string.Equals((string?)e.Attribute("Grid.Column"), "0", StringComparison.Ordinal));
@@ -1095,7 +1089,6 @@ public sealed class ArtistsViewModelTests
                 Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
             });
             view.Resources["BoolToVis"] = new BoolToVisConverter();
-            view.Resources["IndexConverter"] = new IndexConverter();
             view.DataContext = viewModel;
 
             var hostWindow = new Window
@@ -1152,7 +1145,7 @@ public sealed class ArtistsViewModelTests
                     }
                 }
 
-                // 再び 120 曲アーティストへ戻しても先頭行番号が 1, 2, 3, 4 であること
+                // 再び 120 曲アーティストへ戻しても先頭行番号が 1, 2, 3, 4 かつゼブラ背景が交互適用されること
                 viewModel.SelectedArtist = alpha;
                 WpfStaTestHelper.FlushDispatcher();
                 view.UpdateLayout();
@@ -1163,6 +1156,18 @@ public sealed class ArtistsViewModelTests
                     Assert.Equal(
                         (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                         FindFirstTextBlockText(container));
+
+                    var rootBorder = Assert.IsType<System.Windows.Controls.Border>(
+                        container.Template.FindName("RootBorder", container));
+                    Assert.Equal(i % 2, System.Windows.Controls.ItemsControl.GetAlternationIndex(container));
+                    if (i % 2 == 1)
+                    {
+                        Assert.Same(zebraBrush, rootBorder.Background);
+                    }
+                    else
+                    {
+                        Assert.NotSame(zebraBrush, rootBorder.Background);
+                    }
                 }
 
                 Assert.False(listener.HasErrors, $"ArtistsView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
