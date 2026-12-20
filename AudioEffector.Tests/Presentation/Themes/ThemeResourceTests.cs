@@ -4066,6 +4066,15 @@ public class ThemeResourceTests
             // Assert: App.xaml に Icons.xaml が登録されていること
             Assert.Contains("Presentation/Themes/Icons.xaml", appXamlText);
 
+            // Assert: Icons.xaml に重複 x:Key がないこと
+            var iconsDoc = XDocument.Load(Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "Icons.xaml"));
+            var rawKeys = iconsDoc.Root!
+                .Elements()
+                .Select(e => e.Attribute(XamlNamespace + "Key")?.Value)
+                .Where(k => !string.IsNullOrEmpty(k))
+                .ToList();
+            Assert.Equal(rawKeys.Count, rawKeys.Distinct(StringComparer.Ordinal).Count());
+
             // Assert: 全アイコンリソースが StreamGeometry かつ 0..24 座標系で妥当であること
             Assert.NotEmpty(iconsDict.Keys);
             foreach (object key in iconsDict.Keys)
@@ -4078,8 +4087,8 @@ public class ThemeResourceTests
                     $"アイコン '{key}' の縦範囲 ({geometry.Bounds.Top}..{geometry.Bounds.Bottom}) が 0..24 座標系から外れています。");
             }
 
-            // Assert: 全 Views/Themes XAML 内の Icon* ジオメトリ参照（Data / Setter Property="Data"）が Icons.xaml に定義されていること
-            var iconRefRegex = new Regex(@"(?:Data\s*=\s*""|Property\s*=\s*""Data""[^>]*Value\s*=\s*"")\{DynamicResource\s+(Icon[A-Za-z0-9_]+)\}");
+            // Assert: 全 Views/Themes XAML 内の Icon* ジオメトリ参照（DynamicResource / StaticResource）が Icons.xaml に定義されていること
+            var iconRefRegex = new Regex(@"(?:Data\s*=\s*""|Property\s*=\s*""Data""[^>]*Value\s*=\s*"")\{(?:Dynamic|Static)Resource\s+(Icon[A-Za-z0-9_]+)\}");
             var referencedIconKeys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
             foreach (var file in xamlFiles)
             {
@@ -4092,6 +4101,11 @@ public class ThemeResourceTests
                         $"'{Path.GetFileName(file)}' が参照する '{iconKey}' が Icons.xaml に定義されていません。");
                 }
             }
+
+            // Assert: Icons.xaml に未使用キーが残っていないこと
+            var unusedIconKeys = rawKeys.Where(k => !referencedIconKeys.Contains(k!)).ToList();
+            Assert.True(unusedIconKeys.Count == 0,
+                $"Icons.xaml に未使用キーが残っています: {string.Join(", ", unusedIconKeys)}");
 
             Assert.Contains("IconLibraryMusic", referencedIconKeys);
             Assert.Contains("IconArtist", referencedIconKeys);
