@@ -10,6 +10,7 @@ namespace AudioEffector.Presentation.ViewModels;
 public sealed class TrackItemViewModel : ViewModelBase, IEquatable<TrackItemViewModel>
 {
     private bool _isPlaying;
+    private bool _isAudioPlaying;
     private bool _isSelected;
     private bool _isOnDevice;
     private int _playbackListNumber;
@@ -140,12 +141,28 @@ public sealed class TrackItemViewModel : ViewModelBase, IEquatable<TrackItemView
     public string QualityLabel => TrackDisplayFormatter.FormatQualityLabel(Model);
 
     /// <summary>
-    /// 現在再生中かどうか
+    /// 現在再生対象（再生中または一時停止中のカレントトラック）かどうか
     /// </summary>
     public bool IsPlaying
     {
         get => _isPlaying;
-        set => SetProperty(ref _isPlaying, value);
+        set
+        {
+            if (SetProperty(ref _isPlaying, value) && !value && _isAudioPlaying)
+            {
+                _isAudioPlaying = false;
+                OnPropertyChanged(nameof(IsAudioPlaying));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 実際に音声が再生中かどうか（カレントトラックかつプレイヤーが再生状態なら true、一時停止・非再生なら false）
+    /// </summary>
+    public bool IsAudioPlaying
+    {
+        get => _isAudioPlaying;
+        set => SetProperty(ref _isAudioPlaying, value);
     }
 
     /// <summary>
@@ -220,12 +237,21 @@ public sealed class TrackItemViewModel : ViewModelBase, IEquatable<TrackItemView
     }
 
     /// <summary>
-    /// 再生中状態を更新します
+    /// 再生中状態を更新します（false に設定時は <see cref="IsAudioPlaying"/> も false へ戻します）
     /// </summary>
-    /// <param name="isPlaying">再生中であれば true</param>
+    /// <param name="isPlaying">再生対象であれば true</param>
     public void SetPlaying(bool isPlaying)
     {
         IsPlaying = isPlaying;
+    }
+
+    /// <summary>
+    /// 音声の実際の再生状態（再生中／一時停止中）を更新します
+    /// </summary>
+    /// <param name="isAudioPlaying">実際に音声が再生中であれば true</param>
+    public void SetAudioPlaying(bool isAudioPlaying)
+    {
+        IsAudioPlaying = isAudioPlaying;
     }
 
     /// <summary>

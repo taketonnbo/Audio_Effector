@@ -22,6 +22,7 @@ using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Diagnostics;
 using AudioEffector.Tests.Presentation.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -1888,6 +1889,130 @@ public sealed class MainWindowTests
         Assert.Contains(
             playbackListBox.Descendants(wpfn + "DataTrigger"),
             dt => string.Equals((string?)dt.Attribute("Binding"), "{Binding IsPlaybackListOddRow}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// MainWindow.xaml の PlaybackListBox 内にある再生中／一時停止中インジケータ（Path）の MultiDataTrigger が
+    /// RelativeSource AncestorType=Window や DataContext.IsPlaying を参照せず、行アイテムの IsPlaying / IsAudioPlaying へ直接バインドされていることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_再生一時停止インジケータ定義_AncestorTypeWindowを使わずIsAudioPlayingへ直接バインドされていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var playbackListBox = Enumerable.Single(
+            sut.Descendants(wpfn + "ListBox"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "PlaybackListBox", StringComparison.Ordinal));
+        var indicatorPaths = Enumerable.ToList(
+            playbackListBox.Descendants(wpfn + "Path"));
+        var multiDataTriggers = Enumerable.ToList(
+            indicatorPaths.SelectMany(p => p.Descendants(wpfn + "MultiDataTrigger")));
+        var allConditionBindings = Enumerable.ToList(
+            multiDataTriggers
+                .SelectMany(t => t.Descendants(wpfn + "Condition"))
+                .Select(c => (string?)c.Attribute("Binding")));
+
+        // Assert
+        Assert.Equal(2, indicatorPaths.Count);
+        Assert.Equal(2, multiDataTriggers.Count);
+        Assert.DoesNotContain(allConditionBindings, b => b != null && b.Contains("AncestorType=Window", StringComparison.Ordinal));
+        Assert.DoesNotContain(allConditionBindings, b => b != null && b.Contains("DataContext.IsPlaying", StringComparison.Ordinal));
+        Assert.Contains(
+            multiDataTriggers,
+            t =>
+            {
+                var conds = t.Descendants(wpfn + "Condition").ToList();
+                return conds.Any(c => (string?)c.Attribute("Binding") == "{Binding IsPlaying}" && (string?)c.Attribute("Value") == "True")
+                    && conds.Any(c => (string?)c.Attribute("Binding") == "{Binding IsAudioPlaying}" && (string?)c.Attribute("Value") == "True");
+            });
+        Assert.Contains(
+            multiDataTriggers,
+            t =>
+            {
+                var conds = t.Descendants(wpfn + "Condition").ToList();
+                return conds.Any(c => (string?)c.Attribute("Binding") == "{Binding IsPlaying}" && (string?)c.Attribute("Value") == "True")
+                    && conds.Any(c => (string?)c.Attribute("Binding") == "{Binding IsAudioPlaying}" && (string?)c.Attribute("Value") == "False");
+            });
+    }
+
+    /// <summary>
+    /// PlaybackListBox の再生中／一時停止中インジケータ（Path）Style を Window 未接続状態で評価した際、
+    /// BindingError が 0 件のまま Visibility が再生中・一時停止中・非再生状態で正しく切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaybackIndicatorStyle_Window未接続状態で評価時_BindingError0件でVisibilityが切り替わること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var playbackListBox = Enumerable.Single(
+                doc.Descendants(wpfn + "ListBox"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "PlaybackListBox", StringComparison.Ordinal));
+            var indicatorStyles = playbackListBox
+                .Descendants(wpfn + "Path")
+                .Select(p => p.Descendants(wpfn + "Style").First())
+                .ToList();
+            Assert.Equal(2, indicatorStyles.Count);
+
+            var playingStyle = (Style)XamlReader.Parse(indicatorStyles[0].ToString());
+            var pausedStyle = (Style)XamlReader.Parse(indicatorStyles[1].ToString());
+
+            var item = new TrackItemViewModel(new Track { FilePath = @"C:\Music\detached.mp3", Title = "Detached" });
+            var playingPath = new System.Windows.Shapes.Path { Style = playingStyle };
+            var pausedPath = new System.Windows.Shapes.Path { Style = pausedStyle };
+            var detachedHost = new StackPanel { DataContext = item };
+            detachedHost.Children.Add(playingPath);
+            detachedHost.Children.Add(pausedPath);
+
+            using var listener = new BindingErrorTraceListener();
+
+            void FlushLayout()
+            {
+                detachedHost.Measure(new Size(32, 32));
+                detachedHost.Arrange(new Rect(0, 0, 32, 32));
+                detachedHost.UpdateLayout();
+            }
+
+            // Act & Assert 1: 非再生（初期状態）
+            FlushLayout();
+            Assert.Equal(Visibility.Collapsed, playingPath.Visibility);
+            Assert.Equal(Visibility.Collapsed, pausedPath.Visibility);
+
+            // Act & Assert 2: 再生中（IsPlaying=true, IsAudioPlaying=true）
+            item.SetPlaying(true);
+            item.SetAudioPlaying(true);
+            FlushLayout();
+            Assert.Equal(Visibility.Visible, playingPath.Visibility);
+            Assert.Equal(Visibility.Collapsed, pausedPath.Visibility);
+
+            // Act & Assert 3: 一時停止中（IsPlaying=true, IsAudioPlaying=false）
+            item.SetAudioPlaying(false);
+            FlushLayout();
+            Assert.Equal(Visibility.Collapsed, playingPath.Visibility);
+            Assert.Equal(Visibility.Visible, pausedPath.Visibility);
+
+            // Act & Assert 4: 再生解除（デタッチ相当 null DataContext 含む）
+            item.SetPlaying(false);
+            detachedHost.DataContext = null;
+            FlushLayout();
+            Assert.Equal(Visibility.Collapsed, playingPath.Visibility);
+            Assert.Equal(Visibility.Collapsed, pausedPath.Visibility);
+            Assert.False(listener.HasErrors, $"BindingError が検出されました: {string.Join("; ", listener.Errors)}");
+        });
     }
 
     /// <summary>
