@@ -422,9 +422,9 @@
 
                     <ListBox x:Name="ArtistTracksListBox"
                              Grid.Row="1"
-                             ItemsSource="{Binding SelectedArtist.Tracks}"
+                             ItemsSource="{Binding SelectedArtist.DisplayTracks}"
                              SelectedItem="{Binding SelectedTrackItem}"
-                             AlternationCount="1000000"
+                             AlternationCount="2"
                              Background="Transparent"
                              BorderThickness="0"
                              Padding="8,0"
@@ -445,21 +445,21 @@
                                         <ContextMenu>
                                             <MenuItem Header="再生"
                                                       Command="{Binding PlacementTarget.Tag.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <MenuItem Header="次に再生"
                                                       Command="{Binding PlacementTarget.Tag.PlayNextTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <MenuItem Header="最後に再生（キューに追加）"
                                                       Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <Separator/>
                                             <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}">
+                                                      CommandParameter="{Binding Track}">
                                                 <MenuItem.Style>
                                                     <Style TargetType="MenuItem">
                                                         <Setter Property="Header" Value="お気に入りに追加"/>
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                            <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
                                                                 <Setter Property="Header" Value="お気に入りから解除"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -468,22 +468,22 @@
                                             </MenuItem>
                                             <MenuItem Header="プレイリストに追加..."
                                                       Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <Separator/>
                                             <MenuItem Header="プロパティ"
                                                       Command="{Binding PlacementTarget.Tag.ShowTrackPropertiesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <MenuItem Header="ファイルの場所を開く"
                                                       Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                             <Separator/>
                                             <MenuItem Header="ライブラリから削除"
                                                       Command="{Binding PlacementTarget.Tag.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                      CommandParameter="{Binding}"/>
+                                                      CommandParameter="{Binding Track}"/>
                                         </ContextMenu>
                                     </Grid.ContextMenu>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="Auto" MinWidth="32"/>
                                         <ColumnDefinition Width="30"/>
                                         <ColumnDefinition Width="2*"/>
                                         <ColumnDefinition Width="1.4*"/>
@@ -491,15 +491,16 @@
                                     </Grid.ColumnDefinitions>
 
                                     <TextBlock Grid.Column="0"
-                                               Text="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource IndexConverter}}"
+                                               Text="{Binding DisplayNumber}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
+                                               Margin="4,0"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center"/>
 
                                     <Button Grid.Column="1"
                                             Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
+                                            CommandParameter="{Binding Track}"
                                             Background="Transparent"
                                             BorderThickness="0"
                                             Width="26" Height="26"
@@ -510,7 +511,7 @@
                                                     <Setter Property="Text" Value="☆"/>
                                                     <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                        <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
                                                             <Setter Property="Text" Value="★"/>
                                                             <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                                                         </DataTrigger>
@@ -521,7 +522,7 @@
                                     </Button>
 
                                     <TextBlock Grid.Column="2"
-                                               Text="{Binding Title}"
+                                               Text="{Binding Track.Title}"
                                                FontSize="13"
                                                FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis"
@@ -531,7 +532,7 @@
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                    <DataTrigger Binding="{Binding Track.IsPlaying}" Value="True">
                                                         <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -540,7 +541,7 @@
                                     </TextBlock>
 
                                     <TextBlock Grid.Column="3"
-                                               Text="{Binding Album}"
+                                               Text="{Binding Track.Album}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
                                                TextTrimming="CharacterEllipsis"
@@ -548,7 +549,7 @@
                                                Margin="4,0"/>
 
                                     <TextBlock Grid.Column="4"
-                                               Text="{Binding DurationString}"
+                                               Text="{Binding Track.DurationString}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
                                                HorizontalAlignment="Right"

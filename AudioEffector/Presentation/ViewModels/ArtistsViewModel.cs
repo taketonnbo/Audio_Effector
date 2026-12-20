@@ -178,7 +178,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     public bool HasSelectedArtist => SelectedArtist != null;
 
-    private TrackItemViewModel? _selectedTrackItem;
+    private AllSongsTrackItem? _selectedTrackItem;
 
     /// <summary>
     /// 詳細ペインで現在選択中のトラック
@@ -191,9 +191,9 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _selectedTrack, value))
             {
                 var matched = value != null
-                    ? SelectedArtist?.Tracks.FirstOrDefault(t => ReferenceEquals(t.Model, value))
+                    ? SelectedArtist?.DisplayTracks.FirstOrDefault(row => ReferenceEquals(row.Model, value))
                     : null;
-                if (!ReferenceEquals(_selectedTrackItem, matched))
+                if (!Equals(_selectedTrackItem, matched))
                 {
                     _selectedTrackItem = matched;
                     OnPropertyChanged(nameof(SelectedTrackItem));
@@ -203,9 +203,9 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 詳細ペインで現在選択中のトラック表示用 ViewModel
+    /// 詳細ペインで現在選択中のトラック表示行（ListBox の SelectedItem バインド用）
     /// </summary>
-    public TrackItemViewModel? SelectedTrackItem
+    public AllSongsTrackItem? SelectedTrackItem
     {
         get => _selectedTrackItem;
         set
