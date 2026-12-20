@@ -9,6 +9,9 @@
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.Resources>
+        <!-- 仮想化リサイクル境界を跨ぐ親 ViewModel 参照用プロキシ (#1164) -->
+        <controls:BindingProxy x:Key="LibraryViewModelProxy" Data="{Binding}"/>
+
         <!-- Socket Tray Dedicated Slim ScrollViewer Style (#167) -->
         <Style x:Key="SocketTrayScrollViewerStyle" TargetType="ScrollViewer">
             <Setter Property="OverridesDefaultStyle" Value="True"/>
@@ -57,7 +60,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Margin" Value="5"/>
-            <Setter Property="Width" Value="{Binding DataContext.AlbumExpanderWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+            <Setter Property="Width" Value="{Binding Data.AlbumExpanderWidth, Source={StaticResource LibraryViewModelProxy}}"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -72,13 +75,13 @@
                             <Canvas ClipToBounds="False"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Top"
-                                    Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Width="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
                                     Height="0">
                                 <!-- ソケット風収録曲オーバーレイコンテナ (#167 B案: グラスモフィズム調 5曲ジャスト表示 / #506 GPU描画化) -->
                                 <Border x:Name="SocketTray"
-                                        Canvas.Top="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Canvas.Top="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
                                         Canvas.Left="0"
-                                        Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Width="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
                                         Height="140"
                                         CornerRadius="8"
                                         Background="{DynamicResource OverlaySurfaceBrush}"
@@ -176,8 +179,8 @@
                     <DataTemplate>
                         <Grid x:Name="SocketTrackRowRoot"
                               Tag="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(ItemsControl.AlternationIndex)}">
-                            <Button Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    Command="{Binding DataContext.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                            <Button Tag="{Binding Data, Source={StaticResource LibraryViewModelProxy}}"
+                                    Command="{Binding Data.PlayTrackCommand, Source={StaticResource LibraryViewModelProxy}}" CommandParameter="{Binding}"
                                     Height="22"
                                     HorizontalContentAlignment="Stretch" Margin="0" Background="Transparent" BorderThickness="0" Padding="4,0">
                                 <Button.Style>
@@ -574,7 +577,7 @@
                         <DataTemplate>
                             <Expander Background="Transparent" BorderThickness="0" Margin="5" HorizontalContentAlignment="Stretch">
                                 <Expander.Header>
-                                    <Grid x:Name="AlbumListItemGrid" HorizontalAlignment="Stretch" Background="Transparent" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <Grid x:Name="AlbumListItemGrid" HorizontalAlignment="Stretch" Background="Transparent" Tag="{Binding Data, Source={StaticResource LibraryViewModelProxy}}">
                                         <Grid.ContextMenu>
                                             <ContextMenu>
                                                 <MenuItem Header="再生" Command="{Binding PlacementTarget.Tag.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
@@ -629,7 +632,7 @@
                                                        Stretch="UniformToFill"/>
                                             </Border>
                                             <!-- Play Overlay -->
-                                            <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
+                                            <Button Command="{Binding Data.PlayAlbumCommand, Source={StaticResource LibraryViewModelProxy}}" 
                                                     CommandParameter="{Binding}"
                                                     Background="Transparent" BorderThickness="0" Padding="0">
                                                 <Button.Style>
@@ -707,7 +710,7 @@
                                                 <DataTemplate>
                                                     <Border x:Name="TrackRowBorder"
                                                             Style="{StaticResource ListTrackRowBorderStyle}"
-                                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            Tag="{Binding Data, Source={StaticResource LibraryViewModelProxy}}"
                                                             MouseLeftButtonDown="ListTrackRow_MouseLeftButtonDown"
                                                             MouseLeftButtonUp="ListTrackRow_MouseLeftButtonUp"
                                                             MouseLeave="ListTrackRow_MouseLeave">
@@ -809,7 +812,7 @@
                                                             <!-- お気に入りトグルボタン -->
                                                             <Button x:Name="FavoriteToggleButton"
                                                                     Grid.Column="2"
-                                                                    Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding Data.ToggleFavoriteCommand, Source={StaticResource LibraryViewModelProxy}}"
                                                                     CommandParameter="{Binding}"
                                                                     Style="{DynamicResource IconButtonStyle}"
                                                                     Width="26" Height="26"
@@ -935,7 +938,7 @@
                                                                     Grid.Column="7"
                                                                     Content="+"
                                                                     ToolTip="プレイリストに追加"
-                                                                    Command="{Binding DataContext.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding Data.Playlist.ShowAddToPlaylistDialogCommand, Source={StaticResource LibraryViewModelProxy}}"
                                                                     CommandParameter="{Binding}"
                                                                     Style="{DynamicResource IconButtonStyle}"
                                                                     Width="24" Height="24"
@@ -990,8 +993,8 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <controls:VirtualizingWrapPanel ItemWidth="{Binding DataContext.AlbumGridItemWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            ItemHeight="{Binding DataContext.AlbumGridItemHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            <controls:VirtualizingWrapPanel ItemWidth="{Binding Data.AlbumGridItemWidth, Source={StaticResource LibraryViewModelProxy}}"
+                                                            ItemHeight="{Binding Data.AlbumGridItemHeight, Source={StaticResource LibraryViewModelProxy}}"
                                                             CenterItems="True"/>
                         </ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
@@ -1000,11 +1003,11 @@
                                 <Expander Style="{StaticResource AlbumGridExpanderStyle}" IsExpanded="{Binding IsTracksExpanded, Mode=OneWay, FallbackValue=False}">
                                     <Expander.Header>
                                         <Grid x:Name="AlbumCardGrid"
-                                              Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                              Height="{Binding DataContext.AlbumCardHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              Width="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
+                                              Height="{Binding Data.AlbumCardHeight, Source={StaticResource LibraryViewModelProxy}}"
                                               ClipToBounds="False"
                                               Background="Transparent"
-                                              Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                              Tag="{Binding Data, Source={StaticResource LibraryViewModelProxy}}">
                                             <Grid.ContextMenu>
                                                 <ContextMenu>
                                                     <MenuItem Header="再生" Command="{Binding PlacementTarget.Tag.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
@@ -1018,7 +1021,7 @@
                                                 </ContextMenu>
                                             </Grid.ContextMenu>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="{Binding DataContext.AlbumArtRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                <RowDefinition Height="{Binding Data.AlbumArtRowHeight, Source={StaticResource LibraryViewModelProxy}}"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
@@ -1032,12 +1035,13 @@
                                                 <Grid>
                                                     <!-- Use AlbumArtLoader attached property -->
                                                     <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}"
-                                                           services:AlbumArtLoader.DecodePixelWidth="{Binding DataContext.AlbumArtDecodePixelWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           services:AlbumArtLoader.DecodePixelWidth="{Binding Data.AlbumArtDecodePixelWidth, Source={StaticResource LibraryViewModelProxy}}"
                                                            RenderOptions.BitmapScalingMode="Fant"
                                                            Stretch="UniformToFill"/>
                                                     
                                                     <!-- Play Overlay (#506 非ホバー時Collapsed + GPU描画化) -->
-                                                    <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
+                                                    <Button x:Name="AlbumPlayOverlayButton"
+                                                            Command="{Binding Data.PlayAlbumCommand, Source={StaticResource LibraryViewModelProxy}}" 
                                                             CommandParameter="{Binding}"
                                                             Background="Transparent" BorderThickness="0" Padding="0"
                                                             VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
@@ -1069,28 +1073,28 @@
                                                                   StrokeThickness="6"
                                                                   Opacity="0.28"
                                                                   Stretch="Uniform"
-                                                                  Width="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                  Height="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                                  Width="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"
+                                                                  Height="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"/>
                                                             <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
                                                                   Fill="Transparent"
                                                                   Stroke="{DynamicResource AlwaysNeonCyanBrush}"
                                                                   StrokeThickness="3"
                                                                   Stretch="Uniform"
-                                                                  Width="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                  Height="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                                  Width="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"
+                                                                  Height="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"/>
                                                             <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
                                                                   Fill="{DynamicResource AlwaysNeonCyanBrush}"
                                                                   Opacity="0.2"
                                                                   Stretch="Uniform"
-                                                                  Width="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                  Height="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                                  Width="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"
+                                                                  Height="{Binding Data.AlbumPlayIconSize, Source={StaticResource LibraryViewModelProxy}}"/>
                                                         </Grid>
                                                     </Button>
 
                                                     <!-- Album Tracks Toggle Button (#166, #167) -->
                                                     <ToggleButton x:Name="AlbumTracksToggleButton"
                                                                   Style="{StaticResource AlbumTracksToggleButtonStyle}"
-                                                                  Command="{Binding DataContext.ToggleAlbumTracksCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                  Command="{Binding Data.ToggleAlbumTracksCommand, Source={StaticResource LibraryViewModelProxy}}"
                                                                   CommandParameter="{Binding}"
                                                                   IsChecked="{Binding IsTracksExpanded, Mode=OneWay, FallbackValue=False}"
                                                                   VerticalAlignment="Bottom" HorizontalAlignment="Left"
@@ -1101,7 +1105,7 @@
                                                     <!-- Album Info Button (#168) Hover-only Neon Cyan style -->
                                                     <Button x:Name="AlbumInfoButton"
                                                             Style="{StaticResource AlbumInfoButtonStyle}"
-                                                            Command="{Binding DataContext.ShowAlbumInfoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            Command="{Binding Data.ShowAlbumInfoCommand, Source={StaticResource LibraryViewModelProxy}}"
                                                             CommandParameter="{Binding}"
                                                             VerticalAlignment="Bottom" HorizontalAlignment="Right"
                                                             Margin="0,0,4,4"
