@@ -50,6 +50,7 @@
 ## 4. 適用するデザインシステム要素
 
 - **サーフェス区分**: 不透明維持サーフェス（設定ダイアログ全体・プレビュー枠・入力欄・ドロップダウン・`DataMigrationDialog` のすべてを不透明維持）。
+- **OS 標準タイトルバーのテーマ追従**: `SettingsDialog` および `DataMigrationDialog` を含む OS 標準タイトルバーを持つ全サブダイアログ（カスタムタイトルバー採用の `MainWindow` / `MiniPlayerWindow` を除く全 12 ウィンドウ）は、`WindowThemeHelper.EnableTitleBarTheme(this)` により Win32 `DwmSetWindowAttribute`（`DWMWA_USE_IMMERSIVE_DARK_MODE` = `20`、非対応旧環境は属性 `19` フォールバック）を用いて現在の UI テーマ（`Dark` / `Light` / `System` 連動の実効テーマ）へ即時同期する。ダイアログを開いたままテーマを切り替えた場合も `ThemeManager.ThemeChanged` 経由でタイトルバーへ即時反映され、ウィンドウ `Closed` 時に購読を確実に解除する。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ダイアログ背景・背景プレビューのテーマ連動オーバーレイ）
   - `PanelBackgroundBrush`（背景プレビュー枠下地）、`ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（入力欄・オフセット表示枠・区切り線・警告枠）

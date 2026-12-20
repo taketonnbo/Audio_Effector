@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -28,6 +29,7 @@ public partial class DataMigrationDialog : Window
     public DataMigrationDialog(string sourceDirectory, string targetDirectory, bool destinationHasExistingData = false)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         DestinationHasExistingData = destinationHasExistingData;
         SourceDirectoryTextBlock.Text = sourceDirectory;
         TargetDirectoryTextBlock.Text = targetDirectory;

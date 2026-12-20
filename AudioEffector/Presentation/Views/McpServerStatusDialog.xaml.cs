@@ -79,6 +79,7 @@ public partial class McpServerStatusDialog : Window
         _clipboardWriter = clipboardWriter;
 
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
 
         ApplySnapshot(CurrentSnapshot);
         Loaded += McpServerStatusDialog_Loaded;

@@ -165,4 +165,9 @@ public sealed class LibraryFolderSyncPlan
     /// 差分適用後の最終トラック一覧
     /// </summary>
     public IReadOnlyList<Track> FinalTracks { get; init; } = Array.Empty<Track>();
+
+    /// <summary>
+    /// スキャン時に除外（スキップ）した 0 バイト空ファイルの件数
+    /// </summary>
+    public int SkippedEmptyFileCount { get; init; }
 }

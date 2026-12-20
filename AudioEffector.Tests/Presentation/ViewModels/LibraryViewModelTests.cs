@@ -2766,8 +2766,116 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(2, toastService.Calls.Count);
         Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
         Assert.Contains("新規 1 曲", toastService.Calls[0].Message);
+        Assert.DoesNotContain("空ファイル", toastService.Calls[0].Message);
         Assert.Equal(ToastType.Info, toastService.Calls[1].Type);
         Assert.Contains("変更なし", toastService.Calls[1].Message);
+        Assert.DoesNotContain("空ファイル", toastService.Calls[1].Message);
+    }
+
+    /// <summary>
+    /// 0 バイト空ファイルが混在するフォルダをスキャンした際、空ファイルは取り込まれず完了トーストへスキップ件数が統合表示されることを検証します。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task LoadLibraryAsync_0バイト空ファイル混在時_完了トーストにスキップ件数が統合表示されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"ScanEmptyToast_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string validFile = Path.Combine(musicDir, "song1.flac");
+        string emptyWav = Path.Combine(musicDir, "empty.wav");
+        string emptyMp3 = Path.Combine(musicDir, "empty.mp3");
+        await File.WriteAllTextAsync(validFile, "dummy");
+        await File.WriteAllBytesAsync(emptyWav, Array.Empty<byte>());
+        await File.WriteAllBytesAsync(emptyMp3, Array.Empty<byte>());
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var toastService = new FakeToastService();
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track { FilePath = file, Title = "Song 1", Artist = "Artist", Album = "Album", Format = "FLAC" },
+            fileEnumerator: _ => [validFile, emptyWav, emptyMp3],
+            toastService: toastService);
+
+        // Act 1: 初回スキャン（新規 1 曲 + 空ファイル 2 件スキップ）
+        LibrarySyncResult firstResult = await sut.LoadLibraryAsync(musicDir);
+
+        // Act 2: 再スキャン（変更なし + 空ファイル 2 件スキップ）
+        LibrarySyncResult secondResult = await sut.LoadLibraryAsync(musicDir);
+
+        // Assert
+        Assert.Equal(2, firstResult.SkippedEmptyFileCount);
+        Assert.Equal(2, secondResult.SkippedEmptyFileCount);
+        Assert.Single(sut.Tracks);
+        Assert.Equal(2, toastService.Calls.Count);
+        Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
+        Assert.Contains("新規 1 曲", toastService.Calls[0].Message);
+        Assert.Contains("空ファイル 2 件をスキップしました", toastService.Calls[0].Message);
+        Assert.Equal(ToastType.Info, toastService.Calls[1].Type);
+        Assert.Contains("変更なし", toastService.Calls[1].Message);
+        Assert.Contains("空ファイル 2 件をスキップしました", toastService.Calls[1].Message);
+    }
+
+    /// <summary>
+    /// Phase 1 キャッシュ復元かつ差分なしの場合でも、0 バイト空ファイルが存在すればスキップ件数付きの完了トーストが通知されることを検証します。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task LoadLibraryAsync_キャッシュ復元かつ差分なしで空ファイルのみ存在する場合_スキップ件数付きInfoトーストが発行されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"ScanCacheEmptyToast_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string validFile = Path.Combine(musicDir, "song1.flac");
+        string emptyFile = Path.Combine(musicDir, "empty.wav");
+        await File.WriteAllTextAsync(validFile, "dummy");
+        await File.WriteAllBytesAsync(emptyFile, Array.Empty<byte>());
+
+        var fileInfo = new FileInfo(validFile);
+        var cachedTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(validFile),
+            title: "Song 1",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromSeconds(180),
+            format: "FLAC",
+            fileSizeBytes: fileInfo.Length,
+            isAvailable: true);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([cachedTrack]);
+        _trackScanCacheStoreMock.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime> { [cachedTrack.Id] = fileInfo.LastWriteTimeUtc });
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var toastService = new FakeToastService();
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: null,
+            fileEnumerator: _ => [validFile, emptyFile],
+            toastService: toastService);
+
+        // Act
+        LibrarySyncResult result = await sut.LoadLibraryAsync(musicDir);
+
+        // Assert
+        Assert.Equal(1, result.SkippedEmptyFileCount);
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Info, toast.Type);
+        Assert.Contains("変更なし", toast.Message);
+        Assert.Contains("空ファイル 1 件をスキップしました", toast.Message);
     }
 
     /// <summary>

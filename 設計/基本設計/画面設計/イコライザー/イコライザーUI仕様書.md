@@ -38,7 +38,7 @@
   - **Row 2（中央 3 列 `Grid`：`Auto / * / Auto`）**:
     - **Col 0（PREAMP パネル）**: `PREAMP` 見出し、現在 dB 値、プリアンプ縦スライダー（`-12`〜`+12 dB`, `MinHeight="200"`）、縦出力ピークメーター（`8×180px`）＋ `CLIP` バッジ、`Auto Gain`・`Limiter` チェックボックスを縦配置。
     - **Col 1（タブ切替エリア）**: 上部ヘッダーに `スライダー` / `カーブ` 切替ボタン（`Height="28"`）、カーブ選択時のみ右端にホバー中バンド情報（`HoveredBandInfo`）と `スペクトラム重ね合わせ` チェックボックスを表示。下部コンテンツは以下を排他表示：
-      - **スライダータブ**: 左端 dB スケール列（`+10` / `0` / `-10`, `Consolas` `9pt`）と、背面に `0 dB` 水平基準ガイドライン（`ZeroDbGuideLine`, `Height="1"`, `Opacity="0.35"`）を備えた 10 バンド `UniformGrid`（`Rows="1"`）で各バンド（周波数ラベル `12pt`・縦フェーダースライダー `-10`〜`+10 dB`, `Height="230"`・等幅 `Consolas` `11pt` 現在ゲイン値）を均等配置。
+      - **スライダータブ**: 左端 dB スケール列（`+10` / `0` / `-10`, `Consolas` `9pt`, `VerticalAlignment="Top"`）と、背面に `0 dB` 水平基準ガイドライン（`ZeroDbGuideLine`, `Height="1"`, `Opacity="0.35"`, `VerticalAlignment="Top"`）を備えた `ScrollViewer`（`HorizontalScrollBarVisibility="Auto"`, `VerticalScrollBarVisibility="Disabled"`, `VerticalAlignment="Top"`）内の 10 バンド `ItemsControl`（`MinWidth="480"`, `UniformGrid Rows="1"`）で各バンド（周波数ラベル `12pt`・縦フェーダースライダー `-10`〜`+10 dB`, `Height="230"`・等幅 `Consolas` `11pt` 現在ゲイン値）を最小幅 `48px`／バンド以上で均等配置。通常幅（表示領域 `>= 480px`）では横スクロールバーは非表示となり、狭幅時（例: 幅 `1000px` ＋ 左サイドバー固定 ＋ 右側情報パネル同時展開時）は自動表示される横スクロールバーで周波数ラベルの重複なく全 10 バンドを操作可能。`BandScaleLabels`・`ZeroDbGuideLine`・`ScrollViewer` を上端基準揃えとすることで、横スクロールバー表示有無にかかわらず `0 dB` ガイド線・目盛り・スライダー中央の垂直位置を一致維持する。
       - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="280"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
     - **Col 2（マスター音量列）**: `VOL` 見出し、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, `MinHeight="250"`）、`-` ボタン（`30×30px`）を縦配置。
   - **Row 3（下部プリセットバー）**: 中央寄せの `WrapPanel` でプリセット `ComboBox`（`200×30px`）、`SAVE`（`64×30px`）・`NEW SAVE`（`84×30px`）・`RENAME`（`72×30px`）・`RESET`（`64×30px`）・`DELETE`（`68×30px`）・`IMPORT` / `EXPORT`（各 `68×30px`）・`AutoEQ`（`72×30px`）を横配置（狭幅時は自動折り返し）。
@@ -50,7 +50,7 @@
 
 - **サーフェス区分**:
   - **透過対象サーフェス**: 上部ツールバー・スマート自動切替バー・PREAMP パネルの 3 セクションに `SurfacePanelBorderStyle`（`CornerRadius="8"`, `BorderThickness="1"`）を適用。
-  - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。
+  - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。専用モーダル 2 種（`AutoEqImportDialog` / `EqualizerAutoSwitchSettingsDialog`）の OS 標準タイトルバーは `WindowThemeHelper.EnableTitleBarTheme(this)` により現在の UI テーマ（`Dark` / `Light` / `System`）へ即時追従する。
 - **主要カラートークン**:
   - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・`0.0 dB` 時帯域値・`0 dB` 基準ガイドライン・ゴーストカーブ）、`MutedTextForegroundBrush`（見出し・周波数ラベル・dB スケール端値・バイパス時カーブ）
   - `NeonCyanBrush`（アクティブ枠線・縦スライダー下側アクティブ充填・フェーダーノブ枠線および中央インジケーターバー・非 `0.0 dB` 帯域ゲイン値強調・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・フェーダーノブホバー／ドラッグ強調・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・フェーダーノブドラッグ時インジケーター・選択中タブ／セグメント文字）

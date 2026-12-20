@@ -241,12 +241,13 @@ public class TagLibMetadataExtractor : IMetadataExtractor
     /// </summary>
     /// <param name="filePath">音声ファイルパス</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>生成されたTrackエンティティ（ファイルが存在しない・読み込めない場合はnull）</returns>
+    /// <returns>生成されたTrackエンティティ（ファイルが存在しない・0バイトの空ファイル・読み込めない場合はnull）</returns>
     public Task<Track?> ExtractMetadataAsync(AudioPath filePath, CancellationToken cancellationToken = default)
     {
         return Task.Run(() =>
         {
-            if (!File.Exists(filePath.Value))
+            var fileInfo = new FileInfo(filePath.Value);
+            if (!fileInfo.Exists || fileInfo.Length == 0)
             {
                 return null;
             }
@@ -311,7 +312,8 @@ public class TagLibMetadataExtractor : IMetadataExtractor
             }
             catch
             {
-                // メタデータ読み込み失敗時はファイル名ベースの最小限のTrackを生成
+                // メタデータ読み込み失敗時はファイル名ベース＋拡張子解決フォーマットの最小限のTrackを生成
+                string format = AudioQualityClassifier.ResolveFormatName(filePath.Value, Array.Empty<string>());
                 return new Track(
                     id: TrackId.New(),
                     filePath: filePath,
@@ -319,6 +321,7 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                     artist: "Unknown Artist",
                     album: "Unknown Album",
                     duration: TimeSpan.Zero,
+                    format: format,
                     contentHash: contentHash);
             }
         }, cancellationToken);

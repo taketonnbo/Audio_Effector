@@ -1699,6 +1699,162 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.Equal(availableTrack.Id, searched.Id);
     }
 
+    /// <summary>
+    /// LoadAndSyncFolderAsync 実行時に 0 バイト空ファイルが混在する場合、空ファイルが取り込み対象から除外されて
+    /// SkippedEmptyFileCount に集計され、ディスク上の実ファイルは削除されないことを検証します。
+    /// また、空ファイルが存在しない通常スキャン時は SkippedEmptyFileCount が 0 となることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_0バイト空ファイル混在時_スキップ件数を集計し実ファイルを保持すること()
+    {
+        // Arrange
+        string scanDir = Path.Combine(_tempDirectory, $"EmptySkip_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(scanDir);
+        string validFile = Path.Combine(scanDir, "valid.flac");
+        string emptyWav = Path.Combine(scanDir, "empty.wav");
+        string emptyMp3 = Path.Combine(scanDir, "empty.mp3");
+        await File.WriteAllBytesAsync(validFile, [1, 2, 3, 4]);
+        await File.WriteAllBytesAsync(emptyWav, Array.Empty<byte>());
+        await File.WriteAllBytesAsync(emptyMp3, Array.Empty<byte>());
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        // Act 1: 空ファイル 2 件 + 有効ファイル 1 件
+        var planWithEmpty = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest
+        {
+            FolderPath = scanDir,
+            MetadataExtractorOverride = path => new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(path),
+                title: Path.GetFileNameWithoutExtension(path),
+                artist: "Artist",
+                album: "Album",
+                duration: TimeSpan.Zero,
+                format: "FLAC")
+        });
+
+        // Assert 1
+        Assert.Equal(2, planWithEmpty.SkippedEmptyFileCount);
+        var added = Assert.Single(planWithEmpty.AddedTracks);
+        Assert.Equal(validFile, added.FilePath.Value);
+        Assert.Single(planWithEmpty.FinalTracks);
+        // CN-LIB-INV-001: ローカル実ファイルが削除・改変されていないこと
+        Assert.True(File.Exists(emptyWav));
+        Assert.True(File.Exists(emptyMp3));
+        Assert.True(File.Exists(validFile));
+
+        // Act 2: 空ファイルを含まないフォルダ（0 件時）
+        string cleanDir = Path.Combine(_tempDirectory, $"CleanScan_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(cleanDir);
+        string cleanFile = Path.Combine(cleanDir, "clean.wav");
+        await File.WriteAllBytesAsync(cleanFile, [5, 6, 7, 8]);
+
+        var planWithoutEmpty = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest
+        {
+            FolderPath = cleanDir,
+            MetadataExtractorOverride = _ => null
+        });
+
+        // Assert 2: 0 件時は SkippedEmptyFileCount == 0 かつフォールバック Track が拡張子に応じた形式名であること
+        Assert.Equal(0, planWithoutEmpty.SkippedEmptyFileCount);
+        var fallbackAdded = Assert.Single(planWithoutEmpty.AddedTracks);
+        Assert.Equal("WAV", fallbackAdded.Format);
+    }
+
+    /// <summary>
+    /// 既存登録済みの楽曲ファイルが 0 バイト空ファイルだった場合、再スキャンで通常一覧から除外（オフライン化）され
+    /// スキップ件数がカウントされること、およびディスク上の実ファイルが保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_既存登録ファイルが0バイトの場合_オフライン化されスキップ件数に集計されること()
+    {
+        // Arrange
+        string scanDir = Path.Combine(_tempDirectory, $"ExistingEmpty_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(scanDir);
+        string validFile = Path.Combine(scanDir, "valid.mp3");
+        string zeroFile = Path.Combine(scanDir, "corrupted_zero_byte.wav");
+        await File.WriteAllBytesAsync(validFile, [1, 2, 3, 4]);
+        await File.WriteAllBytesAsync(zeroFile, Array.Empty<byte>());
+
+        var existingValid = CreateSampleTrack(title: "Valid", filePath: validFile);
+        var existingZero = CreateSampleTrack(title: "Zero", filePath: zeroFile);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([existingValid, existingZero]);
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest
+        {
+            FolderPath = scanDir,
+            CurrentTracks = [existingValid, existingZero]
+        });
+
+        // Assert
+        Assert.Equal(1, plan.SkippedEmptyFileCount);
+        var removed = Assert.Single(plan.RemovedTracks);
+        Assert.Equal(existingZero.Id, removed.Id);
+        var remaining = Assert.Single(plan.FinalTracks);
+        Assert.Equal(existingValid.Id, remaining.Id);
+        Assert.True(File.Exists(zeroFile));
+    }
+
+    /// <summary>
+    /// 互換・内部検証用の ScanFolderAsync でも 0 バイト空ファイルがスキップされ有効ファイルのみ取り込まれることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ScanFolderAsync_0バイト空ファイル混在時_空ファイルをスキップして有効ファイルのみ返すこと()
+    {
+        // Arrange
+        string scanDir = Path.Combine(_tempDirectory, $"ScanFolderEmpty_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(scanDir);
+        string validFile = Path.Combine(scanDir, "valid.mp3");
+        string emptyFile = Path.Combine(scanDir, "empty.wav");
+        await File.WriteAllBytesAsync(validFile, [1, 2, 3]);
+        await File.WriteAllBytesAsync(emptyFile, Array.Empty<byte>());
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        // Act
+        var actual = await sut.ScanFolderAsync(scanDir);
+
+        // Assert
+        var track = Assert.Single(actual);
+        Assert.Equal(validFile, track.FilePath.Value);
+        Assert.True(File.Exists(emptyFile));
+    }
+
     private sealed class DirectTestProgress<T>(Action<T> handler) : IProgress<T>
     {
         public void Report(T value) => handler(value);

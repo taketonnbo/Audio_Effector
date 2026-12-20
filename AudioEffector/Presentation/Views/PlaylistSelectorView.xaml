@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="960">
 
@@ -352,47 +353,52 @@
                                        FontSize="12"
                                        Margin="0,3,0,10"/>
 
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-
+                            <controls:ResponsiveToolbarPanel x:Name="HeroToolbarPanel"
+                                                             HorizontalSpacing="12"
+                                                             VerticalSpacing="8">
                                 <!-- Quick Action Buttons -->
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <Button Content="▶ すべて再生"
+                                <WrapPanel x:Name="HeroActionButtonsPanel"
+                                           Orientation="Horizontal"
+                                           VerticalAlignment="Center">
+                                    <Button x:Name="PlayPlaylistButton"
+                                            Content="▶ すべて再生"
                                             Style="{DynamicResource PrimaryButtonStyle}"
                                             Command="{Binding PlayPlaylistCommand}"
                                             CommandParameter="{Binding SelectedPlaylist}"
                                             Margin="0,0,8,0"/>
-                                    <Button Content="シャッフル"
+                                    <Button x:Name="ShufflePlayPlaylistButton"
+                                            Content="シャッフル"
                                             Style="{DynamicResource SecondaryButtonStyle}"
                                             Command="{Binding ShufflePlayPlaylistCommand}"
                                             CommandParameter="{Binding SelectedPlaylist}"
                                             Margin="0,0,8,0"/>
-                                    <Button Content="名前変更"
+                                    <Button x:Name="RenamePlaylistButton"
+                                            Content="名前変更"
                                             Style="{DynamicResource SecondaryButtonStyle}"
                                             Command="{Binding RenamePlaylistCommand}"
                                             CommandParameter="{Binding SelectedPlaylist}"
                                             Margin="0,0,8,0"/>
-                                    <Button Content="削除"
+                                    <Button x:Name="DeletePlaylistButton"
+                                            Content="削除"
                                             Style="{DynamicResource DestructiveButtonStyle}"
                                             Command="{Binding DeletePlaylistCommand}"
                                             CommandParameter="{Binding SelectedPlaylist}"/>
-                                </StackPanel>
+                                </WrapPanel>
 
                                 <!-- Track Search Box -->
-                                <Border Grid.Column="1"
+                                <Border x:Name="TrackSearchBoxBorder"
                                         Style="{DynamicResource SearchBoxBorderStyle}"
                                         MaxWidth="280"
-                                        HorizontalAlignment="Right"
-                                        MinWidth="160">
+                                        MinWidth="160"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Center">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0"
+                                        <TextBox x:Name="TrackSearchTextBox"
+                                                 Grid.Column="0"
                                                  Style="{DynamicResource SearchBoxTextBoxStyle}"
                                                  Text="{Binding TrackSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
                                         <TextBlock Grid.Column="0"
@@ -413,7 +419,8 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <Button Grid.Column="1"
+                                        <Button x:Name="ClearTrackSearchButton"
+                                                Grid.Column="1"
                                                 Content="✕"
                                                 Command="{Binding ClearTrackSearchCommand}"
                                                 Background="Transparent"
@@ -435,7 +442,7 @@
                                         </Button>
                                     </Grid>
                                 </Border>
-                            </Grid>
+                            </controls:ResponsiveToolbarPanel>
                         </StackPanel>
                     </Grid>
                 </Border>

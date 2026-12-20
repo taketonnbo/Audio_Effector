@@ -165,6 +165,14 @@ public class LibraryApplicationService
             var audioPath = AudioPath.Create(file);
             Track? scannedTrack = null;
 
+            // 0 バイトの空ファイルは取り込み対象から除外する（ローカル実ファイルは変更・削除しない）
+            var (_, fileSize) = _fileSystemService.TryGetFileMetadata(file);
+            if (fileSize.HasValue && fileSize.Value == 0)
+            {
+                progress?.Report((double)(i + 1) / totalCount);
+                continue;
+            }
+
             // 既存登録がありキャッシュメタデータ（更新日時・ファイルサイズ）が不変の場合は再解析をスキップ
             if (existingByPath.TryGetValue(file, out var existingTrack) &&
                 cachedLastWriteTimes.TryGetValue(existingTrack.Id, out DateTime cachedWriteUtc) &&
@@ -421,20 +429,26 @@ public class LibraryApplicationService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var diskFileSet = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
-        var removedTracks = existingTracksByPath.Values
-            .Where(t => !diskFileSet.Contains(t.FilePath))
-            .ToList();
-
+        var diskFileSet = new HashSet<string>(files.Count, StringComparer.OrdinalIgnoreCase);
         var addedPaths = new List<string>();
         var modifiedPaths = new List<string>();
         var metadataBackfillPaths = new List<string>();
         var currentWriteTimes = new Dictionary<string, DateTime>(files.Count, StringComparer.OrdinalIgnoreCase);
         var currentFileSizes = new Dictionary<string, long?>(files.Count, StringComparer.OrdinalIgnoreCase);
+        int skippedEmptyFileCount = 0;
 
         foreach (string file in files)
         {
             var (lastWriteUtc, fileSize) = _fileSystemService.TryGetFileMetadata(file);
+
+            // 0 バイトの空ファイルは取り込み対象から除外し、既存登録済みの場合はオフライン化へ倒す（CN-LIB-INV-001）
+            if (fileSize.HasValue && fileSize.Value == 0)
+            {
+                skippedEmptyFileCount++;
+                continue;
+            }
+
+            diskFileSet.Add(file);
             currentWriteTimes[file] = lastWriteUtc;
             currentFileSizes[file] = fileSize;
 
@@ -461,6 +475,10 @@ public class LibraryApplicationService
                 }
             }
         }
+
+        var removedTracks = existingTracksByPath.Values
+            .Where(t => !diskFileSet.Contains(t.FilePath))
+            .ToList();
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -723,7 +741,8 @@ public class LibraryApplicationService
             CurrentFileSizes = currentFileSizes,
             PersistedAlbumIdsByKey = persistedAlbumIdsByKey,
             Phase2PreResolvedIdentities = phase2PreResolvedIdentities,
-            FinalTracks = finalTracks
+            FinalTracks = finalTracks,
+            SkippedEmptyFileCount = skippedEmptyFileCount
         };
     }
 
@@ -736,13 +755,15 @@ public class LibraryApplicationService
     private static Track CreateFallbackTrack(string filePath)
     {
         var audioPath = AudioPath.Create(filePath);
+        string format = AudioQualityClassifier.ResolveFormatName(audioPath.Value, Array.Empty<string>());
         return new Track(
             id: TrackId.New(),
             filePath: audioPath,
             title: audioPath.FileNameWithoutExtension,
             artist: "Unknown Artist",
             album: "Unknown Album",
-            duration: TimeSpan.Zero);
+            duration: TimeSpan.Zero,
+            format: format);
     }
 
     private bool IsFileCacheValid(string filePath, Track existingTrack, DateTime cachedLastWriteTimeUtc)
