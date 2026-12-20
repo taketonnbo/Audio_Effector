@@ -245,7 +245,19 @@ public class SpectrumCalculator : ISpectrumCalculator
                 }
             }
 
-            double db = maxMag > 1e-7 ? 20.0 * Math.Log10(maxMag) : -100.0;
+            if (maxMag <= 1e-7)
+            {
+                destination[i] = 0.0;
+                continue;
+            }
+
+            double db = 20.0 * Math.Log10(maxMag);
+            if (db <= -DB_FLOOR_THRESHOLD)
+            {
+                destination[i] = 0.0;
+                continue;
+            }
+
             double adjustedDb = db + DB_FLOOR_THRESHOLD + trebleTilts[i];
             double val = Math.Max(0.0, adjustedDb) * sensitivity * bandMultipliers[i];
 
