@@ -630,8 +630,8 @@
                                             <Path x:Name="arrow"
                                                   Data="{DynamicResource IconKeyboardArrowDown}"
                                                   Fill="{DynamicResource TextForegroundBrush}"
-                                                  Width="14"
-                                                  Height="14"
+                                                  Width="11"
+                                                  Height="11"
                                                   Stretch="Uniform"
                                                   HorizontalAlignment="Center"
                                                   Margin="0"
@@ -1307,11 +1307,11 @@
                             </Grid.RenderTransform>
                             <Viewbox Stretch="Uniform">
                                 <Canvas Width="48" Height="48">
-                                    <Path Data="{DynamicResource IconProgressActivity}"
-                                          Fill="{TemplateBinding BorderBrush}"
-                                          Width="48"
-                                          Height="48"
-                                          Stretch="Uniform"/>
+                                    <Path Data="M 24,2 A 22,22 0 1 1 2,24"
+                                          Stroke="{TemplateBinding BorderBrush}"
+                                          StrokeThickness="2.5"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"/>
                                 </Canvas>
                             </Viewbox>
                         </Grid>

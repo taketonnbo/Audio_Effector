@@ -85,7 +85,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Border" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
-                        <Path x:Name="Icon" Data="{DynamicResource IconClose}" Fill="{TemplateBinding Foreground}" Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Path x:Name="Icon" Data="{DynamicResource IconClose}" Fill="{TemplateBinding Foreground}" Width="10" Height="10" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">

@@ -8,9 +8,12 @@
         Copyright: Copyright Google LLC
         License: Apache License Version 2.0 (see THIRD-PARTY-NOTICES.md)
         Modifications: Extracted <path d="..."> from official 24px SVGs, converted
-                       relative/short-hand SVG commands (e.g., q/t/h/v) to absolute
+                       relative/shorthand SVG commands (e.g., q/t/h/v) to absolute
                        WPF Path Markup Syntax normalized to a 0..24 coordinate box,
                        and consolidated into this ResourceDictionary.
+        Usage Note:    Render with Fill (some geometries retain zero-area anchor/line
+                       subpaths from the source SVGs; Stroke is only verified on
+                       IconPlayArrow).
     -->
 
     <!-- すべての曲・汎用音符・空状態 (music_note, FILL@0) -->
@@ -117,7 +120,5 @@
     <StreamGeometry x:Key="IconCropSquare">M5,21 Q4.175,21 3.588,20.413 Q3,19.825 3,19 L3,5 Q3,4.175 3.588,3.588 Q4.175,3 5,3 L19,3 Q19.825,3 20.413,3.588 Q21,4.175 21,5 L21,19 Q21,19.825 20.413,20.413 Q19.825,21 19,21 L5,21 Z M5,19 L19,19 L19,5 L5,5 L5,19 Z M5,19 L5,5 L5,19 Z</StreamGeometry>
     <!-- ウィンドウ元のサイズに戻す (filter_none, FILL@0) -->
     <StreamGeometry x:Key="IconFilterNone">M8,18 Q7.175,18 6.588,17.413 Q6,16.825 6,16 L6,4 Q6,3.175 6.588,2.588 Q7.175,2 8,2 L20,2 Q20.825,2 21.413,2.588 Q22,3.175 22,4 L22,16 Q22,16.825 21.413,17.413 Q20.825,18 20,18 L8,18 Z M8,16 L20,16 L20,4 L8,4 L8,16 Z M4,22 Q3.175,22 2.588,21.413 Q2,20.825 2,20 L2,6 L4,6 L4,20 L18,20 L18,22 L4,22 Z M8,4 L8,16 L8,4 Z</StreamGeometry>
-    <!-- ローディング円弧 (progress_activity, FILL@0) -->
-    <StreamGeometry x:Key="IconProgressActivity">M8.125,21.213 Q6.3,20.425 4.938,19.062 Q3.575,17.7 2.788,15.875 Q2,14.05 2,11.988 Q2,9.925 2.788,8.113 Q3.575,6.3 4.938,4.938 Q6.3,3.575 8.125,2.788 Q9.95,2 12,2 Q12.425,2 12.713,2.288 Q13,2.575 13,3 Q13,3.425 12.713,3.713 Q12.425,4 12,4 Q8.675,4 6.338,6.338 Q4,8.675 4,12 Q4,15.325 6.338,17.663 Q8.675,20 12,20 Q15.325,20 17.663,17.663 Q20,15.325 20,12 Q20,11.575 20.288,11.288 Q20.575,11 21,11 Q21.425,11 21.713,11.288 Q22,11.575 22,12 Q22,14.05 21.213,15.875 Q20.425,17.7 19.062,19.062 Q17.7,20.425 15.888,21.213 Q14.075,22 12.013,22 Q9.95,22 8.125,21.213 Z</StreamGeometry>
 
 </ResourceDictionary>
