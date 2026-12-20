@@ -140,28 +140,105 @@ public sealed class WindowThemeHelperIntegrationTests
     }
 
     /// <summary>
-    /// 同一 Window に対して EnableTitleBarTheme を複数回呼び出しても例外にならずべき等に動作し、
+    /// 同一 Window に対して EnableTitleBarThemeCore を複数回呼び出しても重複購読されずべき等に動作し、
     /// Closed 後に購読が解除されることを検証します。
     /// </summary>
     [Fact]
-    public void EnableTitleBarTheme_同一ウィンドウへ複数回呼び出した場合_べき等に動作すること()
+    public void EnableTitleBarThemeCore_同一ウィンドウへ複数回呼び出した場合_重複購読せずべき等に動作すること()
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
+            EventHandler<ThemeType>? themeChanged = null;
+            int subscribeCount = 0;
+            int unsubscribeCount = 0;
             var window = new Window();
 
             // Act
-            var exception = Record.Exception(() =>
-            {
-                WindowThemeHelper.EnableTitleBarTheme(window);
-                WindowThemeHelper.EnableTitleBarTheme(window);
-                window.Close();
-            });
+            bool firstResult = WindowThemeHelper.EnableTitleBarThemeCore(
+                window,
+                () => ThemeType.Dark,
+                handler =>
+                {
+                    subscribeCount++;
+                    themeChanged += handler;
+                },
+                handler =>
+                {
+                    unsubscribeCount++;
+                    themeChanged -= handler;
+                },
+                static _ => IntPtr.Zero,
+                static (_, _, _) => 0,
+                static theme => theme);
+
+            bool secondResult = WindowThemeHelper.EnableTitleBarThemeCore(
+                window,
+                () => ThemeType.Dark,
+                handler =>
+                {
+                    subscribeCount++;
+                    themeChanged += handler;
+                },
+                handler =>
+                {
+                    unsubscribeCount++;
+                    themeChanged -= handler;
+                },
+                static _ => IntPtr.Zero,
+                static (_, _, _) => 0,
+                static theme => theme);
+
+            bool isNonCapturing = WindowThemeHelper.IsSubscriptionOnDisposedNonCapturing(window);
+            window.Close();
 
             // Assert
-            Assert.Null(exception);
+            Assert.True(firstResult);
+            Assert.False(secondResult);
+            Assert.True(isNonCapturing);
+            Assert.Equal(1, subscribeCount);
+            Assert.Equal(1, unsubscribeCount);
+            Assert.Null(themeChanged);
         });
+    }
+
+    /// <summary>
+    /// 参照対象ウィンドウが既に回収された状態（WeakReference ターゲット喪失）でテーマ変更通知が届いた場合、
+    /// 次回通知時に自動的に購読解除（Detach）され、onDisposed は呼び出されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void AttachForCollectedWindowTesting_ターゲット喪失後の通知時_自動Detachされ一度だけ購読解除されること()
+    {
+        // Arrange
+        EventHandler<ThemeType>? themeChanged = null;
+        int subscribeCount = 0;
+        int unsubscribeCount = 0;
+        int onDisposedCallCount = 0;
+
+        WindowThemeHelper.AttachForCollectedWindowTesting(
+            handler =>
+            {
+                subscribeCount++;
+                themeChanged += handler;
+            },
+            handler =>
+            {
+                unsubscribeCount++;
+                themeChanged -= handler;
+            },
+            _ => onDisposedCallCount++);
+
+        EventHandler<ThemeType>? capturedHandler = themeChanged;
+
+        // Act: 1 回目で自動 Detach、2 回目の再通知でも二重解除されないこと
+        capturedHandler?.Invoke(null, ThemeType.Light);
+        capturedHandler?.Invoke(null, ThemeType.Dark);
+
+        // Assert
+        Assert.Equal(1, subscribeCount);
+        Assert.Equal(1, unsubscribeCount);
+        Assert.Equal(0, onDisposedCallCount);
+        Assert.Null(themeChanged);
     }
 
     /// <summary>
