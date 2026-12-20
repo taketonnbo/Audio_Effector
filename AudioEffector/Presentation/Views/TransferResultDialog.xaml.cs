@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Windows;
 using AudioEffector.Application.Common;
+using AudioEffector.Presentation.Services;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -22,6 +23,7 @@ public partial class TransferResultDialog : Window
     {
         Summary = summary ?? throw new ArgumentNullException(nameof(summary));
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         DataContext = Summary;
     }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Presentation.Services;
 using Microsoft.Win32;
 
 namespace AudioEffector.Presentation.Views;
@@ -39,6 +40,7 @@ public partial class AutoEqImportDialog : Window
     public AutoEqImportDialog()
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         PresetNameTextBox.Text = $"AutoEQ {DateTime.Now:MM-dd HH:mm}";
     }
 

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Controls;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -17,6 +18,7 @@ public partial class SettingsDialog : Window
     public SettingsDialog(SettingsViewModel viewModel)
     {
         InitializeComponent();
+        WindowThemeHelper.EnableTitleBarTheme(this);
         DataContext = viewModel;
     }
 
