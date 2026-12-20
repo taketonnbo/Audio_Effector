@@ -4269,4 +4269,32 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.False(item1.IsTracksExpanded);
         Assert.False(item1.IsTrayFlippedUp);
     }
+
+    /// <summary>
+    /// 同一 AlbumId の別 Album インスタンスで GetOrCreateAlbumItem を呼び出して置換した際、
+    /// IsTrayFlippedUp が IsTracksExpanded 等とあわせて引き継がれることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void GetOrCreateAlbumItem_同一AlbumIdで別インスタンス置換時_IsTrayFlippedUpが引き継がれること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var originalAlbum = new Album("Replace Album", "Replace Artist");
+        var replacementAlbum = new Album("Replace Album", "Replace Artist", id: originalAlbum.Id);
+        Assert.Equal(originalAlbum.Id, replacementAlbum.Id);
+        Assert.NotSame(originalAlbum, replacementAlbum);
+
+        var originalItem = sut.GetOrCreateAlbumItem(originalAlbum);
+        originalItem.IsTracksExpanded = true;
+        originalItem.IsTrayFlippedUp = true;
+
+        // Act
+        var replacedItem = sut.GetOrCreateAlbumItem(replacementAlbum);
+
+        // Assert
+        Assert.NotSame(originalItem, replacedItem);
+        Assert.True(replacedItem.IsTracksExpanded);
+        Assert.True(replacedItem.IsTrayFlippedUp);
+    }
 }

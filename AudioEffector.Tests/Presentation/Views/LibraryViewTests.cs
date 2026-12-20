@@ -2244,11 +2244,25 @@ public sealed class LibraryViewTests
             host.Window.Height = 420;
             FlushLayout();
             var flippedWhileSmall = item.IsTrayFlippedUp;
+            var containerSmall = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var traySmall = FindVisualChildren<Border>(containerSmall).Single(b => b.Name == "SocketTray");
+            WaitForTrayAnimationSettled(traySmall);
+            var topWhileSmall = Canvas.GetTop(traySmall);
+            var visibilityWhileSmall = traySmall.Visibility;
+            var opacityWhileSmall = traySmall.Opacity;
+            var translateYWhileSmall = Assert.IsType<TranslateTransform>(traySmall.RenderTransform).Y;
 
-            // Act 2: 十分な高さへ拡大 -> 下向き復帰
+            // Act 2: 十分な高さへ拡大 -> 下向き復帰（MultiDataTrigger 競合で不可視化しないことも検証）
             host.Window.Height = 700;
             FlushLayout();
             var flippedAfterExpand = item.IsTrayFlippedUp;
+            var containerExpanded = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var trayExpanded = FindVisualChildren<Border>(containerExpanded).Single(b => b.Name == "SocketTray");
+            WaitForTrayAnimationSettled(trayExpanded);
+            var topAfterExpand = Canvas.GetTop(trayExpanded);
+            var visibilityAfterExpand = trayExpanded.Visibility;
+            var opacityAfterExpand = trayExpanded.Opacity;
+            var translateYAfterExpand = Assert.IsType<TranslateTransform>(trayExpanded.RenderTransform).Y;
 
             // Act 3: 格納 -> リセット
             vm.CloseExpandedAlbum();
@@ -2256,9 +2270,109 @@ public sealed class LibraryViewTests
 
             // Assert
             Assert.True(flippedWhileSmall);
+            Assert.Equal(-LibraryView.SocketTrayHeight, topWhileSmall);
+            Assert.Equal(Visibility.Visible, visibilityWhileSmall);
+            Assert.Equal(1.0, opacityWhileSmall, precision: 3);
+            Assert.Equal(0.0, translateYWhileSmall, precision: 3);
+
             Assert.False(flippedAfterExpand);
+            Assert.Equal(vm.AlbumCardHeight, topAfterExpand);
+            Assert.Equal(Visibility.Visible, visibilityAfterExpand);
+            Assert.Equal(1.0, opacityAfterExpand, precision: 3);
+            Assert.Equal(0.0, translateYAfterExpand, precision: 3);
+
             Assert.False(item.IsTracksExpanded);
             Assert.False(item.IsTrayFlippedUp);
+        });
+    }
+
+    private static void WaitForTrayAnimationSettled(Border socketTray, int minWaitMs = 300, int timeoutMs = 1500)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var translate = Assert.IsType<TranslateTransform>(socketTray.RenderTransform);
+
+        while (stopwatch.ElapsedMilliseconds < timeoutMs)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            void OnRendering(object? _, EventArgs __) => frame.Continue = false;
+            CompositionTarget.Rendering += OnRendering;
+            try
+            {
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                CompositionTarget.Rendering -= OnRendering;
+            }
+
+            if (stopwatch.ElapsedMilliseconds >= minWaitMs &&
+                Math.Abs(socketTray.Opacity - 1.0) < 0.001 &&
+                Math.Abs(translate.Y) < 0.01)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 展開中に AlbumArtSize を変更した際、レイアウト更新後に再評価されて正しい上下反転状態へ追従することを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumGridSocketTray_展開中のAlbumArtSize変更時_レイアウト更新後に反転状態が追従すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+            vm.ApplyAlbumArtSize(AlbumArtGridSize.Small);
+
+            for (int i = 0; i < 30; i++)
+            {
+                var album = new Album($"Size Flip Album {i:00}", "Size Artist");
+                album.AddTrack(new Track { Title = $"Track {i:00}", Artist = "Size Artist", Album = album.Title, FilePath = string.Empty });
+                vm.Albums.Add(album);
+            }
+
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            void FlushLayout()
+            {
+                host.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                host.UpdateLayout();
+            }
+
+            host.Window.Height = 560;
+            FlushLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+            int itemsPerRow = AudioEffector.Presentation.Controls.VirtualizingWrapPanel.CalculateItemsPerRow(
+                wrapPanel.ViewportWidth,
+                vm.AlbumGridItemWidth);
+            var secondRowAlbum = vm.FilteredAlbums[itemsPerRow].Model;
+            var item = vm.GetOrCreateAlbumItem(secondRowAlbum);
+
+            // Small (itemHeight=150, cardHeight=140): 2行目は下端余白十分 -> 下向き
+            vm.ToggleAlbumTracks(secondRowAlbum);
+            FlushLayout();
+            Assert.False(item.IsTrayFlippedUp);
+
+            // Act: ExtraLarge (itemHeight=260, cardHeight=250) へ拡大 -> レイアウト更新後に下端余白不足を検知して上向き反転
+            vm.ApplyAlbumArtSize(AlbumArtGridSize.ExtraLarge);
+            FlushLayout();
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.Loaded);
+            FlushLayout();
+
+            // Assert
+            Assert.True(item.IsTrayFlippedUp);
+            var container = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var tray = FindVisualChildren<Border>(container).Single(b => b.Name == "SocketTray");
+            Assert.Equal(-LibraryView.SocketTrayHeight, Canvas.GetTop(tray));
         });
     }
 
