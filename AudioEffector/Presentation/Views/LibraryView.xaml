@@ -77,14 +77,14 @@
                                     VerticalAlignment="Top"
                                     Width="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
                                     Height="0">
-                                <!-- ソケット風収録曲オーバーレイコンテナ (#167 B案: グラスモフィズム調 5曲ジャスト表示 / #506 GPU描画化) -->
+                                <!-- ソケット風収録曲オーバーレイコンテナ (#167 B案: グラスモフィズム調 5曲ジャスト表示 / #506 GPU描画化 / #1174 上下スマート反転) -->
                                 <Border x:Name="SocketTray"
-                                        Canvas.Top="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
+                                        Canvas.Top="{Binding Data.AlbumCardHeight, Source={StaticResource LibraryViewModelProxy}}"
                                         Canvas.Left="0"
                                         Width="{Binding Data.AlbumCardWidth, Source={StaticResource LibraryViewModelProxy}}"
                                         Height="140"
                                         CornerRadius="8"
-                                        Background="{DynamicResource OverlaySurfaceBrush}"
+                                        Background="{DynamicResource OverlayTraySurfaceBrush}"
                                         BorderBrush="{DynamicResource AlwaysNeonCyanBrush}"
                                         BorderThickness="1"
                                         Visibility="Collapsed"
@@ -130,7 +130,16 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsExpanded" Value="True">
                                 <Setter TargetName="SocketTray" Property="Visibility" Value="Visible"/>
-                                <Trigger.EnterActions>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsTrayFlippedUp, FallbackValue=False}" Value="True">
+                                <Setter TargetName="SocketTray" Property="Canvas.Top" Value="-140"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding IsTrayFlippedUp, FallbackValue=False}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="SocketTrayTranslate"
@@ -147,8 +156,8 @@
                                                              Duration="0:0:0.15"/>
                                         </Storyboard>
                                     </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
                                     <BeginStoryboard>
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="SocketTrayTranslate"
@@ -165,8 +174,50 @@
                                                              Duration="0:0:0.15"/>
                                         </Storyboard>
                                     </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding IsTrayFlippedUp, FallbackValue=False}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="SocketTrayTranslate"
+                                                             Storyboard.TargetProperty="Y"
+                                                             From="30" To="0"
+                                                             Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase Amplitude="0.25" EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="SocketTray"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             From="0" To="1"
+                                                             Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="SocketTrayTranslate"
+                                                             Storyboard.TargetProperty="Y"
+                                                             To="30"
+                                                             Duration="0:0:0.15">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseIn"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="SocketTray"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0"
+                                                             Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -248,7 +299,7 @@
                                                Opacity="0.85"/>
                                     <controls:MarqueeTextBlock Grid.Column="1"
                                                                Text="{Binding Title}"
-                                                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                                               Foreground="{DynamicResource OverlayForegroundBrush}"
                                                                FontSize="11"
                                                                VerticalAlignment="Center"
                                                                IsHovered="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -300,8 +351,12 @@
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Trigger.EnterActions>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding IsTrayFlippedUp, FallbackValue=False}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="ChevronRotate"
@@ -309,8 +364,8 @@
                                                              To="180" Duration="0:0:0.2"/>
                                         </Storyboard>
                                     </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
                                     <BeginStoryboard>
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="ChevronRotate"
@@ -318,8 +373,8 @@
                                                              To="0" Duration="0:0:0.2"/>
                                         </Storyboard>
                                     </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -960,6 +1015,8 @@
                          ItemsSource="{Binding FilteredAlbums}"
                          Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}}"
                          PreviewMouseDown="AlbumGridListBox_PreviewMouseDown"
+                         Loaded="AlbumGridListBox_Loaded"
+                         SizeChanged="AlbumGridListBox_SizeChanged"
                          Background="Transparent"
                          BorderThickness="0"
                          Padding="0"
@@ -1091,12 +1148,13 @@
                                                         </Grid>
                                                     </Button>
 
-                                                    <!-- Album Tracks Toggle Button (#166, #167) -->
+                                                    <!-- Album Tracks Toggle Button (#166, #167, #1174) -->
                                                     <ToggleButton x:Name="AlbumTracksToggleButton"
                                                                   Style="{StaticResource AlbumTracksToggleButtonStyle}"
                                                                   Command="{Binding Data.ToggleAlbumTracksCommand, Source={StaticResource LibraryViewModelProxy}}"
                                                                   CommandParameter="{Binding}"
                                                                   IsChecked="{Binding IsTracksExpanded, Mode=OneWay, FallbackValue=False}"
+                                                                  PreviewMouseLeftButtonDown="AlbumTracksToggleButton_PreviewMouseLeftButtonDown"
                                                                   VerticalAlignment="Bottom" HorizontalAlignment="Left"
                                                                   Margin="4,0,0,4"
                                                                   Panel.ZIndex="15"
