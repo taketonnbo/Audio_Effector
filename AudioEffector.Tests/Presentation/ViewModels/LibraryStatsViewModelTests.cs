@@ -1145,4 +1145,97 @@ public sealed class LibraryStatsViewModelTests
         Assert.Equal("Album Short", sut.TopAlbums[1].AlbumTitle);
         Assert.Equal(30.0, sut.TopAlbums[1].RatioPercent, precision: 2);
     }
+
+    /// <summary>
+    /// <see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/> が
+    /// 0 秒・秒のみ・分秒・時間分・1,000 時間超の各境界値で期待通りに整形されることを検証します（CN-STAT-005）。
+    /// </summary>
+    [Theory]
+    [InlineData(0, "0分")]
+    [InlineData(13, "13秒")]
+    [InlineData(56, "56秒")]
+    [InlineData(75, "1分 15秒")]
+    [InlineData(4980, "1時間 23分")]
+    [InlineData(4442700, "1,234時間 5分")]
+    public void LibraryStatsTrackItemViewModel_累計再生時間境界値指定時_TotalListeningTimeDisplayが期待通りに整形されること(
+        int totalSeconds,
+        string expectedDisplay)
+    {
+        // Arrange
+        var stat = new RankedTrackStat(
+            rank: 1,
+            trackId: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\music\duration_sample.flac"),
+            title: "Duration Sample",
+            artist: "Sample Artist",
+            album: "Sample Album",
+            playCount: 1,
+            totalListeningDuration: TimeSpan.FromSeconds(totalSeconds),
+            lastPlayedAt: new DateTime(2026, 5, 13, 18, 0, 0));
+
+        // Act
+        var sut = new LibraryStatsTrackItemViewModel(stat, ratioPercent: 100.0);
+
+        // Assert
+        Assert.Equal(expectedDisplay, sut.TotalListeningTimeDisplay);
+    }
+
+    /// <summary>
+    /// 再生回数が少なくても累計再生時間が長い楽曲が上位となり、
+    /// <see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/> と比率ゲージが順位と単調一致することを検証します（#1148 / CN-STAT-005）。
+    /// </summary>
+    [Fact]
+    public void TopTracks_再生回数と累計再生時間の順が逆転する場合_累計再生時間表示とゲージ比率が順位と単調一致すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track longTrack = CreateTrack("Long Sine 660Hz 8s", "Artist A", "Album A", @"C:\music\long8.wav", seconds: 8);
+        Track shortTrack = CreateTrack("Short Song 1s", "Artist B", "Album B", @"C:\music\short1.wav", seconds: 1);
+
+        var records = new List<TrackPlayRecord>();
+        for (int i = 0; i < 7; i++)
+        {
+            records.Add(TrackPlayRecord.FromTrack(longTrack, now.AddMinutes(-20 - i)));
+        }
+
+        for (int i = 0; i < 13; i++)
+        {
+            records.Add(TrackPlayRecord.FromTrack(shortTrack, now.AddMinutes(-1 - i)));
+        }
+
+        var data = new ListeningStatsSnapshot(Array.Empty<TrackListeningStat>(), records);
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [longTrack, shortTrack]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        // Assert
+        Assert.Equal(2, sut.TopTracks.Count);
+        Assert.Equal(1, sut.TopTracks[0].Rank);
+        Assert.Equal("Long Sine 660Hz 8s", sut.TopTracks[0].Title);
+        Assert.Equal(7, sut.TopTracks[0].PlayCount);
+        Assert.Equal("56秒", sut.TopTracks[0].TotalListeningTimeDisplay);
+        Assert.Equal(100.0, sut.TopTracks[0].RatioPercent, precision: 2);
+
+        Assert.Equal(2, sut.TopTracks[1].Rank);
+        Assert.Equal("Short Song 1s", sut.TopTracks[1].Title);
+        Assert.Equal(13, sut.TopTracks[1].PlayCount);
+        Assert.Equal("13秒", sut.TopTracks[1].TotalListeningTimeDisplay);
+        Assert.Equal(13.0 * 100.0 / 56.0, sut.TopTracks[1].RatioPercent, precision: 2);
+    }
 }
