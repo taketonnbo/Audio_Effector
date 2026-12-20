@@ -1673,4 +1673,359 @@ public sealed class LibraryViewTests
             Assert.False(listener.HasErrors, $"仮想化リサイクル操作中にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// グリッド表示でスクロール往復・小刻み逆スクロール・リサイズ・ソート・検索・タブ切替を行っても、
+    /// すべての表示中アルバムカードで正方形アート比率・再生アイコンサイズ・各種コマンド参照が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_コンテナリサイクルとレイアウト変動後_全表示カードの比率と再生アイコンサイズとコマンドが正常に維持されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+            vm.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+            // 最終行に端数（1件）が生じる 121 件を登録し、末尾スクロールで確実にコンテナがリサイクルプールへ待機する状態を作る
+            for (int i = 0; i < 121; i++)
+            {
+                var album = new Album($"Album {i:000}", $"Artist {i % 15:00}");
+                album.AddTrack(new Track(
+                    TrackId.New(),
+                    AudioPath.Create($@"C:\Music\grid_recycle_{i:000}.flac"),
+                    $"Track {i:000}",
+                    $"Artist {i % 15:00}",
+                    $"Album {i:000}",
+                    TimeSpan.FromMinutes(3),
+                    trackNumber: 1,
+                    format: "FLAC")
+                {
+                    FilePath = string.Empty
+                });
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+
+            void AssertAllRealizedCardsHealthy(string phase)
+            {
+                var expanders = FindVisualChildren<Expander>(gridListBox).ToList();
+                Assert.True(expanders.Count > 0, $"[{phase}] Expander が 0 件です。");
+
+                var failures = new List<string>();
+                foreach (var exp in expanders)
+                {
+                    var title = (exp.DataContext as AlbumItemViewModel)?.Title ?? exp.DataContext?.ToString() ?? "null";
+                    if (Math.Abs(exp.Width - vm.AlbumExpanderWidth) > 0.1)
+                    {
+                        failures.Add($"{title}: Expander.Width={exp.Width} (expected {vm.AlbumExpanderWidth})");
+                    }
+
+                    var cardGrid = FindVisualChildren<Grid>(exp).FirstOrDefault(g => g.Name == "AlbumCardGrid");
+                    if (cardGrid == null)
+                    {
+                        failures.Add($"{title}: AlbumCardGrid not found");
+                        continue;
+                    }
+
+                    if (Math.Abs(cardGrid.Width - vm.AlbumCardWidth) > 0.1 || Math.Abs(cardGrid.Height - vm.AlbumCardHeight) > 0.1)
+                    {
+                        failures.Add($"{title}: CardGrid={cardGrid.Width}x{cardGrid.Height} (expected {vm.AlbumCardWidth}x{vm.AlbumCardHeight})");
+                    }
+
+                    if (cardGrid.RowDefinitions.Count > 0 && cardGrid.RowDefinitions[0].Height != vm.AlbumArtRowHeight)
+                    {
+                        failures.Add($"{title}: Row0.Height={cardGrid.RowDefinitions[0].Height} (expected {vm.AlbumArtRowHeight})");
+                    }
+
+                    var artBorder = FindVisualChildren<Border>(cardGrid).FirstOrDefault(b => b.Name == "AlbumArtBorder");
+                    if (artBorder != null)
+                    {
+                        if (Math.Abs(artBorder.ActualWidth - vm.AlbumArtDisplaySize) > 0.5 ||
+                            Math.Abs(artBorder.ActualHeight - vm.AlbumArtDisplaySize) > 0.5)
+                        {
+                            failures.Add($"{title}: ArtBorder.Actual={artBorder.ActualWidth}x{artBorder.ActualHeight} (expected {vm.AlbumArtDisplaySize}x{vm.AlbumArtDisplaySize})");
+                        }
+
+                        var playButton = FindVisualChildren<Button>(artBorder)
+                            .FirstOrDefault(b => b.Name == "AlbumPlayOverlayButton");
+                        if (playButton == null)
+                        {
+                            failures.Add($"{title}: AlbumPlayOverlayButton not found");
+                        }
+                        else
+                        {
+                            if (!ReferenceEquals(playButton.Command, vm.PlayAlbumCommand))
+                            {
+                                failures.Add($"{title}: PlayButton.Command={(playButton.Command == null ? "null" : "mismatch")}");
+                            }
+
+                            var overlayGrid = playButton.Content as Grid;
+                            var paths = overlayGrid != null
+                                ? overlayGrid.Children.OfType<System.Windows.Shapes.Path>().ToList()
+                                : new List<System.Windows.Shapes.Path>();
+                            if (paths.Count != 3)
+                            {
+                                failures.Add($"{title}: PlayPath count={paths.Count} (expected 3)");
+                            }
+
+                            foreach (var p in paths)
+                            {
+                                if (Math.Abs(p.Width - vm.AlbumPlayIconSize) > 0.1 || Math.Abs(p.Height - vm.AlbumPlayIconSize) > 0.1)
+                                {
+                                    failures.Add($"{title}: PlayPath={p.Width}x{p.Height} (expected {vm.AlbumPlayIconSize})");
+                                }
+                            }
+                        }
+                    }
+
+                    var toggleBtn = FindVisualChildren<System.Windows.Controls.Primitives.ToggleButton>(cardGrid)
+                        .FirstOrDefault(t => t.Name == "AlbumTracksToggleButton");
+                    if (toggleBtn != null && !ReferenceEquals(toggleBtn.Command, vm.ToggleAlbumTracksCommand))
+                    {
+                        failures.Add($"{title}: ToggleButton.Command={(toggleBtn.Command == null ? "null" : "mismatch")}");
+                    }
+
+                    var infoBtn = FindVisualChildren<Button>(cardGrid)
+                        .FirstOrDefault(b => b.Name == "AlbumInfoButton");
+                    if (infoBtn != null && !ReferenceEquals(infoBtn.Command, vm.ShowAlbumInfoCommand))
+                    {
+                        failures.Add($"{title}: InfoButton.Command={(infoBtn.Command == null ? "null" : "mismatch")}");
+                    }
+                }
+
+                Assert.True(failures.Count == 0, $"[{phase}] 不具合カード検出 ({failures.Count}件 / 全{expanders.Count}カード): {string.Join(" | ", failures.Take(10))}");
+            }
+
+            void FlushAndUpdate()
+            {
+                host.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                host.UpdateLayout();
+            }
+
+            // Act & Assert 1: 初期表示（中盤で上下バッファ両方が効くコンテナを生成させる）
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("Initial");
+
+            wrapPanel.SetVerticalOffset(900.0);
+            FlushAndUpdate();
+            var midContainers = wrapPanel.Children.OfType<ListBoxItem>().ToList();
+            AssertAllRealizedCardsHealthy("Mid_900");
+
+            // Act & Assert 2: 末尾（最終行1件）へ移動してコンテナ数を減らし、余剰コンテナをプール待機＆Unloaded させる
+            wrapPanel.SetVerticalOffset(wrapPanel.ExtentHeight);
+            FlushAndUpdate();
+            var endContainers = wrapPanel.Children.OfType<ListBoxItem>().ToList();
+            var pooledContainers = midContainers.Where(c => !endContainers.Any(e => ReferenceEquals(e, c))).ToList();
+            Assert.True(pooledContainers.Count > 0, $"プール待機コンテナが 0 件です (mid={midContainers.Count}, end={endContainers.Count})");
+            AssertAllRealizedCardsHealthy("ScrollEnd_WithPooled");
+
+            // Act & Assert 3: 中盤へ戻り、プール待機＋Unloaded を経たコンテナを復帰させる
+            wrapPanel.SetVerticalOffset(1800.0);
+            FlushAndUpdate();
+            var resumedContainers = wrapPanel.Children.OfType<ListBoxItem>().ToList();
+            var resumedFromPool = resumedContainers.FirstOrDefault(c => pooledContainers.Any(p => ReferenceEquals(p, c)));
+            Assert.NotNull(resumedFromPool);
+            AssertAllRealizedCardsHealthy("ResumedFromPool_1800");
+
+            // プール復帰コンテナ上の再生・収録曲展開・詳細情報・ソケット内楽曲再生コマンド実行を検証
+            var playedTracks = new List<Track?>();
+            Album? requestedDetailAlbum = null;
+            vm.PlaybackRequested += (_, startTrack, _, _) => playedTracks.Add(startTrack);
+            vm.AlbumDetailRequested += album => requestedDetailAlbum = album;
+
+            var resumedAlbumItem = Assert.IsType<AlbumItemViewModel>(resumedFromPool!.DataContext);
+            var resumedPlayBtn = FindVisualChildren<Button>(resumedFromPool).Single(b => b.Name == "AlbumPlayOverlayButton");
+            Assert.True(resumedPlayBtn.Command.CanExecute(resumedPlayBtn.CommandParameter));
+            resumedPlayBtn.Command.Execute(resumedPlayBtn.CommandParameter);
+            Assert.Single(playedTracks);
+            Assert.Same(resumedAlbumItem.Model.Tracks[0], playedTracks[0]);
+
+            var resumedInfoBtn = FindVisualChildren<Button>(resumedFromPool).Single(b => b.Name == "AlbumInfoButton");
+            resumedInfoBtn.Command.Execute(resumedInfoBtn.CommandParameter);
+            Assert.Same(resumedAlbumItem.Model, requestedDetailAlbum);
+
+            var resumedToggleBtn = FindVisualChildren<System.Windows.Controls.Primitives.ToggleButton>(resumedFromPool)
+                .Single(t => t.Name == "AlbumTracksToggleButton");
+            resumedToggleBtn.Command.Execute(resumedToggleBtn.CommandParameter);
+            FlushAndUpdate();
+            Assert.True(resumedAlbumItem.IsTracksExpanded);
+
+            var socketTrackBtn = FindVisualChildren<Grid>(resumedFromPool)
+                .Where(g => g.Name == "SocketTrackRowRoot")
+                .SelectMany(FindVisualChildren<Button>)
+                .First();
+            Assert.Same(vm.PlayTrackCommand, socketTrackBtn.Command);
+            socketTrackBtn.Command.Execute(socketTrackBtn.CommandParameter);
+            Assert.Equal(2, playedTracks.Count);
+            resumedToggleBtn.Command.Execute(resumedToggleBtn.CommandParameter);
+            FlushAndUpdate();
+
+            // Act & Assert 4: 48px ずつ小刻みに上下スクロール（MouseWheel 相当）
+            for (int step = 0; step < 12; step++)
+            {
+                wrapPanel.MouseWheelUp();
+                FlushAndUpdate();
+            }
+
+            AssertAllRealizedCardsHealthy("AfterMouseWheelUp");
+
+            for (int step = 0; step < 12; step++)
+            {
+                wrapPanel.MouseWheelDown();
+                FlushAndUpdate();
+            }
+
+            AssertAllRealizedCardsHealthy("AfterMouseWheelDown");
+
+            // Act & Assert 5: ウィンドウ幅を狭くしてコンテナをプール待機＆Unloaded → 元に戻して復帰
+            host.Window.Width = 360;
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("NarrowWindow_360");
+            host.Window.Width = 960;
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("RestoredWindow_960");
+
+            // Act & Assert 6: ソート切替（ReplaceAll / Reset）
+            vm.ToggleSortDirectionCommand.Execute(null);
+            FlushAndUpdate();
+            wrapPanel.SetVerticalOffset(900.0);
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("AfterSort");
+
+            // Act & Assert 7: 検索絞り込み → クリア
+            vm.AlbumSearchKeyword = "Album 001";
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("AfterSearchNarrow");
+            vm.ClearAlbumSearchCommand.Execute(null);
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("AfterSearchClear");
+
+            // Act & Assert 8: 非表示（タブ切替相当）→ 4サイズ全切替 → 再表示
+            foreach (var targetSize in new[]
+            {
+                AlbumArtGridSize.Small,
+                AlbumArtGridSize.Medium,
+                AlbumArtGridSize.Large,
+                AlbumArtGridSize.ExtraLarge
+            })
+            {
+                sut.Visibility = Visibility.Collapsed;
+                FlushAndUpdate();
+                vm.ApplyAlbumArtSize(targetSize);
+                sut.Visibility = Visibility.Visible;
+                FlushAndUpdate();
+                AssertAllRealizedCardsHealthy($"AfterTabSwitch_{targetSize}");
+            }
+
+            // Act & Assert 9: リスト表示切替 → グリッド復帰 → スクロール
+            vm.IsGridView = false;
+            FlushAndUpdate();
+            vm.IsGridView = true;
+            FlushAndUpdate();
+            wrapPanel.SetVerticalOffset(1200.0);
+            FlushAndUpdate();
+            AssertAllRealizedCardsHealthy("AfterViewToggleAndScroll");
+
+            Assert.False(listener.HasErrors, $"バインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// LibraryView の DataContext を初期 null から後付け・差し替えした場合でも、
+    /// BindingProxy が最新 ViewModel へ追従して全カードの比率・再生アイコンサイズ・コマンドが正常動作し、
+    /// バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_DataContext後付けおよび差し替え時_BindingProxyが追従し全カードの比率とコマンドが正常動作すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm1 = CreateViewModel();
+            vm1.IsGridView = true;
+            vm1.ApplyAlbumArtSize(AlbumArtGridSize.Small);
+            var album1 = new Album("First Album", "First Artist");
+            album1.AddTrack(new Track { Title = "Track 1", Artist = "First Artist", Album = "First Album", FilePath = string.Empty });
+            vm1.Albums.Add(album1);
+
+            using var vm2 = CreateViewModel();
+            vm2.IsGridView = true;
+            vm2.ApplyAlbumArtSize(AlbumArtGridSize.ExtraLarge);
+            var album2 = new Album("Second Album", "Second Artist");
+            album2.AddTrack(new Track { Title = "Track 2", Artist = "Second Artist", Album = "Second Album", FilePath = string.Empty });
+            vm2.Albums.Add(album2);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            // 初期 DataContext = null をローカル明示設定して親 Window の DataContext を誤継承しない状態でホストへ配置
+            var sut = new LibraryView { DataContext = null };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+            host.UpdateLayout();
+
+            // Act 1: vm1 (Small: Art=100, Icon=38) を後付け
+            sut.DataContext = vm1;
+            host.UpdateLayout();
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var artBorder1 = FindVisualChildren<Border>(gridListBox).Single(b => b.Name == "AlbumArtBorder");
+            var playBtn1 = FindVisualChildren<Button>(gridListBox).Single(b => b.Name == "AlbumPlayOverlayButton");
+            var paths1 = Assert.IsType<Grid>(playBtn1.Content).Children.OfType<System.Windows.Shapes.Path>().ToList();
+
+            // Assert 1
+            Assert.Equal(100.0, artBorder1.ActualWidth, precision: 1);
+            Assert.Equal(100.0, artBorder1.ActualHeight, precision: 1);
+            Assert.Same(vm1.PlayAlbumCommand, playBtn1.Command);
+            Assert.Equal(3, paths1.Count);
+            Assert.All(paths1, p =>
+            {
+                Assert.Equal(38.0, p.Width);
+                Assert.Equal(38.0, p.Height);
+            });
+
+            // Act 2: vm2 (ExtraLarge: Art=210, Icon=78) へ差し替え
+            var playedInVm2 = new List<Track?>();
+            vm2.PlaybackRequested += (_, startTrack, _, _) => playedInVm2.Add(startTrack);
+            sut.DataContext = vm2;
+            host.UpdateLayout();
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+            host.UpdateLayout();
+
+            var artBorder2 = FindVisualChildren<Border>(gridListBox).Single(b => b.Name == "AlbumArtBorder");
+            var playBtn2 = FindVisualChildren<Button>(gridListBox).Single(b => b.Name == "AlbumPlayOverlayButton");
+            var paths2 = Assert.IsType<Grid>(playBtn2.Content).Children.OfType<System.Windows.Shapes.Path>().ToList();
+            playBtn2.Command.Execute(playBtn2.CommandParameter);
+
+            // Assert 2
+            Assert.Equal(210.0, artBorder2.ActualWidth, precision: 1);
+            Assert.Equal(210.0, artBorder2.ActualHeight, precision: 1);
+            Assert.Same(vm2.PlayAlbumCommand, playBtn2.Command);
+            Assert.Equal(3, paths2.Count);
+            Assert.All(paths2, p =>
+            {
+                Assert.Equal(78.0, p.Width);
+                Assert.Equal(78.0, p.Height);
+            });
+            Assert.Single(playedInVm2);
+            Assert.Same(album2.Tracks[0], playedInVm2[0]);
+            Assert.False(listener.HasErrors, $"DataContext 切替時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
