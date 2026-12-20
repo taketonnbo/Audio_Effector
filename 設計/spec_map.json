@@ -260,9 +260,13 @@
     },
     {
       "id": "playlists",
-      "name": "プレイリスト一覧・プレイリスト内楽曲・追加ダイアログ（UI）",
+      "name": "プレイリスト一覧・プレイリスト内楽曲・追加ダイアログ（UI共通/VM）",
       "code_patterns": [
         "AudioEffector/Presentation/**/*Playlist*"
+      ],
+      "exclude_patterns": [
+        "AudioEffector/Presentation/Views/PlaylistSelectorView.*",
+        "AudioEffector/Presentation/Views/PlaylistSelectionDialog.*"
       ],
       "primary_specs": [
         "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
@@ -270,6 +274,42 @@
         "設計/基本設計/画面設計/プレイリスト追加ダイアログ/プレイリスト追加ダイアログUI仕様書.md"
       ],
       "related_specs": [
+        "設計/基本設計/機能仕様/04_プレイリスト管理.md",
+        "設計/基本設計/ユースケース/03_プレイリスト管理.md",
+        "設計/基本設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
+        "設計/詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md"
+      ]
+    },
+    {
+      "id": "playlists-selector-view",
+      "name": "プレイリスト一覧・プレイリスト内楽曲（View）",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/PlaylistSelectorView.*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+        "設計/基本設計/画面設計/プレイリスト内楽曲/プレイリスト内楽曲UI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/プレイリスト追加ダイアログ/プレイリスト追加ダイアログUI仕様書.md",
+        "設計/基本設計/機能仕様/04_プレイリスト管理.md",
+        "設計/基本設計/ユースケース/03_プレイリスト管理.md",
+        "設計/基本設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
+        "設計/詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md"
+      ]
+    },
+    {
+      "id": "playlists-selection-dialog",
+      "name": "プレイリスト追加ダイアログ（View）",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/PlaylistSelectionDialog.*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/プレイリスト追加ダイアログ/プレイリスト追加ダイアログUI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+        "設計/基本設計/画面設計/プレイリスト内楽曲/プレイリスト内楽曲UI仕様書.md",
         "設計/基本設計/機能仕様/04_プレイリスト管理.md",
         "設計/基本設計/ユースケース/03_プレイリスト管理.md",
         "設計/基本設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
