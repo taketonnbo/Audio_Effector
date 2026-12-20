@@ -141,6 +141,12 @@ public sealed class BreadcrumbItemViewModel : ViewModelBase
             : EmptySiblings;
         OnPropertyChanged(nameof(SiblingItems));
     }
+
+    /// <summary>
+    /// UI オートメーション等の項目識別でクラス名ではなく表示ラベルが露出するよう <see cref="Label"/> を返します
+    /// </summary>
+    /// <returns>表示ラベル文字列</returns>
+    public override string ToString() => Label;
 }
 
 /// <summary>
@@ -193,4 +199,10 @@ public sealed class BreadcrumbSiblingItemViewModel : ViewModelBase
         IsSelected = isSelected;
         SelectCommand = new RelayCommand(_ => selectAction());
     }
+
+    /// <summary>
+    /// UI オートメーション等の項目識別でクラス名ではなく表示ラベルが露出するよう <see cref="Label"/> を返します
+    /// </summary>
+    /// <returns>表示ラベル文字列</returns>
+    public override string ToString() => Label;
 }
