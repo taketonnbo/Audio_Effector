@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -29,16 +30,83 @@ namespace AudioEffector.Tests.Presentation.Views;
 [Trait("Category", "Integration")]
 public sealed class LibraryViewTests
 {
-    private sealed class MainWindowHostStub
+    private sealed class MainWindowHostStub : INotifyPropertyChanged
     {
-        public bool IsSelectionMode { get; set; }
+        private bool _isSelectionMode;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsSelectionMode
+        {
+            get => _isSelectionMode;
+            set
+            {
+                if (_isSelectionMode != value)
+                {
+                    _isSelectionMode = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelectionMode)));
+                }
+            }
+        }
 
         public DeviceBrowserStub DeviceBrowser { get; } = new();
     }
 
-    private sealed class DeviceBrowserStub
+    private sealed class DeviceBrowserStub : INotifyPropertyChanged
     {
-        public bool IsTransferring { get; set; }
+        private bool _isTransferring;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsTransferring
+        {
+            get => _isTransferring;
+            set
+            {
+                if (_isTransferring != value)
+                {
+                    _isTransferring = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTransferring)));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// MainWindowRoot 名を持たない実 Window で <see cref="LibraryView"/> をホストし、
+    /// 本番同様の XAML 名前スコープ境界下で <see cref="Window"/> 祖先バインディングを検証するスコープです。
+    /// </summary>
+    private sealed class HostWindowScope : IDisposable
+    {
+        public Window Window { get; }
+
+        public HostWindowScope(UIElement content, MainWindowHostStub? dataContext = null)
+        {
+            Window = new Window
+            {
+                DataContext = dataContext ?? new MainWindowHostStub(),
+                Content = content,
+                Width = 960,
+                Height = 640,
+                Left = -32000,
+                Top = -32000,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Opacity = 0,
+                ShowInTaskbar = false,
+                ShowActivated = false
+            };
+            Window.Show();
+            Window.UpdateLayout();
+        }
+
+        public void Measure(Size availableSize) => Window.Measure(availableSize);
+
+        public void Arrange(Rect finalRect) => Window.Arrange(finalRect);
+
+        public void UpdateLayout() => Window.UpdateLayout();
+
+        public void Dispose() => Window.Close();
     }
 
     private static LibraryViewModel CreateViewModel()
@@ -200,20 +268,12 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView
             {
                 DataContext = vm
             };
             AttachThemeResources(sut.Resources, themeFileName);
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             host.Measure(new Size(960, 640));
@@ -322,20 +382,12 @@ public sealed class LibraryViewTests
             vm.Albums.Add(album);
 
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView
             {
                 DataContext = vm
             };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -427,20 +479,12 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView
             {
                 DataContext = vm
             };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             host.Measure(new Size(960, 640));
@@ -493,20 +537,12 @@ public sealed class LibraryViewTests
             vm.Albums.Add(album);
 
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView
             {
                 DataContext = vm
             };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -613,17 +649,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             host.Measure(new Size(960, 640));
@@ -692,17 +720,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act: 初期レイアウト後にサイズ変更を適用して再レイアウト
             host.Measure(new Size(960, 640));
@@ -771,17 +791,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             host.Measure(new Size(960, 640));
@@ -832,17 +844,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -902,17 +906,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act 1: 折りたたみ状態でレイアウト
             host.Measure(new Size(960, 640));
@@ -978,17 +974,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub { IsSelectionMode = isSelectionMode }
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut, new MainWindowHostStub { IsSelectionMode = isSelectionMode });
 
             // Act
             vm.GetOrCreateAlbumItem(album).IsTracksExpanded = true;
@@ -1056,17 +1044,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -1148,17 +1128,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             vm.ApplyAlbumArtSize(targetSize);
@@ -1215,17 +1187,9 @@ public sealed class LibraryViewTests
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub { IsSelectionMode = isSelectionMode }
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut, new MainWindowHostStub { IsSelectionMode = isSelectionMode });
 
             // Act
             host.Measure(new Size(960, 640));
@@ -1284,19 +1248,11 @@ public sealed class LibraryViewTests
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
 
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var expectedComboStyle = new Style(typeof(ComboBox));
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
             sut.Resources["NeonComboBoxStyle"] = expectedComboStyle;
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             // Act
             host.Measure(new Size(960, 640));
@@ -1360,17 +1316,9 @@ public sealed class LibraryViewTests
             using var vm = CreateViewModel();
             EnsureApplicationResources();
 
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -1415,17 +1363,9 @@ public sealed class LibraryViewTests
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
 
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -1488,17 +1428,9 @@ public sealed class LibraryViewTests
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
 
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -1560,17 +1492,9 @@ public sealed class LibraryViewTests
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
 
-            var host = new Grid
-            {
-                Name = "MainWindowRoot",
-                DataContext = new MainWindowHostStub()
-            };
-            NameScope.SetNameScope(host, new NameScope());
-            host.RegisterName("MainWindowRoot", host);
-
             var sut = new LibraryView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
-            host.Children.Add(sut);
+            using var host = new HostWindowScope(sut);
 
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
@@ -1604,6 +1528,149 @@ public sealed class LibraryViewTests
             Assert.False(vm.IsAscending);
             Assert.Equal(["Beta", "Alpha"], vm.FilteredAlbums.Select(a => a.Title).ToArray());
             Assert.False(listener.HasErrors, $"SortComboBox 操作後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// リスト表示で XAML 名前スコープに MainWindowRoot が存在しない Window ホスト下でも、
+    /// IsSelectionMode および DeviceBrowser.IsTransferring に応じてアルバム選択 CheckBox が正しく制御され、
+    /// バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void ListViewアルバム選択CheckBox_MainWindowRoot不在のWindowホスト下_選択モードと転送中状態に追従しBindingErrorが0件であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = false;
+
+            var album = new Album("Selection Test Album", "Artist A");
+            album.AddTrack(new Track(
+                TrackId.New(),
+                AudioPath.Create(@"C:\Music\sel1.flac"),
+                "Song 1",
+                "Artist A",
+                "Selection Test Album",
+                TimeSpan.FromMinutes(3),
+                trackNumber: 1,
+                format: "FLAC")
+            {
+                FilePath = string.Empty
+            });
+            vm.Albums.Add(album);
+
+            var hostStub = new MainWindowHostStub
+            {
+                IsSelectionMode = false
+            };
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut, hostStub);
+
+            var checkBox = FindVisualChildren<CheckBox>(sut).First();
+
+            // Assert (通常時: 非表示・有効)
+            Assert.Equal(Visibility.Collapsed, checkBox.Visibility);
+            Assert.True(checkBox.IsEnabled);
+            Assert.False(listener.HasErrors, $"通常描画でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+
+            // Act 1: 選択モード ON
+            hostStub.IsSelectionMode = true;
+            host.UpdateLayout();
+
+            // Assert 1 (選択モード: 表示・有効)
+            Assert.Equal(Visibility.Visible, checkBox.Visibility);
+            Assert.True(checkBox.IsEnabled);
+            Assert.False(listener.HasErrors, $"選択モード切替後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+
+            // Act 2: 機器転送中 ON
+            hostStub.DeviceBrowser.IsTransferring = true;
+            host.UpdateLayout();
+
+            // Assert 2 (機器転送中: 表示・無効)
+            Assert.Equal(Visibility.Visible, checkBox.Visibility);
+            Assert.False(checkBox.IsEnabled);
+            Assert.False(listener.HasErrors, $"転送開始後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+
+            // Act 3: 機器転送中 OFF / 選択モード OFF
+            hostStub.DeviceBrowser.IsTransferring = false;
+            hostStub.IsSelectionMode = false;
+            host.UpdateLayout();
+
+            // Assert 3 (復帰後: 非表示・有効)
+            Assert.Equal(Visibility.Collapsed, checkBox.Visibility);
+            Assert.True(checkBox.IsEnabled);
+            Assert.False(listener.HasErrors, $"復帰後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// 仮想化リサイクル（VirtualizationMode=Recycling）が有効なリスト表示およびグリッド表示で、
+    /// 大量アルバムのスクロール・表示切替・削除を行っても XAML バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumLists_仮想化リサイクル下でスクロールと切替を実施した際_BindingErrorが0件であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = false;
+
+            for (int i = 0; i < 40; i++)
+            {
+                var album = new Album($"Album {i:00}", $"Artist {i:00}");
+                album.AddTrack(new Track(
+                    TrackId.New(),
+                    AudioPath.Create($@"C:\Music\album_{i:00}.flac"),
+                    $"Track {i:00}",
+                    $"Artist {i:00}",
+                    $"Album {i:00}",
+                    TimeSpan.FromMinutes(3),
+                    trackNumber: 1,
+                    format: "FLAC")
+                {
+                    FilePath = string.Empty
+                });
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            // Act 1: リスト表示で先頭→末尾→先頭スクロール
+            var listBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumListBox");
+            var listScrollViewer = FindVisualChildren<ScrollViewer>(listBox).First();
+            listScrollViewer.ScrollToEnd();
+            host.UpdateLayout();
+            listScrollViewer.ScrollToHome();
+            host.UpdateLayout();
+
+            // Act 2: グリッド表示へ切り替え、先頭→末尾→先頭スクロール
+            vm.IsGridView = true;
+            host.UpdateLayout();
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var gridScrollViewer = FindVisualChildren<ScrollViewer>(gridListBox).First();
+            gridScrollViewer.ScrollToEnd();
+            host.UpdateLayout();
+            gridScrollViewer.ScrollToHome();
+            host.UpdateLayout();
+
+            // Act 3: コレクションクリア（デタッチ・リサイクル発生）
+            vm.Albums.Clear();
+            host.UpdateLayout();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"仮想化リサイクル操作中にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
     }
 }
