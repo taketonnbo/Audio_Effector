@@ -71,6 +71,7 @@
 - **再生・一時停止ボタン（`BarPlayPauseButton` / `SquarePlayPauseButton`）**: 両モード共通で `PlayPauseButtonStyle` を適用し、`IsPlaying` に応じた `▶` / `⏸` ベクターアイコン切替、`IsPlaybackLoading` 連動の読み込み中スピナー・呼吸パルス、およびホバー拡大・押下縮小・再生開始リップルを提供する（横長モードは `NeonCyanBrush`、正方形ダークオーバーレイ上は `AlwaysNeonCyanBrush` を使用し、正方形モードは `Focusable="False"` とする）。
 - **拡大（元に戻す）ボタン（`SquareRestoreButton` / `StandardRestoreButton`）**: 両モード共通で `16×16` 整数グリッド完全対称の対角 2 方向拡大矢印ベクター `Path`（`Stretch="None"`, `SnapsToDevicePixels="True"`, `UseLayoutRounding="True"`）を使用する。スクエアモードは `32×32px` の円形枠線付きサーフェス（`OverlaySurfaceBrush` 背景 + `OverlayBorderBrush` 1px 枠線 + `StateOverlay`、ホバー時は `AlwaysNeonCyanBrush` で枠線とアイコンを強調）、標準横長モードは `28×28px`（`IconButtonStyle`、通常 `TextForegroundBrush`、ホバー時は `NeonCyanBrush` でアイコンを強調）とする。
 - **キュー開閉トグル・キュー行状態**: 横長ヘッダーの `☰` ボタンは `IsMiniPlayerQueueOpen == true` で `NeonCyanBrush` へ強調し、ツールチップを「再生キューを表示」／「再生キューを閉じる」へ切り替える。操作ボタン（`IconButtonStyle` / `QueueActionButtonStyle`）および連結キュー行（`QueueItemBorder`）は不透明サーフェス上に `StateOverlay`（`StateHoverOverlayBrush` / `StatePressedOverlayBrush`）を重ね掛けする。
+- **UI オートメーション（UIA Name）露出**: 横長・正方形の各アイコンのみボタン（前/次曲、`BarPlayPauseButton` / `SquarePlayPauseButton`、`StandardRestoreButton` / `SquareRestoreButton`、キュー全クリア・閉じる・行再生・削除）へ `ToolTip` と一致する `AutomationProperties.Name` を付与する。横長ヘッダーの `ToggleQueueButton` は `IsMiniPlayerQueueOpen` に連動して `AutomationProperties.Name` も「再生キューを表示」／「再生キューを閉じる」へ切り替える。
 
 ## 6. インタラクション
 

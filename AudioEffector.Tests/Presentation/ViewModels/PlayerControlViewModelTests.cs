@@ -704,6 +704,105 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
+    /// IsPlaying切替時、カレントトラックのIsAudioPlayingのみ同期され、非カレントトラックはfalseを維持することを検証します。
+    /// </summary>
+    [Fact]
+    public void IsPlaying_切替時_カレントトラックのIsAudioPlayingのみ同期される()
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var itemsById = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>();
+        sut.TrackItemResolver = t => itemsById.TryGetValue(t.Id, out var existing) ? existing : (itemsById[t.Id] = new TrackItemViewModel(t));
+
+        var track1 = new Track { FilePath = @"C:\Music\ind1.mp3", Title = "Track 1" };
+        var track2 = new Track { FilePath = @"C:\Music\ind2.mp3", Title = "Track 2" };
+        sut.SetPlaybackList(new[] { track1, track2 }, "Album", "Artist", updateAudioService: false);
+        sut.CurrentTrack = track2;
+
+        // Act & Assert 1: 初期（一時停止）状態
+        Assert.False(itemsById[track1.Id].IsPlaying);
+        Assert.False(itemsById[track1.Id].IsAudioPlaying);
+        Assert.True(itemsById[track2.Id].IsPlaying);
+        Assert.False(itemsById[track2.Id].IsAudioPlaying);
+
+        // Act & Assert 2: 再生開始
+        sut.IsPlaying = true;
+        Assert.False(itemsById[track1.Id].IsAudioPlaying);
+        Assert.True(itemsById[track2.Id].IsPlaying);
+        Assert.True(itemsById[track2.Id].IsAudioPlaying);
+
+        // Act & Assert 3: 一時停止
+        sut.IsPlaying = false;
+        Assert.False(itemsById[track1.Id].IsAudioPlaying);
+        Assert.True(itemsById[track2.Id].IsPlaying);
+        Assert.False(itemsById[track2.Id].IsAudioPlaying);
+    }
+
+    /// <summary>
+    /// 再生中にCurrentTrackを切り替えた際、旧トラックはIsPlaying/IsAudioPlayingともにfalse、新トラックはともにtrueへ排他同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CurrentTrack_再生中に曲切替時_旧曲は両方False新曲は両方Trueになる()
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var itemsById = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>();
+        sut.TrackItemResolver = t => itemsById.TryGetValue(t.Id, out var existing) ? existing : (itemsById[t.Id] = new TrackItemViewModel(t));
+
+        var track1 = new Track { FilePath = @"C:\Music\switch1.mp3", Title = "Switch 1" };
+        var track2 = new Track { FilePath = @"C:\Music\switch2.mp3", Title = "Switch 2" };
+        sut.SetPlaybackList(new[] { track1, track2 }, "Album", "Artist", updateAudioService: false);
+        sut.IsPlaying = true;
+        sut.CurrentTrack = track1;
+
+        Assert.True(itemsById[track1.Id].IsPlaying);
+        Assert.True(itemsById[track1.Id].IsAudioPlaying);
+
+        // Act
+        sut.CurrentTrack = track2;
+
+        // Assert
+        Assert.False(itemsById[track1.Id].IsPlaying);
+        Assert.False(itemsById[track1.Id].IsAudioPlaying);
+        Assert.True(itemsById[track2.Id].IsPlaying);
+        Assert.True(itemsById[track2.Id].IsAudioPlaying);
+    }
+
+    /// <summary>
+    /// TrackItemViewModel.SetPlaying(false) 呼び出し時、IsAudioPlaying も false に自動リセットされ PropertyChanged が通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public void TrackItemViewModel_SetPlayingFalse時_IsAudioPlayingもFalseへ戻る()
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\reset.mp3", Title = "Reset" };
+        var sut = new TrackItemViewModel(track);
+        sut.SetPlaying(true);
+        sut.SetAudioPlaying(true);
+        var changedProps = new List<string?>();
+        sut.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        // Act
+        sut.SetPlaying(false);
+
+        // Assert
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsAudioPlaying);
+        Assert.Contains(nameof(TrackItemViewModel.IsPlaying), changedProps);
+        Assert.Contains(nameof(TrackItemViewModel.IsAudioPlaying), changedProps);
+    }
+
+    /// <summary>
     /// SelectQueueTabCommand実行時、SelectedQueueTabIndexが更新されることを検証します。
     /// </summary>
     [Fact]

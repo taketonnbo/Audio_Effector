@@ -171,6 +171,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isPlaying, value))
             {
                 SpectrumAnalyzer.SetPlayingState(value);
+                SyncTrackAudioPlayingState(value);
                 PlaybackStateChanged?.Invoke(value);
             }
         }
@@ -2201,16 +2202,15 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="currentTrack">現在再生中のトラック（未再生または停止時は null）</param>
     public void SyncTrackPlayingStates(Track? currentTrack)
     {
+        bool isPlayerPlaying = _isPlaying;
+
         if (_playbackListTrackItems != null)
         {
             foreach (var trackItem in _playbackListTrackItems)
             {
                 if (trackItem == null) continue;
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(trackItem.Model, currentTrack);
-                if (trackItem.IsPlaying != shouldBePlaying)
-                {
-                    trackItem.SetPlaying(shouldBePlaying);
-                }
+                ApplyTrackPlaybackState(trackItem, shouldBePlaying, isPlayerPlaying);
             }
         }
 
@@ -2221,10 +2221,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 if (track == null) continue;
                 var item = _trackItemResolver(track);
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (item.IsPlaying != shouldBePlaying)
-                {
-                    item.SetPlaying(shouldBePlaying);
-                }
+                ApplyTrackPlaybackState(item, shouldBePlaying, isPlayerPlaying);
             }
         }
 
@@ -2235,20 +2232,83 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 if (track == null) continue;
                 var item = _trackItemResolver(track);
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (item.IsPlaying != shouldBePlaying)
-                {
-                    item.SetPlaying(shouldBePlaying);
-                }
+                ApplyTrackPlaybackState(item, shouldBePlaying, isPlayerPlaying);
             }
         }
 
         if (currentTrack != null && _trackItemResolver != null)
         {
             var currentItem = _trackItemResolver(currentTrack);
-            if (!currentItem.IsPlaying)
+            ApplyTrackPlaybackState(currentItem, isCurrentTrack: true, isPlayerPlaying);
+        }
+    }
+
+    private void SyncTrackAudioPlayingState(bool isAudioPlaying)
+    {
+        if (_playbackListTrackItems != null)
+        {
+            for (int i = 0; i < _playbackListTrackItems.Count; i++)
             {
-                currentItem.SetPlaying(true);
+                var trackItem = _playbackListTrackItems[i];
+                if (trackItem == null) continue;
+                bool shouldBeAudioPlaying = isAudioPlaying && trackItem.IsPlaying;
+                if (trackItem.IsAudioPlaying != shouldBeAudioPlaying)
+                {
+                    trackItem.SetAudioPlaying(shouldBeAudioPlaying);
+                }
             }
+        }
+
+        if (PlaybackListTracks != null && _trackItemResolver != null)
+        {
+            foreach (var track in PlaybackListTracks)
+            {
+                if (track == null) continue;
+                var item = _trackItemResolver(track);
+                bool shouldBeAudioPlaying = isAudioPlaying && item.IsPlaying;
+                if (item.IsAudioPlaying != shouldBeAudioPlaying)
+                {
+                    item.SetAudioPlaying(shouldBeAudioPlaying);
+                }
+            }
+        }
+
+        if (PlayQueue != null && _trackItemResolver != null)
+        {
+            foreach (var track in PlayQueue)
+            {
+                if (track == null) continue;
+                var item = _trackItemResolver(track);
+                bool shouldBeAudioPlaying = isAudioPlaying && item.IsPlaying;
+                if (item.IsAudioPlaying != shouldBeAudioPlaying)
+                {
+                    item.SetAudioPlaying(shouldBeAudioPlaying);
+                }
+            }
+        }
+
+        if (_currentTrack != null && _trackItemResolver != null)
+        {
+            var currentItem = _trackItemResolver(_currentTrack);
+            bool shouldBeAudioPlaying = isAudioPlaying && currentItem.IsPlaying;
+            if (currentItem.IsAudioPlaying != shouldBeAudioPlaying)
+            {
+                currentItem.SetAudioPlaying(shouldBeAudioPlaying);
+            }
+        }
+    }
+
+    private static void ApplyTrackPlaybackState(TrackItemViewModel item, bool isCurrentTrack, bool isPlayerPlaying)
+    {
+        if (item.IsPlaying != isCurrentTrack)
+        {
+            item.SetPlaying(isCurrentTrack);
+        }
+
+        bool shouldBeAudioPlaying = isCurrentTrack && isPlayerPlaying;
+        if (item.IsAudioPlaying != shouldBeAudioPlaying)
+        {
+            item.SetAudioPlaying(shouldBeAudioPlaying);
         }
     }
 

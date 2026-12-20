@@ -418,6 +418,45 @@ public sealed class BreadcrumbBarViewModelTests
         Assert.Contains(nameof(BreadcrumbItemViewModel.SiblingItems), notifiedProperties);
     }
 
+    /// <summary>
+    /// BreadcrumbItemViewModel.ToString がクラス名ではなく表示ラベル（空／空白入力時はフォールバック）を返すことを検証します
+    /// </summary>
+    [Theory]
+    [InlineData("ライブラリ", "ライブラリ")]
+    [InlineData("すべての曲", "すべての曲")]
+    [InlineData("   ", "(名称未設定)")]
+    [InlineData("", "(名称未設定)")]
+    public void BreadcrumbItemViewModel_ToString_表示ラベルを返すこと(string label, string expected)
+    {
+        // Arrange
+        var sut = new BreadcrumbItemViewModel(label);
+
+        // Act
+        var actual = sut.ToString();
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// BreadcrumbSiblingItemViewModel.ToString がクラス名ではなく表示ラベル（空／空白入力時はフォールバック）を返すことを検証します
+    /// </summary>
+    [Theory]
+    [InlineData("Album Alpha", "Album Alpha")]
+    [InlineData("   ", "(名称未設定)")]
+    [InlineData("", "(名称未設定)")]
+    public void BreadcrumbSiblingItemViewModel_ToString_表示ラベルを返すこと(string label, string expected)
+    {
+        // Arrange
+        var sut = new BreadcrumbSiblingItemViewModel(label, () => { });
+
+        // Act
+        var actual = sut.ToString();
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
     private static ArtistGroup CreateArtistGroup(string artistName)
     {
         var track = new Track { Title = "Track 1", Artist = artistName, Album = "Album 1" };
