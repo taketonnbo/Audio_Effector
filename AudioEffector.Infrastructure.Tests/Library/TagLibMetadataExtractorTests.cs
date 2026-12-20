@@ -98,6 +98,59 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
         Assert.Equal("Unknown Artist", actual.Artist);
         Assert.Equal("Unknown Album", actual.Album);
         Assert.Equal(TimeSpan.Zero, actual.Duration);
+        Assert.Equal("MP3", actual.Format);
+    }
+
+    /// <summary>
+    /// 0 バイトの空ファイルを指定した場合、例外をスローせず null を返すかを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("corrupted_zero_byte.wav")]
+    [InlineData("corrupted_zero_byte.mp3")]
+    [InlineData("corrupted_zero_byte.dsf")]
+    public async Task ExtractMetadataAsync_0バイト空ファイル指定_nullを返すこと(string fileName)
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string emptyFilePath = Path.Combine(_tempDirectory, fileName);
+        await File.WriteAllBytesAsync(emptyFilePath, Array.Empty<byte>());
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(emptyFilePath));
+
+        // Assert
+        Assert.Null(actual);
+    }
+
+    /// <summary>
+    /// 1 バイト以上の破損／タグ解析失敗ファイルを指定した場合、拡張子から解決した正しい形式名でフォールバック Track を返すかを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("corrupted.wav", "WAV")]
+    [InlineData("corrupted.flac", "FLAC")]
+    [InlineData("corrupted.aif", "AIFF")]
+    [InlineData("corrupted.mp3", "MP3")]
+    public async Task ExtractMetadataAsync_1バイト以上の破損ファイル指定_拡張子に応じた正しい形式でフォールバックされること(
+        string fileName,
+        string expectedFormat)
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string corruptedFilePath = Path.Combine(_tempDirectory, fileName);
+        await File.WriteAllBytesAsync(corruptedFilePath, [0x00, 0xFF, 0xAA, 0x55]);
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(corruptedFilePath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal(fileName, actual.Title);
+        Assert.Equal("Unknown Artist", actual.Artist);
+        Assert.Equal("Unknown Album", actual.Album);
+        Assert.Equal(TimeSpan.Zero, actual.Duration);
+        Assert.Equal(expectedFormat, actual.Format);
+        Assert.False(actual.IsLossless);
+        Assert.False(actual.IsHiRes);
     }
 
     /// <summary>
