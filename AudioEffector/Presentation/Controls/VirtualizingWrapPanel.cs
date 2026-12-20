@@ -195,7 +195,7 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         // 可視範囲のコンテナを生成・再利用して計測
         GeneratorPosition startPos = generator.GeneratorPositionFromIndex(firstVisibleIndex);
-        int childIndex = startPos.Offset == 0 ? startPos.Index : startPos.Index + 1;
+        int childIndex = ResolveChildStartIndex(startPos);
         Size childMeasureSize = new(itemWidth, itemHeight);
 
         using (generator.StartAt(startPos, GeneratorDirection.Forward, allowStartAtRealizedItem: true))
@@ -318,11 +318,11 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         {
             case NotifyCollectionChangedAction.Remove:
             case NotifyCollectionChangedAction.Replace:
-                RemoveChildrenSafely(args.Position.Index, args.ItemUICount);
+                RemoveChildrenSafely(ResolveChildStartIndex(args.Position), args.ItemUICount);
                 break;
 
             case NotifyCollectionChangedAction.Move:
-                RemoveChildrenSafely(args.OldPosition.Index, args.ItemUICount);
+                RemoveChildrenSafely(ResolveChildStartIndex(args.OldPosition), args.ItemUICount);
                 break;
 
             case NotifyCollectionChangedAction.Reset:
@@ -476,6 +476,14 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         return Math.Max(1, (int)Math.Floor(viewportWidth / itemWidth));
     }
+
+    /// <summary>
+    /// <see cref="GeneratorPosition"/> から <see cref="Panel.InternalChildren"/> 上の開始インデックスを解決します。
+    /// </summary>
+    /// <param name="position">ジェネレーター位置</param>
+    /// <returns>開始インデックス</returns>
+    internal static int ResolveChildStartIndex(GeneratorPosition position) =>
+        position.Offset == 0 ? position.Index : position.Index + 1;
 
     private bool IsRecyclingMode()
     {

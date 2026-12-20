@@ -360,4 +360,83 @@ public sealed class VirtualizingWrapPanelTests
             Assert.Equal(150.0, firstChild.RenderSize.Height, precision: 2);
         });
     }
+
+    /// <summary>
+    /// GeneratorPosition の Offset に応じて、InternalChildren 上の開始インデックスが正しく解決されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(5, 0, 5)]
+    [InlineData(-1, 1, 0)]
+    [InlineData(3, 2, 4)]
+    public void ResolveChildStartIndex_GeneratorPositionのOffset別_正しい開始インデックスを返すこと(
+        int index,
+        int offset,
+        int expected)
+    {
+        // Arrange
+        var position = new System.Windows.Controls.Primitives.GeneratorPosition(index, offset);
+
+        // Act
+        int actual = VirtualizingWrapPanel.ResolveChildStartIndex(position);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// 中盤へスクロールして未実現要素と実現済み要素が混在する状態で先頭・中盤の追加・削除・移動を繰り返しても、
+    /// リサイクルされたコンテナの DataContext と可視アイテム集合が整合維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnItemsChanged_中盤スクロール中の追加削除移動後_実現コンテナとアイテム整合性が維持されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 121).Select(i => $"Album {i:000}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, cacheRows: 1);
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+            sut.SetVerticalOffset(1800.0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            // Act: 未実現領域（先頭付近）および実現領域（50番台）で追加・削除・移動を実行
+            items.RemoveAt(0);
+            items.Insert(0, "Album NewFirst");
+            items.RemoveAt(50);
+            items.Move(52, 48);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            // 末尾→中盤へ移動してプール復帰を伴う再レイアウトを実施
+            sut.SetVerticalOffset(sut.ExtentHeight);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            sut.SetVerticalOffset(1800.0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var realizedValues = sut.Children
+                .OfType<ListBoxItem>()
+                .Select(c => c.DataContext as string)
+                .ToList();
+
+            // Assert
+            Assert.NotEmpty(realizedValues);
+            Assert.All(realizedValues, value => Assert.False(string.IsNullOrEmpty(value)));
+            Assert.Equal(realizedValues.Count, realizedValues.Distinct().Count());
+            Assert.DoesNotContain("Album 050", realizedValues);
+        });
+    }
 }
