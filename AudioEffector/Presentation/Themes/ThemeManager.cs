@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using AudioEffector.Presentation.Settings;
 using Microsoft.Win32;
@@ -14,7 +15,7 @@ public class ThemeManager
     private const string RegistryKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string RegistryValueName = "AppsUseLightTheme";
 
-    private static ThemeType? _currentEffectiveTheme;
+    private static int _currentEffectiveTheme = -1;
 
     /// <summary>
     /// 実効テーマ（<see cref="ThemeType.Dark"/> または <see cref="ThemeType.Light"/>）が適用・変更された際に発生します
@@ -37,30 +38,35 @@ public class ThemeManager
     /// <returns>現在の実効テーマ（未適用時はリソース辞書または OS テーマ設定から判定）</returns>
     public static ThemeType GetCurrentEffectiveTheme()
     {
-        if (_currentEffectiveTheme.HasValue)
+        int cachedTheme = Volatile.Read(ref _currentEffectiveTheme);
+        if (cachedTheme >= 0)
         {
-            return _currentEffectiveTheme.Value;
+            return (ThemeType)cachedTheme;
         }
 
-        var mergedDictionaries = System.Windows.Application.Current?.Resources?.MergedDictionaries;
-        if (mergedDictionaries != null)
+        System.Windows.Application? app = System.Windows.Application.Current;
+        if (app?.Dispatcher?.CheckAccess() == true)
         {
-            foreach (ResourceDictionary dictionary in mergedDictionaries)
+            var mergedDictionaries = app.Resources?.MergedDictionaries;
+            if (mergedDictionaries != null)
             {
-                string? source = dictionary.Source?.OriginalString;
-                if (source == null)
+                foreach (ResourceDictionary dictionary in mergedDictionaries)
                 {
-                    continue;
-                }
+                    string? source = dictionary.Source?.OriginalString;
+                    if (source == null)
+                    {
+                        continue;
+                    }
 
-                if (source.EndsWith("LightTheme.xaml", StringComparison.Ordinal))
-                {
-                    return ThemeType.Light;
-                }
+                    if (source.EndsWith("LightTheme.xaml", StringComparison.Ordinal))
+                    {
+                        return ThemeType.Light;
+                    }
 
-                if (source.EndsWith("DarkTheme.xaml", StringComparison.Ordinal))
-                {
-                    return ThemeType.Dark;
+                    if (source.EndsWith("DarkTheme.xaml", StringComparison.Ordinal))
+                    {
+                        return ThemeType.Dark;
+                    }
                 }
             }
         }
@@ -90,7 +96,7 @@ public class ThemeManager
         ResourceDictionary newThemeDict = new ResourceDictionary { Source = themeUri };
         System.Windows.Application.Current.Resources.MergedDictionaries.Add(newThemeDict);
 
-        _currentEffectiveTheme = themeToApply;
+        Volatile.Write(ref _currentEffectiveTheme, (int)themeToApply);
         ThemeChanged?.Invoke(null, themeToApply);
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using AudioEffector.Presentation.Settings;
@@ -35,21 +36,88 @@ public static class WindowThemeHelper
     {
         ArgumentNullException.ThrowIfNull(window);
 
-        if (Subscriptions.TryGetValue(window, out _))
-        {
-            return;
-        }
-
-        var subscription = new TitleBarThemeSubscription(
+        EnableTitleBarThemeCore(
             window,
             ThemeManager.GetCurrentEffectiveTheme,
             handler => ThemeManager.ThemeChanged += handler,
             handler => ThemeManager.ThemeChanged -= handler,
             GetWindowHandle,
-            SetDwmAttributeNative,
-            () => Subscriptions.Remove(window));
+            SetDwmAttributeNative);
+    }
+
+    /// <summary>
+    /// テスト用に依存性を差し替えて <see cref="Subscriptions"/> 管理下のべき等登録を実行します
+    /// </summary>
+    /// <param name="window">対象ウィンドウ</param>
+    /// <param name="effectiveThemeProvider">現在の実効テーマを取得するデリゲート</param>
+    /// <param name="subscribeThemeChanged">テーマ変更イベント購読デリゲート</param>
+    /// <param name="unsubscribeThemeChanged">テーマ変更イベント購読解除デリゲート</param>
+    /// <param name="handleProvider">ウィンドウハンドル取得デリゲート</param>
+    /// <param name="dwmAttributeSetter">DWM 属性設定デリゲート</param>
+    /// <param name="themeResolver">テーマ解決デリゲート（省略時は <see cref="ThemeManager.ResolveEffectiveTheme"/>）</param>
+    /// <returns>新規登録された場合は <see langword="true"/>、登録済みでスキップした場合は <see langword="false"/></returns>
+    internal static bool EnableTitleBarThemeCore(
+        Window window,
+        Func<ThemeType> effectiveThemeProvider,
+        Action<EventHandler<ThemeType>> subscribeThemeChanged,
+        Action<EventHandler<ThemeType>> unsubscribeThemeChanged,
+        Func<Window, IntPtr> handleProvider,
+        Func<IntPtr, int, int, int> dwmAttributeSetter,
+        Func<ThemeType, ThemeType>? themeResolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        if (Subscriptions.TryGetValue(window, out _))
+        {
+            return false;
+        }
+
+        // window を強参照キャプチャしない静的ラムダを渡し、未クローズ破棄時の GC 回収を妨げない
+        var subscription = new TitleBarThemeSubscription(
+            window,
+            effectiveThemeProvider,
+            subscribeThemeChanged,
+            unsubscribeThemeChanged,
+            handleProvider,
+            dwmAttributeSetter,
+            static w => Subscriptions.Remove(w),
+            themeResolver);
 
         Subscriptions.Add(window, subscription);
+        return true;
+    }
+
+    /// <summary>
+    /// テスト用に、対象ウィンドウの購読に保持された解除コールバックが
+    /// インスタンス強参照キャプチャを持たない静的デリゲートであるかを返します
+    /// </summary>
+    /// <param name="window">検証対象ウィンドウ</param>
+    /// <returns>購読が存在し、かつ解除コールバックが非キャプチャであれば <see langword="true"/></returns>
+    internal static bool IsSubscriptionOnDisposedNonCapturing(Window window)
+    {
+        return Subscriptions.TryGetValue(window, out TitleBarThemeSubscription? subscription)
+            && subscription.IsOnDisposedNonCapturing;
+    }
+
+    /// <summary>
+    /// テスト用に、GC 回収済み相当（ターゲット喪失済み <see cref="WeakReference{T}"/>）の購読を生成します
+    /// </summary>
+    /// <param name="subscribeThemeChanged">テーマ変更イベント購読デリゲート</param>
+    /// <param name="unsubscribeThemeChanged">テーマ変更イベント購読解除デリゲート</param>
+    /// <param name="onDisposed">解除時コールバック（任意）</param>
+    internal static void AttachForCollectedWindowTesting(
+        Action<EventHandler<ThemeType>> subscribeThemeChanged,
+        Action<EventHandler<ThemeType>> unsubscribeThemeChanged,
+        Action<Window>? onDisposed = null)
+    {
+        _ = new TitleBarThemeSubscription(
+            new WeakReference<Window>(null!),
+            static () => ThemeType.Dark,
+            subscribeThemeChanged,
+            unsubscribeThemeChanged,
+            static _ => IntPtr.Zero,
+            static (_, _, _) => 0,
+            onDisposed);
     }
 
     /// <summary>
@@ -209,8 +277,11 @@ public static class WindowThemeHelper
         private readonly Func<Window, IntPtr> _handleProvider;
         private readonly Func<IntPtr, int, int, int> _dwmAttributeSetter;
         private readonly Func<ThemeType, ThemeType> _themeResolver;
-        private readonly Action? _onDisposed;
-        private bool _disposed;
+        private readonly Action<Window>? _onDisposed;
+        private int _disposed;
+
+        public bool IsOnDisposedNonCapturing =>
+            _onDisposed is null || (_onDisposed.Target is null && _onDisposed.Method.IsStatic);
 
         public TitleBarThemeSubscription(
             Window window,
@@ -219,10 +290,47 @@ public static class WindowThemeHelper
             Action<EventHandler<ThemeType>> unsubscribeThemeChanged,
             Func<Window, IntPtr> handleProvider,
             Func<IntPtr, int, int, int> dwmAttributeSetter,
-            Action? onDisposed,
+            Action<Window>? onDisposed,
+            Func<ThemeType, ThemeType>? themeResolver = null)
+            : this(
+                new WeakReference<Window>(window),
+                effectiveThemeProvider,
+                subscribeThemeChanged,
+                unsubscribeThemeChanged,
+                handleProvider,
+                dwmAttributeSetter,
+                onDisposed,
+                themeResolver)
+        {
+            window.SourceInitialized += OnSourceInitialized;
+            window.Closed += OnClosed;
+
+            try
+            {
+                // 既に HWND が生成済みのウィンドウに対しては即座にテーマを反映する
+                if (_handleProvider(window) != IntPtr.Zero)
+                {
+                    ApplyToWindow(window, _effectiveThemeProvider());
+                }
+            }
+            catch
+            {
+                Detach();
+                throw;
+            }
+        }
+
+        public TitleBarThemeSubscription(
+            WeakReference<Window> windowRef,
+            Func<ThemeType> effectiveThemeProvider,
+            Action<EventHandler<ThemeType>> subscribeThemeChanged,
+            Action<EventHandler<ThemeType>> unsubscribeThemeChanged,
+            Func<Window, IntPtr> handleProvider,
+            Func<IntPtr, int, int, int> dwmAttributeSetter,
+            Action<Window>? onDisposed,
             Func<ThemeType, ThemeType>? themeResolver = null)
         {
-            _windowRef = new WeakReference<Window>(window);
+            _windowRef = windowRef;
             _effectiveThemeProvider = effectiveThemeProvider;
             _unsubscribeThemeChanged = unsubscribeThemeChanged;
             _handleProvider = handleProvider;
@@ -230,20 +338,12 @@ public static class WindowThemeHelper
             _themeResolver = themeResolver ?? ThemeManager.ResolveEffectiveTheme;
             _onDisposed = onDisposed;
 
-            window.SourceInitialized += OnSourceInitialized;
-            window.Closed += OnClosed;
             subscribeThemeChanged(OnThemeChanged);
-
-            // 既に HWND が生成済みのウィンドウに対しては即座にテーマを反映する
-            if (_handleProvider(window) != IntPtr.Zero)
-            {
-                ApplyToWindow(window, _effectiveThemeProvider());
-            }
         }
 
         private void OnSourceInitialized(object? sender, EventArgs e)
         {
-            if (_disposed || !_windowRef.TryGetTarget(out Window? window))
+            if (Volatile.Read(ref _disposed) != 0 || !_windowRef.TryGetTarget(out Window? window))
             {
                 return;
             }
@@ -253,7 +353,7 @@ public static class WindowThemeHelper
 
         private void OnThemeChanged(object? sender, ThemeType theme)
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed) != 0)
             {
                 return;
             }
@@ -272,7 +372,7 @@ public static class WindowThemeHelper
             {
                 _ = window.Dispatcher.BeginInvoke(() =>
                 {
-                    if (!_disposed && _windowRef.TryGetTarget(out Window? currentWindow))
+                    if (Volatile.Read(ref _disposed) == 0 && _windowRef.TryGetTarget(out Window? currentWindow))
                     {
                         ApplyToWindow(currentWindow, theme);
                     }
@@ -299,21 +399,19 @@ public static class WindowThemeHelper
 
         public void Detach()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
             _unsubscribeThemeChanged(OnThemeChanged);
 
             if (_windowRef.TryGetTarget(out Window? window))
             {
                 window.SourceInitialized -= OnSourceInitialized;
                 window.Closed -= OnClosed;
+                _onDisposed?.Invoke(window);
             }
-
-            _onDisposed?.Invoke();
         }
     }
 }
