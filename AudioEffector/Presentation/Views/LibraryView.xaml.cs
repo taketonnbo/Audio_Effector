@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.ViewModels;
 
@@ -28,6 +29,7 @@ public partial class LibraryView : UserControl
     private Border? _pressedTrackRow;
     private LibraryViewModel? _subscribedViewModel;
     private ScrollViewer? _gridScrollViewer;
+    private bool _isLoaded;
 
     /// <summary>
     /// インスタンスを初期化します
@@ -42,6 +44,7 @@ public partial class LibraryView : UserControl
 
     private void LibraryView_Loaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = true;
         UpdateViewModelDpiScale();
         SubscribeViewModel(DataContext as LibraryViewModel);
         AttachGridScrollViewer();
@@ -50,6 +53,7 @@ public partial class LibraryView : UserControl
 
     private void LibraryView_Unloaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = false;
         UnsubscribeViewModel();
         DetachGridScrollViewer();
     }
@@ -87,9 +91,33 @@ public partial class LibraryView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(LibraryViewModel.ExpandedAlbum) or nameof(LibraryViewModel.AlbumArtSize))
+        if (e.PropertyName == nameof(LibraryViewModel.ExpandedAlbum))
         {
             UpdateExpandedTrayPlacement();
+            return;
+        }
+
+        if (e.PropertyName == nameof(LibraryViewModel.AlbumArtSize) &&
+            sender is LibraryViewModel sourceVm &&
+            sourceVm.ExpandedAlbum != null &&
+            _isLoaded &&
+            !Dispatcher.HasShutdownStarted &&
+            !Dispatcher.HasShutdownFinished)
+        {
+            // AlbumArtSize 通知は AlbumCardHeight 等・Measure/Arrange 再計算より先に同期発火するため、レイアウト更新後に再評価する
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    if (!_isLoaded ||
+                        !ReferenceEquals(DataContext, sourceVm) ||
+                        sourceVm.ExpandedAlbum == null)
+                    {
+                        return;
+                    }
+
+                    UpdateExpandedTrayPlacement();
+                }));
         }
     }
 
@@ -131,6 +159,12 @@ public partial class LibraryView : UserControl
 
     private void OnGridScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        if (!ReferenceEquals(e.OriginalSource, _gridScrollViewer) ||
+            (e.VerticalChange == 0.0 && e.ViewportHeightChange == 0.0 && e.ExtentHeightChange == 0.0))
+        {
+            return;
+        }
+
         if (DataContext is LibraryViewModel { ExpandedAlbum: not null })
         {
             UpdateExpandedTrayPlacement();
