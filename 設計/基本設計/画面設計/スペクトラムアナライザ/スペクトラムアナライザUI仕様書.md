@@ -31,7 +31,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-- **配置位置**: `MainWindow.xaml` の下部行（`Grid.Row="2"`）に常駐配置する `UserControl`。ルート `Grid` は 2 行構成（`Row 0 (Auto)`: ヘッダーバー、`Row 1 (Auto)`: 開閉アニメーションパネル `SpectrumSlidePanel`）。
+- **配置位置**: `MainWindow.xaml` の下部行（`Grid.Row="2"`）に常駐配置する `UserControl`。ルート `Grid` は 2 行構成（`Row 0 (Auto)`: ヘッダーバー、`Row 1 (Auto)`: 開閉アニメーションパネル `SpectrumSlidePanel`）。クリーン起動時は展開状態（ON、`IsSpectrumVisible = true`）を既定とする。
 - **ヘッダーバー（高さ `24px`, 3 列 `Grid`: `* / Auto / *`）**:
   - **左列**: `ShowSpectrumHeaderTelemetry == true` のとき FFT 解析スペック（`FftSpecText`）と支配ピーク周波数（`PeakFrequencyText`）を表示。
   - **中央列**: 開閉ハンドルボタン（矢印アイコン＋`SPECTRUM ANALYZER`）、および展開時のみ表示する表示モード切替チップ（`BAR` / `M/S` / `SPEC`）。
