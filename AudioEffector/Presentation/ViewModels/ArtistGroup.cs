@@ -26,6 +26,11 @@ public sealed class ArtistGroup
     public IReadOnlyList<TrackItemViewModel> Tracks { get; }
 
     /// <summary>
+    /// 1始まりの表示連番を付与した所属全楽曲一覧（UI仮想化リサイクリング時の連番不整合防止用）
+    /// </summary>
+    public IReadOnlyList<AllSongsTrackItem> DisplayTracks { get; }
+
+    /// <summary>
     /// 所属アルバム数
     /// </summary>
     public int AlbumCount => Albums.Count;
@@ -56,6 +61,9 @@ public sealed class ArtistGroup
         Name = string.IsNullOrWhiteSpace(name) ? "Unknown Artist" : name.Trim();
         Albums = albums ?? Array.Empty<AlbumItemViewModel>();
         Tracks = tracks ?? Array.Empty<TrackItemViewModel>();
+        DisplayTracks = Tracks.Count == 0
+            ? Array.Empty<AllSongsTrackItem>()
+            : Tracks.Select((track, index) => new AllSongsTrackItem(index + 1, track)).ToArray();
         RepresentativeTrackFilePath = Tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
         SummaryText = string.Format(CultureInfo.InvariantCulture, "{0} アルバム • {1} 曲", AlbumCount, TrackCount);
     }

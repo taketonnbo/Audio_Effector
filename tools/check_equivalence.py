@@ -1183,7 +1183,7 @@ class EquivalenceAuditor:
     KNOWN_LEGACY_APP_STATIC_RESOURCES: Dict[str, Set[str]] = {
         "AlbumDetailView": {"BoolToVis", "InvertBool", "NullToVis"},
         "AllSongsView": {"BoolToVis"},
-        "ArtistsView": {"BoolToVis", "IndexConverter"},
+        "ArtistsView": {"BoolToVis"},
         "BreadcrumbBarView": {"BoolToVis"},
         "CommandPaletteOverlayView": {"BoolToVis"},
         "DeviceSyncView": {"BoolToVis", "InvertBool"},
