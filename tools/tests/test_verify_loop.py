@@ -6,16 +6,50 @@ from __future__ import annotations
 
 import codecs
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 import uuid
 from pathlib import Path
 
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+from _ps_session import PowerShellSession
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 VERIFY_LOOP = REPO_ROOT / "tools" / "verify_loop.ps1"
+
+_SHARED_PS_SESSION: PowerShellSession | None = None
+
+
+def _cleanup_shared_ps_session(session: PowerShellSession) -> None:
+    global _SHARED_PS_SESSION
+    session.close()
+    if _SHARED_PS_SESSION is session:
+        _SHARED_PS_SESSION = None
+_VERIFY_LOOP_PRELOADED_FUNCTIONS = [
+    "Stop-ProcessTree",
+    "Invoke-ExternalCommand",
+    "Test-IsGitWorktree",
+    "Resolve-BaseMergeCommit",
+    "Invoke-WithBuildLock",
+    "Remove-AgentBuildDir",
+    "Get-ChangedFiles",
+    "New-GateResult",
+    "Invoke-PythonToolsTestGate",
+    "Invoke-LicenseSyncGate",
+    "Invoke-CommitMessageGate",
+    "Invoke-DddArchitectureGate",
+    "Invoke-UseCaseMappingGate",
+    "Invoke-CanonGuardGate",
+    "Invoke-TestTraitsCheck",
+    "Invoke-SpecSyncGate",
+]
 
 
 def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -36,6 +70,8 @@ def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 def _run_ps_command(script: str, cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    if _SHARED_PS_SESSION is not None:
+        return _SHARED_PS_SESSION.run_command(script, cwd=cwd, timeout=timeout)
     cmd = [
         "powershell",
         "-NoProfile",
@@ -54,6 +90,21 @@ def _run_ps_command(script: str, cwd: Path, timeout: int = 30) -> subprocess.Com
         timeout=timeout,
         check=False,
     )
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """Windows 環境で指定 PID のプロセスがまだ生存しているかを返す。"""
+    if pid <= 0:
+        return False
+    res = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return f'"{pid}"' in res.stdout
 
 
 def _run_ps1_file(script_path: Path, args: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess[str]:
@@ -78,8 +129,19 @@ def _run_ps1_file(script_path: Path, args: list[str], cwd: Path, timeout: int = 
     )
 
 
-def _ps_loader_snippet(ps1_path: Path, function_names: list[str]) -> str:
-    """verify_loop.ps1 から指定関数群のみを AST 抽出してロードする PowerShell スニペットを返す。"""
+def _ps_loader_snippet(ps1_path: Path, function_names: list[str], *, force_reload: bool = False) -> str:
+    """verify_loop.ps1 から指定関数群のみを AST 抽出してロードする PowerShell スニペットを返す。
+
+    常駐セッションで全対象関数をプリロード済みの場合は空文字列を返し、AST 再パースを回避する。
+    別プロセス (subprocess.Popen) へ渡す場合は force_reload=True を指定する。
+    """
+    if (
+        not force_reload
+        and _SHARED_PS_SESSION is not None
+        and ps1_path.resolve() == VERIFY_LOOP.resolve()
+        and set(function_names).issubset(_VERIFY_LOOP_PRELOADED_FUNCTIONS)
+    ):
+        return ""
     names_literal = ", ".join(f"'{name}'" for name in function_names)
     escaped_path = str(ps1_path).replace("'", "''")
     return f"""
@@ -108,6 +170,74 @@ def _wait_for_file(path: Path, timeout_sec: float = 15.0) -> bool:
 class VerifyLoopParallelWorktreeTests(unittest.TestCase):
     """tools/verify_loop.ps1 の構文・比較ベース解決・JSON スキーマ・Mutex 保護テスト。"""
 
+    _tpl_tmp: tempfile.TemporaryDirectory[str]
+    _tpl_minimal: Path
+    _tpl_origin: Path
+    _tpl_repo: Path
+    _tpl_pusher: Path
+    _tpl_c1: str
+    _tpl_c2: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        session = PowerShellSession()
+        _SHARED_PS_SESSION = session
+        cls.addClassCleanup(_cleanup_shared_ps_session, session)
+        session.preload_ast_functions(VERIFY_LOOP, _VERIFY_LOOP_PRELOADED_FUNCTIONS)
+
+        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_vloop_tpl_")
+        cls.addClassCleanup(tpl_tmp.cleanup)
+        cls._tpl_tmp = tpl_tmp
+        tpl_root = Path(tpl_tmp.name)
+
+        # 最小ローカルリポジトリテンプレートを構築
+        min_dir = tpl_root / "minimal_repo"
+        min_dir.mkdir(parents=True, exist_ok=True)
+        _run_git(["init", "-b", "develop"], cwd=min_dir)
+        _run_git(["config", "user.name", "Test User"], cwd=min_dir)
+        _run_git(["config", "user.email", "test@example.com"], cwd=min_dir)
+        (min_dir / "file.txt").write_text("v1\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=min_dir)
+        _run_git(["commit", "-m", "chore: init"], cwd=min_dir)
+        _run_git(["checkout", "-b", "feat/min-test"], cwd=min_dir)
+        cls._tpl_minimal = min_dir
+
+        # origin 乖離サンドボックステンプレートを構築（worktree は絶対パス依存のため各テストで作成）
+        origin_dir = tpl_root / "origin.git"
+        repo_dir = tpl_root / "repo"
+        pusher_dir = tpl_root / "pusher"
+        _run_git(["init", "--bare", str(origin_dir)], cwd=tpl_root)
+        _run_git(["clone", str(origin_dir), str(repo_dir)], cwd=tpl_root)
+        _run_git(["config", "user.name", "Test User"], cwd=repo_dir)
+        _run_git(["config", "user.email", "test@example.com"], cwd=repo_dir)
+        _run_git(["checkout", "-b", "develop"], cwd=repo_dir)
+        (repo_dir / "file.txt").write_text("v1\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "chore: c1"], cwd=repo_dir)
+        _run_git(["push", "-u", "origin", "develop"], cwd=repo_dir)
+        cls._tpl_c1 = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
+
+        _run_git(["clone", str(origin_dir), str(pusher_dir)], cwd=tpl_root)
+        _run_git(["config", "user.name", "Test User"], cwd=pusher_dir)
+        _run_git(["config", "user.email", "test@example.com"], cwd=pusher_dir)
+        _run_git(["checkout", "develop"], cwd=pusher_dir)
+        (pusher_dir / "file.txt").write_text("v2\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=pusher_dir)
+        _run_git(["commit", "-m", "chore: c2"], cwd=pusher_dir)
+        _run_git(["push", "origin", "develop"], cwd=pusher_dir)
+        cls._tpl_c2 = _run_git(["rev-parse", "HEAD"], cwd=pusher_dir).stdout.strip()
+
+        _run_git(["fetch", "origin", "develop"], cwd=repo_dir)
+        _run_git(["checkout", "-b", "feat/main-work", "origin/develop"], cwd=repo_dir)
+        (repo_dir / "work.txt").write_text("main work\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "feat: main work"], cwd=repo_dir)
+
+        cls._tpl_origin = origin_dir
+        cls._tpl_repo = repo_dir
+        cls._tpl_pusher = pusher_dir
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_vloop_test_")
         self.base_dir = Path(self._tmp.name)
@@ -116,16 +246,9 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def _create_minimal_local_repo(self, name: str = "minimal_repo") -> Path:
-        """origin や linked worktree を伴わない最小ローカル git リポジトリを作成する。"""
+        """origin や linked worktree を伴わない最小ローカル git リポジトリをテンプレートから高速複製する。"""
         repo_dir = self.base_dir / name
-        repo_dir.mkdir(parents=True, exist_ok=True)
-        _run_git(["init", "-b", "develop"], cwd=repo_dir)
-        _run_git(["config", "user.name", "Test User"], cwd=repo_dir)
-        _run_git(["config", "user.email", "test@example.com"], cwd=repo_dir)
-        (repo_dir / "file.txt").write_text("v1\n", encoding="utf-8")
-        _run_git(["add", "."], cwd=repo_dir)
-        _run_git(["commit", "-m", "chore: init"], cwd=repo_dir)
-        _run_git(["checkout", "-b", "feat/min-test"], cwd=repo_dir)
+        shutil.copytree(self._tpl_minimal, repo_dir)
         return repo_dir
 
     def _create_diverged_origin_sandbox(self) -> dict[str, Path | str]:
@@ -134,37 +257,11 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
         repo_dir = self.base_dir / "repo"
         pusher_dir = self.base_dir / "pusher"
 
-        _run_git(["init", "--bare", str(origin_dir)], cwd=self.base_dir)
-        _run_git(["clone", str(origin_dir), str(repo_dir)], cwd=self.base_dir)
-        _run_git(["config", "user.name", "Test User"], cwd=repo_dir)
-        _run_git(["config", "user.email", "test@example.com"], cwd=repo_dir)
-        _run_git(["checkout", "-b", "develop"], cwd=repo_dir)
-
-        (repo_dir / "file.txt").write_text("v1\n", encoding="utf-8")
-        _run_git(["add", "."], cwd=repo_dir)
-        _run_git(["commit", "-m", "chore: c1"], cwd=repo_dir)
-        _run_git(["push", "-u", "origin", "develop"], cwd=repo_dir)
-        c1_hash = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
-
-        # 別クローンから origin/develop に新しいコミット C2 を push する
-        _run_git(["clone", str(origin_dir), str(pusher_dir)], cwd=self.base_dir)
-        _run_git(["config", "user.name", "Test User"], cwd=pusher_dir)
-        _run_git(["config", "user.email", "test@example.com"], cwd=pusher_dir)
-        _run_git(["checkout", "develop"], cwd=pusher_dir)
-        (pusher_dir / "file.txt").write_text("v2\n", encoding="utf-8")
-        _run_git(["add", "."], cwd=pusher_dir)
-        _run_git(["commit", "-m", "chore: c2"], cwd=pusher_dir)
-        _run_git(["push", "origin", "develop"], cwd=pusher_dir)
-        c2_hash = _run_git(["rev-parse", "HEAD"], cwd=pusher_dir).stdout.strip()
-
-        # repo_dir で fetch する（origin/develop は C2、ローカル develop は古い C1 のまま）
-        _run_git(["fetch", "origin", "develop"], cwd=repo_dir)
-
-        # repo_dir 側の作業ブランチは origin/develop (C2) から分岐させる
-        _run_git(["checkout", "-b", "feat/main-work", "origin/develop"], cwd=repo_dir)
-        (repo_dir / "work.txt").write_text("main work\n", encoding="utf-8")
-        _run_git(["add", "."], cwd=repo_dir)
-        _run_git(["commit", "-m", "feat: main work"], cwd=repo_dir)
+        shutil.copytree(self._tpl_origin, origin_dir)
+        shutil.copytree(self._tpl_repo, repo_dir)
+        shutil.copytree(self._tpl_pusher, pusher_dir)
+        _run_git(["remote", "set-url", "origin", str(origin_dir)], cwd=repo_dir)
+        _run_git(["remote", "set-url", "origin", str(origin_dir)], cwd=pusher_dir)
 
         # linked worktree を origin/develop (C2) から作成
         wt_dir = repo_dir / ".agent_worktrees" / "issue-999"
@@ -179,8 +276,8 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
             "repo_dir": repo_dir,
             "pusher_dir": pusher_dir,
             "wt_dir": wt_dir,
-            "c1": c1_hash,
-            "c2": c2_hash,
+            "c1": self._tpl_c1,
+            "c2": self._tpl_c2,
         }
 
     def test_エンコーディングとPowerShell51構文および新規パラメータ定義が正しいこと(self) -> None:
@@ -515,7 +612,8 @@ Start-Sleep -Seconds 30
                 # 待機プロセス側で先に同一 Mutex の参照ハンドルを保持してから通知することで、
                 # 高負荷で WaitOne 到達が遅延しても保持プロセス強制終了時に Mutex カーネルオブジェクトが破棄されず
                 # 確実に AbandonedMutexException を再現できる
-                recover_script = loader + f"""
+                recover_loader = _ps_loader_snippet(VERIFY_LOOP, ["Invoke-WithBuildLock"], force_reload=True)
+                recover_script = recover_loader + f"""
 $keepAliveMutex = New-Object System.Threading.Mutex($false, '{mutex_name}')
 try {{
     [System.IO.File]::WriteAllText('{str(waiter_started_file).replace("'", "''")}', 'waiting')
@@ -817,6 +915,7 @@ $payload = [PSCustomObject]@{{
 }}
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText('{escaped_summary}', ($payload | ConvertTo-Json -Depth 5), $utf8NoBom)
+$global:LASTEXITCODE = 0
 """
         )
 
@@ -999,7 +1098,7 @@ $rZero = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{b
 
 # Act 2: 正常コミット追加 -> PASS
 [System.IO.File]::WriteAllText('{escaped_ok_file}', "ok`n", $utf8NoBom)
-& git -C '{escaped_repo}' add ok.txt
+& git -c core.autocrlf=false -C '{escaped_repo}' add ok.txt
 if ($LASTEXITCODE -ne 0) {{ throw "git add ok.txt failed" }}
 & git -C '{escaped_repo}' commit -m "feat: ✨ #483 コミット規約ゲートを追加する" | Out-Null
 if ($LASTEXITCODE -ne 0) {{ throw "git commit ok.txt failed" }}
@@ -1007,7 +1106,7 @@ $rOk = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{bas
 
 # Act 3: 違反コミット追加 -> FAIL（-SkipCommitMessageCheck のみで SKIP、-Full 併用で強制実行 FAIL）
 [System.IO.File]::WriteAllText('{escaped_ng_file}', "ng`n", $utf8NoBom)
-& git -C '{escaped_repo}' add ng.txt
+& git -c core.autocrlf=false -C '{escaped_repo}' add ng.txt
 if ($LASTEXITCODE -ne 0) {{ throw "git add ng.txt failed" }}
 & git -C '{escaped_repo}' commit -m "Feat: #483 Invalid English commit" | Out-Null
 if ($LASTEXITCODE -ne 0) {{ throw "git commit ng.txt failed" }}
@@ -1750,6 +1849,269 @@ $payload = [PSCustomObject]@{{
         details_text = "\n".join(bd_res["GateResult"]["details"])
         self.assertIn("設計/toc.yml", details_text)
         self.assertIn("../README.md", details_text)
+
+    def test_Gate5タイムアウト時に子孫プロセスツリーが強制終了されagent_buildが残留しないこと(self) -> None:
+        # Arrange: .agent_build に読取専用ファイルを生成するスタブビルドと、
+        # 孫 python プロセスを起動してハングする Gate 5 テストを配置する
+        wt_dir = self._create_minimal_local_repo("gate5_timeout_repo")
+        wt_tools = wt_dir / "tools"
+        wt_tests = wt_tools / "tests"
+        wt_tests.mkdir(parents=True, exist_ok=True)
+        wt_script = wt_tools / "verify_loop.ps1"
+        shutil.copy2(VERIFY_LOOP, wt_script)
+
+        project_guid = "{22222222-2222-2222-2222-222222222222}"
+        sln_content = (
+            "Microsoft Visual Studio Solution File, Format Version 12.00\r\n"
+            "# Visual Studio Version 17\r\n"
+            f'Project("{{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}}") = "StubBuild", "StubBuild.csproj", "{project_guid}"\r\n'
+            "EndProject\r\n"
+            "Global\r\n"
+            "\tGlobalSection(SolutionConfigurationPlatforms) = preSolution\r\n"
+            "\t\tDebug|Any CPU = Debug|Any CPU\r\n"
+            "\tEndGlobalSection\r\n"
+            "\tGlobalSection(ProjectConfigurationPlatforms) = postSolution\r\n"
+            f"\t\t{project_guid}.Debug|Any CPU.ActiveCfg = Debug|Any CPU\r\n"
+            f"\t\t{project_guid}.Debug|Any CPU.Build.0 = Debug|Any CPU\r\n"
+            "\tEndGlobalSection\r\n"
+            "EndGlobal\r\n"
+        )
+        (wt_dir / "AudioEffector.sln").write_text(sln_content, encoding="utf-8")
+
+        csproj_content = (
+            '<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n'
+            '  <Target Name="Restore" />\n'
+            '  <Target Name="Build">\n'
+            '    <MakeDir Directories="$(ArtifactsPath)\\nested" />\n'
+            '    <WriteLinesToFile File="$(ArtifactsPath)\\nested\\stub.dll" Lines="dummy" Overwrite="true" />\n'
+            '    <Exec Command="attrib +R &quot;$(ArtifactsPath)\\nested\\stub.dll&quot;" />\n'
+            "  </Target>\n"
+            '  <Target Name="VSTest" />\n'
+            "</Project>\n"
+        )
+        (wt_dir / "StubBuild.csproj").write_text(csproj_content, encoding="utf-8")
+
+        pid_file = self.base_dir / "gate5_grandchild_pid.txt"
+        escaped_pid_file = str(pid_file).replace("\\", "\\\\")
+        (wt_tests / "test_hang_with_child.py").write_text(
+            "import subprocess, sys, time, unittest\n\n"
+            "class HangWithChildTests(unittest.TestCase):\n"
+            "    def test_01_spawn_grandchild_and_hang(self):\n"
+            "        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"        with open('{escaped_pid_file}', 'w', encoding='utf-8') as f:\n"
+            "            f.write(str(child.pid))\n"
+            "            f.flush()\n"
+            "        print('HANG_CHILD_SPAWNED', flush=True)\n"
+            "        time.sleep(60)\n",
+            encoding="utf-8",
+        )
+
+        # tools/ 変更をコミットして非 -Full でも Gate 5 を確実に起動する
+        _run_git(["add", "."], cwd=wt_dir)
+        _run_git(["commit", "-m", "test: add gate5 hang stub"], cwd=wt_dir)
+
+        json_out = self.base_dir / "gate5_timeout_report.json"
+        grandchild_pid = 0
+        try:
+            # Act
+            run_res = _run_ps1_file(
+                wt_script,
+                [
+                    "-NoBuildLock",
+                    "-SkipSpecSync",
+                    "-SkipLicenseSync",
+                    "-SkipCommitMessageCheck",
+                    "-SkipDddCheck",
+                    "-SkipUseCaseMappingCheck",
+                    "-PythonTestTimeoutSeconds",
+                    "5",
+                    "-JsonOut",
+                    str(json_out),
+                ],
+                cwd=wt_dir,
+                timeout=60,
+            )
+
+            # Assert: 全体 FAIL / Gate 5 タイムアウト
+            self.assertEqual(run_res.returncode, 1, msg=run_res.stdout + "\n" + run_res.stderr)
+            self.assertTrue(json_out.is_file(), msg=f"JSON レポートが生成されていません: {json_out}")
+            report = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertFalse(report["overall_passed"])
+            self.assertEqual(report["exit_code"], 1)
+            self.assertTrue(report["cleanup_succeeded"], msg="cleanup_succeeded が true ではありません。")
+
+            py_gates = [g for g in report["gates"] if g["name"] == "python_tools_test"]
+            self.assertEqual(len(py_gates), 1)
+            py_gate = py_gates[0]
+            self.assertEqual(py_gate["status"], "FAILED")
+            self.assertEqual(py_gate["error_count"], 1)
+            self.assertIn("5秒超過", py_gate["summary"])
+            self.assertIn("プロセスツリーを強制終了", py_gate["summary"])
+            self.assertTrue(
+                any("test_hang_with_child" in line or "test_01_spawn_grandchild_and_hang" in line for line in py_gate["details"]),
+                msg=f"details に停止テスト名が含まれていません: {py_gate['details']}",
+            )
+
+            # Assert: 孫プロセスが残存していないこと
+            self.assertTrue(pid_file.is_file(), "孫プロセス PID ファイルが生成されていません。")
+            grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline and _is_pid_alive(grandchild_pid):
+                time.sleep(0.1)
+            self.assertFalse(_is_pid_alive(grandchild_pid), f"Gate 5 タイムアウト後に孫プロセス (PID={grandchild_pid}) が残存しています。")
+
+            # Assert: .agent_build ディレクトリ（読取専用ファイル含む）が残留していないこと
+            self.assertFalse((wt_dir / ".agent_build").exists(), ".agent_build ディレクトリが残留しています。")
+        finally:
+            if grandchild_pid > 0 and _is_pid_alive(grandchild_pid):
+                subprocess.run(
+                    ["taskkill", "/PID", str(grandchild_pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+
+    def test_StopProcessTreeが子孫プロセスを終了しRemoveAgentBuildDirが読取専用ファイルと空ルートを削除すること(self) -> None:
+        # Arrange: 親子孫の Python プロセスツリーを起動
+        pid_file = self.base_dir / "tree_grandchild_pid.txt"
+        escaped_pid_file = str(pid_file).replace("\\", "\\\\")
+        parent_code = (
+            "import subprocess, sys, time; "
+            "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+            f"open('{escaped_pid_file}', 'w', encoding='utf-8').write(str(c.pid)); "
+            "time.sleep(60)"
+        )
+        parent_proc = subprocess.Popen([sys.executable, "-c", parent_code])
+        grandchild_pid = 0
+        try:
+            self.assertTrue(_wait_for_file(pid_file, timeout_sec=10.0), "孫プロセス PID の記録に失敗しました。")
+            grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            self.assertTrue(_is_pid_alive(parent_proc.pid))
+            self.assertTrue(_is_pid_alive(grandchild_pid))
+
+            # Arrange: 読取専用ファイルを含む .agent_build/run_test を作成
+            build_root = self.base_dir / "cleanup_root" / ".agent_build"
+            run_dir = build_root / "run_test_01"
+            ro_file = run_dir / "nested" / "readonly.dll"
+            ro_file.parent.mkdir(parents=True, exist_ok=True)
+            ro_file.write_text("locked-ro", encoding="utf-8")
+            os.chmod(ro_file, 0o444)
+
+            loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Remove-AgentBuildDir"])
+            ps_script = loader + f"""
+Stop-ProcessTree -ProcessId {parent_proc.pid}
+$removed = Remove-AgentBuildDir -RunDirToRemove '{str(run_dir).replace("'", "''")}' -RootDirToPrune '{str(build_root).replace("'", "''")}'
+$removedEmpty = Remove-AgentBuildDir -RunDirToRemove '' -RootDirToPrune ''
+[PSCustomObject]@{{
+    removed       = $removed
+    removed_empty = $removedEmpty
+}} | ConvertTo-Json -Compress
+"""
+            # Act
+            res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=30)
+            self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+            payload = json.loads(res.stdout)
+
+            # Assert
+            self.assertFalse(_is_pid_alive(parent_proc.pid), "親プロセスが残存しています。")
+            self.assertFalse(_is_pid_alive(grandchild_pid), "孫プロセスが残存しています。")
+            self.assertTrue(payload["removed"])
+            self.assertTrue(payload["removed_empty"])
+            self.assertFalse(run_dir.exists())
+            self.assertFalse(build_root.exists())
+        finally:
+            if parent_proc.poll() is None:
+                subprocess.run(
+                    ["taskkill", "/PID", str(parent_proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            try:
+                parent_proc.wait(timeout=5)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+            if grandchild_pid > 0 and _is_pid_alive(grandchild_pid):
+                subprocess.run(
+                    ["taskkill", "/PID", str(grandchild_pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+
+    def test_StopProcessTreeとRemoveAgentBuildDirがLASTEXITCODEを保全し相対パスとスラッシュ区切りを安全に処理すること(self) -> None:
+        # Arrange: 相対パス・スラッシュ区切りパスで削除対象ディレクトリを作成
+        parent_root = self.base_dir / "rel_cleanup_root"
+        run_dir = parent_root / ".agent_build" / "run_rel"
+        nested_file = run_dir / "sub" / "artifact.bin"
+        nested_file.parent.mkdir(parents=True, exist_ok=True)
+        nested_file.write_text("rel", encoding="utf-8")
+        os.chmod(nested_file, 0o444)
+
+        loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Remove-AgentBuildDir"])
+        ps_script = loader + f"""
+Set-Location -LiteralPath '{str(parent_root).replace("'", "''")}'
+$global:LASTEXITCODE = 0
+Stop-ProcessTree -ProcessId 999999 -WaitExitTimeoutMs 0
+$ecAfterStop = $global:LASTEXITCODE
+$removedRel = Remove-AgentBuildDir -RunDirToRemove '.agent_build/run_rel' -RootDirToPrune '.agent_build'
+$ecAfterRemove = $global:LASTEXITCODE
+[PSCustomObject]@{{
+    ec_after_stop   = $ecAfterStop
+    ec_after_remove = $ecAfterRemove
+    removed_rel     = $removedRel
+}} | ConvertTo-Json -Compress
+"""
+        # Act
+        res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=30)
+
+        # Assert
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["ec_after_stop"], 0)
+        self.assertEqual(payload["ec_after_remove"], 0)
+        self.assertTrue(payload["removed_rel"])
+        self.assertFalse(run_dir.exists())
+        self.assertFalse((parent_root / ".agent_build").exists())
+
+    def test_PowerShellSessionがタイムアウト再起動後にAST関数を再ロードしPushLocation残存を復元すること(self) -> None:
+        # Arrange: 専用セッションへ AST 関数をプリロード
+        session = PowerShellSession()
+        other_dir = self.base_dir / "ps_other_dir"
+        other_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            session.preload_ast_functions(VERIFY_LOOP, ["Test-IsGitWorktree"])
+
+            # Act 1: タイムアウトを起こして常駐プロセスを再起動させ、プリロード済み関数が引き続き呼べることを検証
+            with self.assertRaises(subprocess.TimeoutExpired):
+                session.run_command("Start-Sleep -Seconds 10", cwd=self.base_dir, timeout=1)
+
+            escaped_base = str(self.base_dir).replace("'", "''")
+            after_restart = session.run_command(
+                f"Test-IsGitWorktree -RepoPath '{escaped_base}' | ConvertTo-Json -Compress",
+                cwd=self.base_dir,
+                timeout=30,
+            )
+            self.assertEqual(after_restart.returncode, 0, msg=after_restart.stdout + "\n" + after_restart.stderr)
+            self.assertEqual(after_restart.stdout.strip(), "false")
+
+            # Act 2: スクリプト内で Push-Location を残したまま終了しても次回カレントディレクトリが汚染されないこと
+            before_loc = session.run_command("(Get-Location).ProviderPath", cwd=None, timeout=30)
+            self.assertEqual(before_loc.returncode, 0, msg=before_loc.stdout + "\n" + before_loc.stderr)
+            escaped_other = str(other_dir).replace("'", "''")
+            push_res = session.run_command(
+                f"Push-Location -LiteralPath '{escaped_other}'",
+                cwd=self.base_dir,
+                timeout=30,
+            )
+            self.assertEqual(push_res.returncode, 0, msg=push_res.stdout + "\n" + push_res.stderr)
+
+            after_loc = session.run_command("(Get-Location).ProviderPath", cwd=None, timeout=30)
+            self.assertEqual(after_loc.returncode, 0, msg=after_loc.stdout + "\n" + after_loc.stderr)
+            self.assertEqual(Path(after_loc.stdout.strip()).resolve(), Path(before_loc.stdout.strip()).resolve())
+            self.assertNotEqual(Path(after_loc.stdout.strip()).resolve(), other_dir.resolve())
+        finally:
+            session.close()
 
 
 if __name__ == "__main__":
