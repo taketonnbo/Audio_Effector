@@ -5,14 +5,23 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+from _ps_session import PowerShellSession
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WORKTREE_MANAGER = REPO_ROOT / "tools" / "worktree_manager.ps1"
 SYNC_BRANCH = REPO_ROOT / "tools" / "sync_branch.ps1"
+
+_SHARED_PS_SESSION: PowerShellSession | None = None
 
 
 def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -33,24 +42,8 @@ def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 def _run_ps1(script_path: Path, args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    cmd = [
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(script_path),
-        *args,
-    ]
-    return subprocess.run(
-        cmd,
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
+    assert _SHARED_PS_SESSION is not None
+    return _SHARED_PS_SESSION.run_ps1_file(script_path, args, cwd=cwd)
 
 
 def _create_sandbox_repo(base_dir: Path) -> tuple[Path, Path]:
@@ -73,13 +66,48 @@ def _create_sandbox_repo(base_dir: Path) -> tuple[Path, Path]:
     return origin_dir, work_dir
 
 
+def _clone_sandbox_from_template(
+    template_origin: Path,
+    template_repo: Path,
+    base_dir: Path,
+) -> tuple[Path, Path]:
+    """テンプレートリポジトリを高速複製し origin URL を新しい一時ディレクトリへ向ける。"""
+    origin_dir = base_dir / "origin.git"
+    work_dir = base_dir / "repo"
+    shutil.copytree(template_origin, origin_dir)
+    shutil.copytree(template_repo, work_dir)
+    _run_git(["remote", "set-url", "origin", str(origin_dir)], cwd=work_dir)
+    return origin_dir, work_dir
+
+
 class WorktreeManagerTests(unittest.TestCase):
     """tools/worktree_manager.ps1 の作成・上限ガード・一覧・削除・整理テスト。"""
+
+    _tpl_tmp: tempfile.TemporaryDirectory[str]
+    _tpl_origin: Path
+    _tpl_repo: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        _SHARED_PS_SESSION = PowerShellSession()
+        cls._tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_wt_tpl_")
+        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(cls._tpl_tmp.name))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        if _SHARED_PS_SESSION is not None:
+            _SHARED_PS_SESSION.close()
+            _SHARED_PS_SESSION = None
+        cls._tpl_tmp.cleanup()
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_wt_test_")
         self.base_dir = Path(self._tmp.name)
-        self.origin_dir, self.repo_dir = _create_sandbox_repo(self.base_dir)
+        self.origin_dir, self.repo_dir = _clone_sandbox_from_template(
+            self._tpl_origin, self._tpl_repo, self.base_dir
+        )
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -226,15 +254,11 @@ class WorktreeManagerTests(unittest.TestCase):
 
     def test_SetLocation後の相対JsonOutが正常に書き出されること(self) -> None:
         # Arrange & Act: PowerShell セッション内で Set-Location してから相対 -JsonOut で呼び出す
-        cmd = [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
+        assert _SHARED_PS_SESSION is not None
+        res = _SHARED_PS_SESSION.run_command(
             f"Set-Location -LiteralPath '{self.repo_dir}'; & '{WORKTREE_MANAGER}' -Action list -JsonOut 'sub/wt_out.json' -Json",
-        ]
-        res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
+            cwd=REPO_ROOT,
+        )
 
         # Assert
         self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
@@ -281,10 +305,31 @@ class WorktreeManagerTests(unittest.TestCase):
 class SyncBranchTests(unittest.TestCase):
     """tools/sync_branch.ps1 の UP_TO_DATE / DRY_RUN / MERGED / CONFLICT / ABORTED テスト。"""
 
+    _tpl_tmp: tempfile.TemporaryDirectory[str]
+    _tpl_origin: Path
+    _tpl_repo: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        _SHARED_PS_SESSION = PowerShellSession()
+        cls._tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_sync_tpl_")
+        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(cls._tpl_tmp.name))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        if _SHARED_PS_SESSION is not None:
+            _SHARED_PS_SESSION.close()
+            _SHARED_PS_SESSION = None
+        cls._tpl_tmp.cleanup()
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_sync_test_")
         self.base_dir = Path(self._tmp.name)
-        self.origin_dir, self.repo_dir = _create_sandbox_repo(self.base_dir)
+        self.origin_dir, self.repo_dir = _clone_sandbox_from_template(
+            self._tpl_origin, self._tpl_repo, self.base_dir
+        )
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -410,15 +455,11 @@ class SyncBranchTests(unittest.TestCase):
         _run_git(["push", "origin", "develop"], cwd=pusher)
 
         # Act 1: Set-Location 後の相対 -JsonOut + -DryRun で日本語パスがエスケープされず出力されること
-        cmd_dry = [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
+        assert _SHARED_PS_SESSION is not None
+        res_dry = _SHARED_PS_SESSION.run_command(
             f"Set-Location -LiteralPath '{wt_path}'; & '{SYNC_BRANCH}' -DryRun -JsonOut 'sub/sync_dry.json' -Json",
-        ]
-        res_dry = subprocess.run(cmd_dry, cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
+            cwd=REPO_ROOT,
+        )
         self.assertEqual(res_dry.returncode, 0, msg=res_dry.stdout + "\n" + res_dry.stderr)
         dry_file = wt_path / "sub" / "sync_dry.json"
         self.assertTrue(dry_file.is_file())

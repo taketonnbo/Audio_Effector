@@ -6,38 +6,33 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
+import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 from typing import Any
 
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+from _ps_session import PowerShellSession
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ENV_SCRIPT = REPO_ROOT / "tools" / "system_test_env.ps1"
 
 
+_SHARED_PS_SESSION: PowerShellSession | None = None
+
+
 def _run_env_script(*args: str) -> tuple[int, dict[str, Any], str]:
     """system_test_env.ps1 を -Json 付きで実行し (returncode, parsed_json, stderr) を返す。"""
-    cmd = [
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(ENV_SCRIPT),
-        *args,
-        "-Json",
-    ]
-    proc = subprocess.run(
-        cmd,
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+    assert _SHARED_PS_SESSION is not None
+    proc = _SHARED_PS_SESSION.run_ps1_file(
+        ENV_SCRIPT,
+        [*args, "-Json"],
+        cwd=REPO_ROOT,
     )
     stdout = proc.stdout.strip()
     parsed = json.loads(stdout) if stdout else {}
@@ -67,6 +62,18 @@ def _snapshot_tree(root: Path) -> dict[str, Any]:
 
 class SystemTestEnvTests(unittest.TestCase):
     """system_test_env.ps1 の退避・復元・ガード・ログ抽出・フィクスチャ生成の単体テスト。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        _SHARED_PS_SESSION = PowerShellSession()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        global _SHARED_PS_SESSION
+        if _SHARED_PS_SESSION is not None:
+            _SHARED_PS_SESSION.close()
+            _SHARED_PS_SESSION = None
 
     def test_Setup_テスト中変更_Teardownの前後で元AppDataが1バイトも欠損汚染せず完全一致すること(self) -> None:
         # Arrange
