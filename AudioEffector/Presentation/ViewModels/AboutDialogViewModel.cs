@@ -219,6 +219,17 @@ public sealed class AboutDialogViewModel : ViewModelBase
         string? informationalVersion = assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion;
+        return FormatVersionDisplay(informationalVersion, assembly.GetName().Version);
+    }
+
+    /// <summary>
+    /// 情報バージョン文字列とフォールバックバージョンから表示用バージョン文字列を整形します
+    /// </summary>
+    /// <param name="informationalVersion"><see cref="AssemblyInformationalVersionAttribute.InformationalVersion"/> 値</param>
+    /// <param name="fallbackVersion">フォールバック用のアセンブリバージョン</param>
+    /// <returns>表示用バージョン文字列</returns>
+    internal static string FormatVersionDisplay(string? informationalVersion, Version? fallbackVersion)
+    {
         if (!string.IsNullOrWhiteSpace(informationalVersion))
         {
             string trimmed = informationalVersion.Trim();
@@ -234,8 +245,7 @@ public sealed class AboutDialogViewModel : ViewModelBase
             return trimmed;
         }
 
-        Version? version = assembly.GetName().Version;
-        return version != null ? version.ToString() : "不明";
+        return fallbackVersion != null ? fallbackVersion.ToString() : "不明";
     }
 
     /// <summary>
