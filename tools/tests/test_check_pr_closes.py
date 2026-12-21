@@ -60,9 +60,9 @@ class CheckPrClosesTests(unittest.TestCase):
         self.assertEqual(result["issues"], [1185, 1183, 1184])
         self.assertEqual(result["warnings"], [])
 
-    def test_先頭インデントや大小文字混在のCloses行もPASSすること(self) -> None:
+    def test_先頭0から3スペースインデントや大小文字混在のCloses行はPASSすること(self) -> None:
         # Arrange
-        body = "  closes #42\n\tCLOSES #99\n"
+        body = "   closes #42\nCLOSES #99\n"
 
         # Act
         result = check_pr_closes.validate_pr_body(body)
@@ -70,6 +70,21 @@ class CheckPrClosesTests(unittest.TestCase):
         # Assert
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["issues"], [42, 99])
+
+    def test_先頭4スペースやタブのインデントコード相当行はFAILすること(self) -> None:
+        # Arrange
+        cases = (
+            "    Closes #12\n",
+            "\tCLOSES #99\n",
+            "    No-Issue: インデントコードブロック内の免除\n",
+            "\tNo-Issue: タブインデント内の免除\n",
+        )
+
+        # Act & Assert
+        for body in cases:
+            with self.subTest(body=body):
+                result = check_pr_closes.validate_pr_body(body)
+                self.assertEqual(result["status"], "FAIL")
 
     def test_HTMLコメント直後にCloses行がある場合はPASSすること(self) -> None:
         # Arrange
@@ -200,6 +215,7 @@ class CheckPrClosesTests(unittest.TestCase):
             "No-Issue:\n",
             "No-Issue:   \n",
             "No-Issue: <理由>\n",
+            "No-Issue: ＜理由＞\n",
             "No-Issue: ---\n",
         )
 
@@ -209,6 +225,21 @@ class CheckPrClosesTests(unittest.TestCase):
                 result = check_pr_closes.validate_pr_body(body)
                 self.assertEqual(result["status"], "FAIL")
                 self.assertTrue(any("No-Issue:" in err for err in result["errors"]))
+
+    def test_ClosesやNoIssueと代替キーワード混在時はPASSしつつ警告を出すこと(self) -> None:
+        # Arrange
+        res_closes_mix = check_pr_closes.validate_pr_body("Closes #12\nResolves #34\n")
+        res_exempt_mix = check_pr_closes.validate_pr_body("No-Issue: 緊急復旧\nFixes #56\n")
+
+        # Assert
+        self.assertEqual(res_closes_mix["status"], "PASS")
+        self.assertEqual(res_closes_mix["issues"], [12])
+        self.assertEqual(len(res_closes_mix["warnings"]), 1)
+        self.assertIn("Resolves #34", res_closes_mix["warnings"][0])
+        self.assertEqual(res_exempt_mix["status"], "PASS")
+        self.assertTrue(res_exempt_mix["exempt"])
+        self.assertEqual(len(res_exempt_mix["warnings"]), 1)
+        self.assertIn("Fixes #56", res_exempt_mix["warnings"][0])
 
     def test_ResolvesやFixesのみの場合はFAILし統一ヒントを出すこと(self) -> None:
         # Arrange
@@ -250,6 +281,37 @@ class CheckPrClosesTests(unittest.TestCase):
         self.assertEqual(code_body, 0)
         self.assertIn("[PASS]", stdout_body.getvalue())
 
+    def test_CLIが未存在ファイルや未設定環境変数や不正UTF8で終了コード1を返すこと(self) -> None:
+        # Arrange & Act & Assert: 未存在ファイル
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_file = Path(tmpdir) / "missing.md"
+            stderr_missing = io.StringIO()
+            with redirect_stderr(stderr_missing):
+                code_missing = check_pr_closes.main(["--file", str(missing_file)])
+            self.assertEqual(code_missing, 1)
+            self.assertIn("[FAIL]", stderr_missing.getvalue())
+
+            # 不正 UTF-8 ファイル（--json 出力も検証）
+            invalid_utf8 = Path(tmpdir) / "invalid.md"
+            invalid_utf8.write_bytes(b"\xff\xfe\x80")
+            stdout_invalid = io.StringIO()
+            with redirect_stdout(stdout_invalid):
+                code_invalid = check_pr_closes.main(["--file", str(invalid_utf8), "--json"])
+            self.assertEqual(code_invalid, 1)
+            parsed = json.loads(stdout_invalid.getvalue())
+            self.assertEqual(parsed["status"], "FAIL")
+            self.assertTrue(parsed["errors"])
+
+        # 未設定環境変数
+        env_key = "CHECK_PR_CLOSES_UNSET_TEST_VAR"
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(env_key, None)
+            stderr_env = io.StringIO()
+            with redirect_stderr(stderr_env):
+                code_env = check_pr_closes.main(["--env", env_key])
+            self.assertEqual(code_env, 1)
+            self.assertIn("[FAIL]", stderr_env.getvalue())
+
 
 class PrTemplateAndWorkflowTests(unittest.TestCase):
     """PR テンプレートと GitHub Actions ワークフローの基本整合テスト。"""
@@ -284,6 +346,10 @@ class PrTemplateAndWorkflowTests(unittest.TestCase):
         for line in run_lines:
             self.assertNotIn("github.event.pull_request.body", line)
 
+        # `#` を含む name は YAML コメント切り詰め防止のためクォートされていること
+        self.assertIn('name: "Require Closes #<Issue>"', text)
+        self.assertIn('- name: "Verify Closes #<Issue> in PR body"', text)
+
         # PyYAML が導入されている環境では完全パースも検証する
         try:
             import yaml  # type: ignore[import-not-found]
@@ -293,6 +359,9 @@ class PrTemplateAndWorkflowTests(unittest.TestCase):
             parsed = yaml.safe_load(text)
             self.assertIsInstance(parsed, dict)
             self.assertIn("jobs", parsed)
+            job = parsed["jobs"]["check-closes-issue"]
+            self.assertEqual(job["name"], "Require Closes #<Issue>")
+            self.assertEqual(job["steps"][-1]["name"], "Verify Closes #<Issue> in PR body")
 
 
 if __name__ == "__main__":
