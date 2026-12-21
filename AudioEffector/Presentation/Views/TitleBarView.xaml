@@ -247,6 +247,17 @@
                                       Header="MCP サーバー状態表示..."
                                       Command="{Binding ShowMcpServerStatusCommand}"/>
                         </MenuItem>
+
+                        <!-- ヘルプ (Help) -->
+                        <MenuItem x:Name="HelpMenuItem" Header="ヘルプ(_H)">
+                            <MenuItem x:Name="HelpShortcutListMenuItem"
+                                      Header="キーボードショートカット一覧..."
+                                      Command="{Binding ShowShortcutListCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="HelpAboutMenuItem"
+                                      Header="Audio Effector について（バージョン・ライセンス）..."
+                                      Command="{Binding ShowAboutDialogCommand}"/>
+                        </MenuItem>
                     </Menu>
 
                     <!-- Always on Top Pin Status Indicator (Visible only when IsAlwaysOnTop is True) -->

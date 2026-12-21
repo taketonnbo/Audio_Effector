@@ -276,8 +276,8 @@ public sealed class WindowThemeHelperIntegrationTests
             .Select(Path.GetFileName)
             .ToList();
 
-        // Assert
-        Assert.Equal(12, targetFiles.Count);
+        // Assert (AboutDialog / ShortcutListDialog 追加により 12 → 14 件)
+        Assert.Equal(14, targetFiles.Count);
         Assert.True(
             missingFiles.Count == 0,
             $"WindowThemeHelper.EnableTitleBarTheme(this) 未適用のサブダイアログ: {string.Join(", ", missingFiles)}");

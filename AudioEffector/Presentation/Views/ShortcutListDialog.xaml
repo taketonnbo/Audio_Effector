@@ -1,0 +1,189 @@
+<Window x:Class="AudioEffector.Presentation.Views.ShortcutListDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="キーボードショートカット一覧"
+        Width="620"
+        Height="560"
+        MinWidth="500"
+        MinHeight="420"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextForegroundBrush}"
+        FontFamily="Segoe UI">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="3"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 上部アクセントバー -->
+        <Border x:Name="AccentTopBar"
+                Grid.Row="0"
+                Background="{DynamicResource NeonCyanBrush}"/>
+
+        <Grid Grid.Row="1" Margin="20,16,20,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- ヘッダー -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                <TextBlock Text="キーボードショートカット一覧"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextForegroundBrush}"/>
+                <TextBlock x:Name="GlobalStatusTextBlock"
+                           Text="{Binding GlobalShortcutsStatusText}"
+                           FontSize="12"
+                           Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"/>
+            </StackPanel>
+
+            <!-- 一覧スクロール領域 -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Margin="0,0,0,14">
+                <StackPanel>
+                    <!-- 再生操作（カスタマイズ可能） -->
+                    <Border Style="{DynamicResource DialogSectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="再生操作（カスタマイズ可能）" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
+                            <ItemsControl x:Name="CustomShortcutsItemsControl" ItemsSource="{Binding CustomShortcuts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="0,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding ActionName}"
+                                                               FontSize="12.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextForegroundBrush}"/>
+                                                    <TextBlock Text="{Binding Description}"
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Border Grid.Column="1"
+                                                        Style="{DynamicResource FormatBadgeBorderStyle}"
+                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                        Background="{DynamicResource ControlBackgroundBrush}"
+                                                        VerticalAlignment="Center"
+                                                        Padding="9,4">
+                                                    <TextBlock Text="{Binding KeyDisplay}"
+                                                               FontFamily="Consolas"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsAssigned}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ナビゲーション・表示・操作（標準ショートカット） -->
+                    <Border Style="{DynamicResource DialogSectionCardStyle}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="ナビゲーション・表示・操作（標準ショートカット）" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
+                            <ItemsControl x:Name="StandardShortcutsItemsControl" ItemsSource="{Binding StandardShortcuts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="0,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding ActionName}"
+                                                               FontSize="12.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextForegroundBrush}"/>
+                                                    <TextBlock Text="{Binding Description}"
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Border Grid.Column="1"
+                                                        Style="{DynamicResource FormatBadgeBorderStyle}"
+                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                        Background="{DynamicResource ControlBackgroundBrush}"
+                                                        VerticalAlignment="Center"
+                                                        Padding="9,4">
+                                                    <TextBlock Text="{Binding KeyDisplay}"
+                                                               FontFamily="Consolas"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextForegroundBrush}"/>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- フッターボタン -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="OpenSettingsButton"
+                        Grid.Column="0"
+                        HorizontalAlignment="Left"
+                        Content="ショートカット設定を開く..."
+                        Command="{Binding OpenShortcutSettingsCommand}"
+                        MinWidth="140"
+                        Padding="14,7"
+                        FontSize="12.5"
+                        Style="{DynamicResource SecondaryButtonStyle}"/>
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="1"
+                        Content="閉じる"
+                        IsDefault="True"
+                        IsCancel="True"
+                        MinWidth="92"
+                        Padding="14,7"
+                        FontSize="12.5"
+                        Style="{DynamicResource PrimaryButtonStyle}"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

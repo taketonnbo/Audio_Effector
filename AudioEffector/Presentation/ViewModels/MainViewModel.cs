@@ -733,6 +733,16 @@ namespace AudioEffector.Presentation.ViewModels
         public ICommand ShowMcpServerStatusCommand { get; }
 
         /// <summary>
+        /// アプリ情報・ライセンス表示ダイアログを表示するコマンドを取得します
+        /// </summary>
+        public ICommand ShowAboutDialogCommand { get; }
+
+        /// <summary>
+        /// キーボードショートカット一覧ダイアログを表示するコマンドを取得します
+        /// </summary>
+        public ICommand ShowShortcutListCommand { get; }
+
+        /// <summary>
         /// テスト用フック：フォルダをエクスプローラーで開く処理を差し替えます
         /// </summary>
         internal Action<string>? FolderOpenerOverride { get; set; }
@@ -751,6 +761,16 @@ namespace AudioEffector.Presentation.ViewModels
         /// テスト用フック：MCP サーバー状態確認専用ダイアログの表示処理を差し替えます
         /// </summary>
         internal Action<Views.McpServerStatusSnapshot, Func<Views.McpServerStatusSnapshot>>? McpServerStatusDialogOpenerOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：アプリ情報・ライセンスダイアログの表示処理を差し替えます
+        /// </summary>
+        internal Action? AboutDialogOpenerOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：キーボードショートカット一覧ダイアログの表示処理を差し替えます
+        /// </summary>
+        internal Action? ShortcutListDialogOpenerOverride { get; set; }
 
         /// <summary>
         /// テスト用フック：MCP IPC サーバーの稼働状態とパイプ名取得処理を差し替えます
@@ -1863,6 +1883,8 @@ namespace AudioEffector.Presentation.ViewModels
                 }
             });
             ShowMcpServerStatusCommand = new RelayCommand(_ => ShowMcpServerStatus());
+            ShowAboutDialogCommand = new RelayCommand(_ => ShowAboutDialog());
+            ShowShortcutListCommand = new RelayCommand(_ => ShowShortcutList());
             ToggleRightPanelCommand = new RelayCommand(o => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
             ClosePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = false);
@@ -4446,7 +4468,7 @@ namespace AudioEffector.Presentation.ViewModels
             IsTabBackgroundVisible = false;
         }
 
-        private void ShowSettings()
+        private void ShowSettings(string? initialCategory = null)
         {
             var settingsViewModel = new SettingsViewModel(
                 _settingsService,
@@ -4467,6 +4489,12 @@ namespace AudioEffector.Presentation.ViewModels
                 fileSystemService: _fileSystemService,
                 uiSettingsService: _uiSettingsService,
                 globalHotkeyManager: App.ServiceProvider?.GetService<IGlobalHotkeyManager>());
+
+            if (!string.IsNullOrWhiteSpace(initialCategory)
+                && settingsViewModel.Categories.Contains(initialCategory))
+            {
+                settingsViewModel.SelectedCategory = initialCategory;
+            }
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -4883,6 +4911,44 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             dialog.ShowDialog();
+        }
+
+        private void ShowAboutDialog()
+        {
+            if (AboutDialogOpenerOverride != null)
+            {
+                AboutDialogOpenerOverride();
+                return;
+            }
+
+            var dialog = new Views.AboutDialog(_toastService);
+            if (System.Windows.Application.Current?.MainWindow != null)
+            {
+                dialog.Owner = System.Windows.Application.Current.MainWindow;
+            }
+
+            dialog.ShowDialog();
+        }
+
+        private void ShowShortcutList()
+        {
+            if (ShortcutListDialogOpenerOverride != null)
+            {
+                ShortcutListDialogOpenerOverride();
+                return;
+            }
+
+            var dialog = new Views.ShortcutListDialog(_uiSettingsService);
+            if (System.Windows.Application.Current?.MainWindow != null)
+            {
+                dialog.Owner = System.Windows.Application.Current.MainWindow;
+            }
+
+            dialog.ShowDialog();
+            if (dialog.OpenShortcutSettingsRequested)
+            {
+                ShowSettings("ショートカット");
+            }
         }
 
         /// <summary>
@@ -6038,7 +6104,23 @@ namespace AudioEffector.Presentation.ViewModels
                     Title = "設定を開く",
                     Subtitle = "アプリケーション設定ダイアログを表示",
                     Keywords = "settings preferences config 設定",
-                    Execute = ShowSettings
+                    Execute = () => ShowSettings()
+                },
+                new()
+                {
+                    Id = "cmd:show-shortcuts",
+                    Title = "キーボードショートカット一覧を表示",
+                    Subtitle = "ヘルプ • カスタム割り当てと標準ショートカットを確認",
+                    Keywords = "shortcut keymap hotkey cheatsheet ショートカット キー 一覧 ヘルプ",
+                    Execute = ShowShortcutList
+                },
+                new()
+                {
+                    Id = "cmd:show-about",
+                    Title = "バージョン情報・ライセンスを表示",
+                    Subtitle = "ヘルプ • アプリバージョン・LICENSE・サードパーティ通知を表示",
+                    Keywords = "about version license oss notices バージョン ライセンス 情報 ヘルプ",
+                    Execute = ShowAboutDialog
                 }
             };
 
