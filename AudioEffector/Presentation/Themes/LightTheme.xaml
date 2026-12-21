@@ -57,6 +57,7 @@
     <!-- Overlay Colors -->
     <Color x:Key="OverlayBackdropColor">#80000000</Color>
     <Color x:Key="OverlaySurfaceColor">#CC1E242E</Color>
+    <Color x:Key="OverlayTraySurfaceColor">#F21E242E</Color>
     <Color x:Key="OverlayForegroundColor">#F0F4F8</Color>
     <Color x:Key="OverlayBorderColor">#40FFFFFF</Color>
 
@@ -131,6 +132,7 @@
     <!-- Overlay Brushes -->
     <SolidColorBrush x:Key="OverlayBackdropBrush" Color="{StaticResource OverlayBackdropColor}"/>
     <SolidColorBrush x:Key="OverlaySurfaceBrush" Color="{StaticResource OverlaySurfaceColor}"/>
+    <SolidColorBrush x:Key="OverlayTraySurfaceBrush" Color="{StaticResource OverlayTraySurfaceColor}"/>
     <SolidColorBrush x:Key="OverlayForegroundBrush" Color="{StaticResource OverlayForegroundColor}"/>
     <SolidColorBrush x:Key="OverlayBorderBrush" Color="{StaticResource OverlayBorderColor}"/>
 

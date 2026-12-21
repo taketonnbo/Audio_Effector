@@ -4120,6 +4120,43 @@ public class ThemeResourceTests
         });
     }
 
+    /// <summary>
+    /// 収録曲ソケットトレイ専用背景トークン（OverlayTraySurfaceColor / OverlayTraySurfaceBrush）が
+    /// DarkTheme / LightTheme 両方に高不透明暗色として定義されており、既存の OverlaySurface トークンも維持されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void Theme_OverlayTraySurfaceトークン_両テーマで高不透明暗色として定義されOverlaySurfaceと分離されていること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+
+            // Assert
+            Assert.True(sut.Contains("OverlayTraySurfaceColor"));
+            Assert.True(sut.Contains("OverlayTraySurfaceBrush"));
+            Assert.True(lightDict.Contains("OverlayTraySurfaceColor"));
+            Assert.True(lightDict.Contains("OverlayTraySurfaceBrush"));
+
+            var darkTray = Assert.IsType<SolidColorBrush>(sut["OverlayTraySurfaceBrush"]);
+            var lightTray = Assert.IsType<SolidColorBrush>(lightDict["OverlayTraySurfaceBrush"]);
+            var darkOverlay = Assert.IsType<SolidColorBrush>(sut["OverlaySurfaceBrush"]);
+            var lightOverlay = Assert.IsType<SolidColorBrush>(lightDict["OverlaySurfaceBrush"]);
+
+            Assert.Equal((Color)sut["OverlayTraySurfaceColor"], darkTray.Color);
+            Assert.Equal((Color)lightDict["OverlayTraySurfaceColor"], lightTray.Color);
+            Assert.True(darkTray.Color.A > darkOverlay.Color.A);
+            Assert.True(lightTray.Color.A > lightOverlay.Color.A);
+            Assert.True(darkTray.Color.A >= 0xE6);
+            Assert.True(lightTray.Color.A >= 0xE6);
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;

@@ -18,6 +18,7 @@ public sealed class AlbumItemViewModel : ViewModelBase, IEquatable<AlbumItemView
     private bool _isSelected;
     private bool _isOnDevice;
     private bool _isTracksExpanded;
+    private bool _isTrayFlippedUp;
     private bool _suppressIsOnDeviceSync;
 
     /// <summary>
@@ -141,6 +142,15 @@ public sealed class AlbumItemViewModel : ViewModelBase, IEquatable<AlbumItemView
     {
         get => _isTracksExpanded;
         set => SetProperty(ref _isTracksExpanded, value);
+    }
+
+    /// <summary>
+    /// アルバム収録曲トレイ（ソケット）を上方向へ反転展開するかどうか
+    /// </summary>
+    public bool IsTrayFlippedUp
+    {
+        get => _isTrayFlippedUp;
+        set => SetProperty(ref _isTrayFlippedUp, value);
     }
 
     /// <summary>

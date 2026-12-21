@@ -756,7 +756,7 @@ public sealed class LibraryViewTests
             Assert.Equal(expectedArtSize, clipGeometry.Rect.Height);
 
             Assert.Equal(expectedCardWidth, socketTray.Width);
-            Assert.Equal(expectedCardWidth, Canvas.GetTop(socketTray));
+            Assert.Equal(expectedCardHeight, Canvas.GetTop(socketTray));
             Assert.Equal(HorizontalAlignment.Left, tracksToggle.HorizontalAlignment);
             Assert.Equal(VerticalAlignment.Bottom, tracksToggle.VerticalAlignment);
             Assert.Equal(HorizontalAlignment.Right, infoButton.HorizontalAlignment);
@@ -2027,5 +2027,372 @@ public sealed class LibraryViewTests
             Assert.Same(album2.Tracks[0], playedInVm2[0]);
             Assert.False(listener.HasErrors, $"DataContext 切替時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
+    }
+
+    /// <summary>
+    /// グリッド表示で最下段アルバムの収録曲トレイを展開した際、4 段階アートサイズすべてで上方向へ自動反転（Canvas.Top = -140）し、
+    /// 上段アルバムでは下方向（Canvas.Top = AlbumCardHeight）へ展開されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 140.0)]
+    [InlineData(AlbumArtGridSize.Medium, 170.0)]
+    [InlineData(AlbumArtGridSize.Large, 210.0)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 250.0)]
+    public void AlbumGridSocketTray_上段と最下段で展開時_4段階アートサイズで上下スマート反転すること(
+        AlbumArtGridSize targetSize,
+        double expectedCardHeight)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+            vm.ApplyAlbumArtSize(targetSize);
+
+            for (int i = 0; i < 60; i++)
+            {
+                var album = new Album($"Album {i:00}", $"Artist {i:00}");
+                for (int t = 1; t <= 5; t++)
+                {
+                    album.AddTrack(new Track
+                    {
+                        Title = $"Track {i:00}-{t}",
+                        Artist = $"Artist {i:00}",
+                        Album = album.Title,
+                        TrackNumber = (uint)t,
+                        FilePath = string.Empty
+                    });
+                }
+
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            void FlushLayout()
+            {
+                host.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                host.UpdateLayout();
+            }
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            FlushLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+
+            // Act 1: 最上段アルバムを展開 -> 下向き（Canvas.Top = AlbumCardHeight）
+            var topAlbum = vm.FilteredAlbums.First().Model;
+            var topItem = vm.GetOrCreateAlbumItem(topAlbum);
+            vm.ToggleAlbumTracks(topAlbum);
+            FlushLayout();
+
+            var topContainer = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(topItem));
+            var topTray = FindVisualChildren<Border>(topContainer).Single(b => b.Name == "SocketTray");
+
+            // Assert 1
+            Assert.False(topItem.IsTrayFlippedUp);
+            Assert.Equal(expectedCardHeight, Canvas.GetTop(topTray));
+            Assert.Equal(Visibility.Visible, topTray.Visibility);
+            Assert.Equal(100, Panel.GetZIndex(topContainer));
+
+            // Act 2: 最下段までスクロールして最終アルバムを展開 -> 上向き反転（Canvas.Top = -140）
+            wrapPanel.SetVerticalOffset(wrapPanel.ExtentHeight);
+            FlushLayout();
+
+            var bottomAlbum = vm.FilteredAlbums.Last().Model;
+            var bottomItem = vm.GetOrCreateAlbumItem(bottomAlbum);
+            vm.ToggleAlbumTracks(bottomAlbum);
+            FlushLayout();
+
+            var bottomContainer = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(bottomItem));
+            var bottomTray = FindVisualChildren<Border>(bottomContainer).Single(b => b.Name == "SocketTray");
+
+            // Assert 2
+            Assert.False(topItem.IsTracksExpanded);
+            Assert.False(topItem.IsTrayFlippedUp);
+            Assert.True(bottomItem.IsTracksExpanded);
+            Assert.True(bottomItem.IsTrayFlippedUp);
+            Assert.Equal(-LibraryView.SocketTrayHeight, Canvas.GetTop(bottomTray));
+            Assert.Equal(Visibility.Visible, bottomTray.Visibility);
+            Assert.Equal(100, Panel.GetZIndex(bottomContainer));
+            Assert.False(listener.HasErrors, $"上下スマート反転でバインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマで SocketTray の背景が OverlayTraySurfaceBrush、曲名 MarqueeTextBlock の文字色が OverlayForegroundBrush を参照し、
+    /// 十分なコントラスト比とバインディングエラー 0 件を満たすことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void AlbumGridSocketTray_両テーマで展開時_高不透明背景と明色曲名文字色で十分なコントラストを確保すること(string themeFileName)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("Theme Album", "Theme Artist");
+            album.AddTrack(new Track
+            {
+                Title = "Contrast Check Track",
+                Artist = "Theme Artist",
+                Album = "Theme Album",
+                TrackNumber = 1,
+                FilePath = string.Empty
+            });
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            using var host = new HostWindowScope(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            vm.ToggleAlbumTracks(album);
+            host.UpdateLayout();
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+            host.UpdateLayout();
+
+            var expectedTrayBg = Assert.IsType<SolidColorBrush>(sut.FindResource("OverlayTraySurfaceBrush"));
+            var expectedTrackFg = Assert.IsType<SolidColorBrush>(sut.FindResource("OverlayForegroundBrush"));
+            var socketTray = FindVisualChildren<Border>(sut).Single(b => b.Name == "SocketTray");
+            var actualTrayBg = Assert.IsType<SolidColorBrush>(socketTray.Background);
+            var trackRowRoot = FindVisualChildren<Grid>(socketTray).First(g => g.Name == "SocketTrackRowRoot");
+            var trackMarquee = FindVisualChildren<AudioEffector.Presentation.Controls.MarqueeTextBlock>(trackRowRoot).Single();
+            var actualTrackFg = Assert.IsType<SolidColorBrush>(trackMarquee.Foreground);
+
+            // 白背景上でのアルファ合成色を考慮して最悪ケースのコントラスト比を評価
+            var compositedBg = Color.FromRgb(
+                (byte)(((actualTrayBg.Color.R * actualTrayBg.Color.A) + (255 * (255 - actualTrayBg.Color.A))) / 255),
+                (byte)(((actualTrayBg.Color.G * actualTrayBg.Color.A) + (255 * (255 - actualTrayBg.Color.A))) / 255),
+                (byte)(((actualTrayBg.Color.B * actualTrayBg.Color.A) + (255 * (255 - actualTrayBg.Color.A))) / 255));
+            double contrastRatio = CalculateContrastRatio(actualTrackFg.Color, compositedBg);
+
+            // Assert
+            Assert.False(listener.HasErrors, $"テーマ {themeFileName} でバインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(expectedTrayBg.Color, actualTrayBg.Color);
+            Assert.Equal(expectedTrackFg.Color, actualTrackFg.Color);
+            Assert.True(actualTrayBg.Color.A >= 0xE6, $"トレイ背景の不透明度が不足しています: Alpha={actualTrayBg.Color.A}");
+            Assert.True(contrastRatio >= 4.5, $"曲名文字色のコントラスト比が不足しています ({themeFileName}): {contrastRatio:F2}");
+        });
+    }
+
+    /// <summary>
+    /// ウィンドウ高さのリサイズにより下端余白が変化した際、展開中の収録曲トレイが自動で上下反転・復帰し、
+    /// CloseExpandedAlbum 後に状態が残留しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumGridSocketTray_ウィンドウリサイズ時_展開中トレイの反転状態が自動追従し格納時にリセットされること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 30; i++)
+            {
+                var album = new Album($"Resize Album {i:00}", "Resize Artist");
+                album.AddTrack(new Track { Title = $"Track {i:00}", Artist = "Resize Artist", Album = album.Title, FilePath = string.Empty });
+                vm.Albums.Add(album);
+            }
+
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "LightTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            void FlushLayout()
+            {
+                host.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                host.UpdateLayout();
+            }
+
+            // 2 行目（cardTop ≈ 180）が十分な高さ（700px）では下向き、縮小高さ（420px）では上向きになる位置を検証
+            host.Window.Height = 700;
+            FlushLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+            int itemsPerRow = AudioEffector.Presentation.Controls.VirtualizingWrapPanel.CalculateItemsPerRow(
+                wrapPanel.ViewportWidth,
+                vm.AlbumGridItemWidth);
+            var secondRowAlbum = vm.FilteredAlbums[itemsPerRow].Model;
+            var item = vm.GetOrCreateAlbumItem(secondRowAlbum);
+
+            vm.ToggleAlbumTracks(secondRowAlbum);
+            FlushLayout();
+            Assert.False(item.IsTrayFlippedUp);
+
+            // Act 1: 2 行目の下端余白が 148px 未満になるよう高さを縮小 -> 上向き反転
+            host.Window.Height = 420;
+            FlushLayout();
+            var flippedWhileSmall = item.IsTrayFlippedUp;
+            var containerSmall = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var traySmall = FindVisualChildren<Border>(containerSmall).Single(b => b.Name == "SocketTray");
+            WaitForTrayAnimationSettled(traySmall);
+            var topWhileSmall = Canvas.GetTop(traySmall);
+            var visibilityWhileSmall = traySmall.Visibility;
+            var opacityWhileSmall = traySmall.Opacity;
+            var translateYWhileSmall = Assert.IsType<TranslateTransform>(traySmall.RenderTransform).Y;
+
+            // Act 2: 十分な高さへ拡大 -> 下向き復帰（MultiDataTrigger 競合で不可視化しないことも検証）
+            host.Window.Height = 700;
+            FlushLayout();
+            var flippedAfterExpand = item.IsTrayFlippedUp;
+            var containerExpanded = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var trayExpanded = FindVisualChildren<Border>(containerExpanded).Single(b => b.Name == "SocketTray");
+            WaitForTrayAnimationSettled(trayExpanded);
+            var topAfterExpand = Canvas.GetTop(trayExpanded);
+            var visibilityAfterExpand = trayExpanded.Visibility;
+            var opacityAfterExpand = trayExpanded.Opacity;
+            var translateYAfterExpand = Assert.IsType<TranslateTransform>(trayExpanded.RenderTransform).Y;
+
+            // Act 3: 格納 -> リセット
+            vm.CloseExpandedAlbum();
+            FlushLayout();
+
+            // Assert
+            Assert.True(flippedWhileSmall);
+            Assert.Equal(-LibraryView.SocketTrayHeight, topWhileSmall);
+            Assert.Equal(Visibility.Visible, visibilityWhileSmall);
+            Assert.Equal(1.0, opacityWhileSmall, precision: 3);
+            Assert.Equal(0.0, translateYWhileSmall, precision: 3);
+
+            Assert.False(flippedAfterExpand);
+            Assert.Equal(vm.AlbumCardHeight, topAfterExpand);
+            Assert.Equal(Visibility.Visible, visibilityAfterExpand);
+            Assert.Equal(1.0, opacityAfterExpand, precision: 3);
+            Assert.Equal(0.0, translateYAfterExpand, precision: 3);
+
+            Assert.False(item.IsTracksExpanded);
+            Assert.False(item.IsTrayFlippedUp);
+        });
+    }
+
+    private static void WaitForTrayAnimationSettled(Border socketTray, int minWaitMs = 300, int timeoutMs = 1500)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var translate = Assert.IsType<TranslateTransform>(socketTray.RenderTransform);
+
+        while (stopwatch.ElapsedMilliseconds < timeoutMs)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            void OnRendering(object? _, EventArgs __) => frame.Continue = false;
+            CompositionTarget.Rendering += OnRendering;
+            try
+            {
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                CompositionTarget.Rendering -= OnRendering;
+            }
+
+            if (stopwatch.ElapsedMilliseconds >= minWaitMs &&
+                Math.Abs(socketTray.Opacity - 1.0) < 0.001 &&
+                Math.Abs(translate.Y) < 0.01)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 展開中に AlbumArtSize を変更した際、レイアウト更新後に再評価されて正しい上下反転状態へ追従することを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumGridSocketTray_展開中のAlbumArtSize変更時_レイアウト更新後に反転状態が追従すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+            vm.ApplyAlbumArtSize(AlbumArtGridSize.Small);
+
+            for (int i = 0; i < 30; i++)
+            {
+                var album = new Album($"Size Flip Album {i:00}", "Size Artist");
+                album.AddTrack(new Track { Title = $"Track {i:00}", Artist = "Size Artist", Album = album.Title, FilePath = string.Empty });
+                vm.Albums.Add(album);
+            }
+
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            using var host = new HostWindowScope(sut);
+
+            void FlushLayout()
+            {
+                host.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                host.UpdateLayout();
+            }
+
+            host.Window.Height = 560;
+            FlushLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+            int itemsPerRow = AudioEffector.Presentation.Controls.VirtualizingWrapPanel.CalculateItemsPerRow(
+                wrapPanel.ViewportWidth,
+                vm.AlbumGridItemWidth);
+            var secondRowAlbum = vm.FilteredAlbums[itemsPerRow].Model;
+            var item = vm.GetOrCreateAlbumItem(secondRowAlbum);
+
+            // Small (itemHeight=150, cardHeight=140): 2行目は下端余白十分 -> 下向き
+            vm.ToggleAlbumTracks(secondRowAlbum);
+            FlushLayout();
+            Assert.False(item.IsTrayFlippedUp);
+
+            // Act: ExtraLarge (itemHeight=260, cardHeight=250) へ拡大 -> レイアウト更新後に下端余白不足を検知して上向き反転
+            vm.ApplyAlbumArtSize(AlbumArtGridSize.ExtraLarge);
+            FlushLayout();
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.Loaded);
+            FlushLayout();
+
+            // Assert
+            Assert.True(item.IsTrayFlippedUp);
+            var container = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
+            var tray = FindVisualChildren<Border>(container).Single(b => b.Name == "SocketTray");
+            Assert.Equal(-LibraryView.SocketTrayHeight, Canvas.GetTop(tray));
+        });
+    }
+
+    private static double CalculateContrastRatio(Color foreground, Color background)
+    {
+        static double RelativeLuminance(Color c)
+        {
+            static double Linearize(byte channel)
+            {
+                double s = channel / 255.0;
+                return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+
+            return (0.2126 * Linearize(c.R)) + (0.7152 * Linearize(c.G)) + (0.0722 * Linearize(c.B));
+        }
+
+        double l1 = RelativeLuminance(foreground);
+        double l2 = RelativeLuminance(background);
+        double lighter = Math.Max(l1, l2);
+        double darker = Math.Min(l1, l2);
+        return (lighter + 0.05) / (darker + 0.05);
     }
 }

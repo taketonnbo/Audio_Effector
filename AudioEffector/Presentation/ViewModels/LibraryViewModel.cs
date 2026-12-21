@@ -209,6 +209,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 IsOnDevice = existing.IsOnDevice,
                 IsSelected = existing.IsSelected,
                 IsTracksExpanded = existing.IsTracksExpanded,
+                IsTrayFlippedUp = existing.IsTrayFlippedUp,
             };
             _albumItemsById[album.Id] = replacement;
             return replacement;
@@ -2117,14 +2118,18 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         if (_expandedAlbum == album)
         {
-            GetOrCreateAlbumItem(album).IsTracksExpanded = false;
+            var currentItem = GetOrCreateAlbumItem(album);
+            currentItem.IsTracksExpanded = false;
+            currentItem.IsTrayFlippedUp = false;
             ExpandedAlbum = null;
         }
         else
         {
             if (_expandedAlbum != null)
             {
-                GetOrCreateAlbumItem(_expandedAlbum).IsTracksExpanded = false;
+                var previousItem = GetOrCreateAlbumItem(_expandedAlbum);
+                previousItem.IsTracksExpanded = false;
+                previousItem.IsTrayFlippedUp = false;
             }
             GetOrCreateAlbumItem(album).IsTracksExpanded = true;
             ExpandedAlbum = album;
@@ -2138,7 +2143,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         if (_expandedAlbum != null)
         {
-            GetOrCreateAlbumItem(_expandedAlbum).IsTracksExpanded = false;
+            var expandedItem = GetOrCreateAlbumItem(_expandedAlbum);
+            expandedItem.IsTracksExpanded = false;
+            expandedItem.IsTrayFlippedUp = false;
             ExpandedAlbum = null;
         }
     }

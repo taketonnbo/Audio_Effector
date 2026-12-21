@@ -4204,4 +4204,97 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal("Offline V2", reloaded[1].Title);
         trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
+
+    /// <summary>
+    /// IsTrayFlippedUp プロパティ変更時に PropertyChanged が発火することを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void Album_IsTrayFlippedUp_プロパティ変更時にPropertyChangedが発火する()
+    {
+        // Arrange
+        var sut = new AlbumItemViewModel(new Album("Flip Album", "Flip Artist"));
+        var notifiedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+
+        // Act
+        var initial = sut.IsTrayFlippedUp;
+        sut.IsTrayFlippedUp = true;
+
+        // Assert
+        Assert.False(initial);
+        Assert.True(sut.IsTrayFlippedUp);
+        Assert.Contains(nameof(AlbumItemViewModel.IsTrayFlippedUp), notifiedProperties);
+    }
+
+    /// <summary>
+    /// ToggleAlbumTracks（再クリックおよび別アルバム切替）と CloseExpandedAlbum のいずれでも、
+    /// 閉じたアルバムの IsTrayFlippedUp が false にリセットされることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void ToggleAlbumTracksおよびCloseExpandedAlbum_展開終了時_IsTrayFlippedUpがfalseにリセットされること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var album1 = new Album("Album 1", "Artist 1");
+        var album2 = new Album("Album 2", "Artist 2");
+        var item1 = sut.GetOrCreateAlbumItem(album1);
+        var item2 = sut.GetOrCreateAlbumItem(album2);
+
+        // Act 1: 展開して上向き反転状態にしてから別アルバムへ切替
+        sut.ToggleAlbumTracks(album1);
+        item1.IsTrayFlippedUp = true;
+        sut.ToggleAlbumTracks(album2);
+
+        // Assert 1
+        Assert.False(item1.IsTracksExpanded);
+        Assert.False(item1.IsTrayFlippedUp);
+        Assert.True(item2.IsTracksExpanded);
+
+        // Act 2: album2 を上向き反転状態にしてから再トグルで閉じる
+        item2.IsTrayFlippedUp = true;
+        sut.ToggleAlbumTracks(album2);
+
+        // Assert 2
+        Assert.False(item2.IsTracksExpanded);
+        Assert.False(item2.IsTrayFlippedUp);
+
+        // Act 3: 再度展開して上向き反転状態にしてから CloseExpandedAlbum で閉じる
+        sut.ToggleAlbumTracks(album1);
+        item1.IsTrayFlippedUp = true;
+        sut.CloseExpandedAlbum();
+
+        // Assert 3
+        Assert.False(item1.IsTracksExpanded);
+        Assert.False(item1.IsTrayFlippedUp);
+    }
+
+    /// <summary>
+    /// 同一 AlbumId の別 Album インスタンスで GetOrCreateAlbumItem を呼び出して置換した際、
+    /// IsTrayFlippedUp が IsTracksExpanded 等とあわせて引き継がれることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void GetOrCreateAlbumItem_同一AlbumIdで別インスタンス置換時_IsTrayFlippedUpが引き継がれること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var originalAlbum = new Album("Replace Album", "Replace Artist");
+        var replacementAlbum = new Album("Replace Album", "Replace Artist", id: originalAlbum.Id);
+        Assert.Equal(originalAlbum.Id, replacementAlbum.Id);
+        Assert.NotSame(originalAlbum, replacementAlbum);
+
+        var originalItem = sut.GetOrCreateAlbumItem(originalAlbum);
+        originalItem.IsTracksExpanded = true;
+        originalItem.IsTrayFlippedUp = true;
+
+        // Act
+        var replacedItem = sut.GetOrCreateAlbumItem(replacementAlbum);
+
+        // Assert
+        Assert.NotSame(originalItem, replacedItem);
+        Assert.True(replacedItem.IsTracksExpanded);
+        Assert.True(replacedItem.IsTrayFlippedUp);
+    }
 }
