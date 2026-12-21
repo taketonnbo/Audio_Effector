@@ -137,7 +137,7 @@ public sealed class WpfAppLauncherTests
                 return new FakeLaunchedProcess();
             },
             ipcReadinessProbe: _ => Task.FromResult(++probeCount >= 3),
-            readyTimeout: TimeSpan.FromSeconds(2),
+            readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
             pollInterval: TimeSpan.FromMilliseconds(10));
 
         // Act
@@ -214,7 +214,7 @@ public sealed class WpfAppLauncherTests
             isAlreadyRunning: () => false,
             processStarter: _ => new FakeLaunchedProcess(),
             ipcReadinessProbe: _ => Task.FromResult(++probeCount >= 3),
-            readyTimeout: TimeSpan.FromSeconds(2),
+            readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
             pollInterval: TimeSpan.FromMilliseconds(10));
 
         // Act
@@ -308,7 +308,7 @@ public sealed class WpfAppLauncherTests
                 return new FakeLaunchedProcess();
             },
             ipcReadinessProbe: _ => Task.FromResult(++probeCount >= 3),
-            readyTimeout: TimeSpan.FromSeconds(2),
+            readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
             pollInterval: TimeSpan.FromMilliseconds(10));
 
         // Act
@@ -423,7 +423,7 @@ public sealed class WpfAppLauncherTests
                 Volatile.Write(ref runningFlag, 1);
                 return true;
             },
-            readyTimeout: TimeSpan.FromSeconds(2),
+            readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
             pollInterval: TimeSpan.FromMilliseconds(10));
 
         // Act
@@ -528,8 +528,11 @@ public sealed class WpfAppLauncherTests
         Directory.CreateDirectory(tempDir);
         try
         {
+            const int LauncherABit = 0b01;
+            const int LauncherBBit = 0b10;
+            const int BothLaunchersBitMask = LauncherABit | LauncherBBit;
             int startCount = 0;
-            int ipcReadyFlag = 0;
+            int probedLauncherMask = 0;
             var activePids = new HashSet<int>();
             object syncRoot = new();
             string scopeKey = $"test-{Guid.NewGuid():N}";
@@ -545,6 +548,13 @@ public sealed class WpfAppLauncherTests
                     }
                 });
 
+            bool ProbeIpcReady(int launcherBit)
+            {
+                // 両ランチャーが IPC 待機フェーズへ合流するまで未準備を返し、壁時計遅延に依存せず決定論的に Ready へ遷移させる
+                int arrivedMask = Interlocked.Or(ref probedLauncherMask, launcherBit) | launcherBit;
+                return arrivedMask == BothLaunchersBitMask;
+            }
+
             WpfAppLauncher.ILaunchedProcess StartFakeProcess(ProcessStartInfo startInfo)
             {
                 _ = startInfo;
@@ -554,12 +564,6 @@ public sealed class WpfAppLauncherTests
                     activePids.Add(pid);
                 }
 
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(50);
-                    Volatile.Write(ref ipcReadyFlag, 1);
-                });
-
                 return new FakeLaunchedProcess(pid);
             }
 
@@ -567,17 +571,17 @@ public sealed class WpfAppLauncherTests
                 new McpServerOptions(),
                 isAlreadyRunning: () => false,
                 processStarter: StartFakeProcess,
-                ipcReadinessProbe: _ => Task.FromResult(Volatile.Read(ref ipcReadyFlag) == 1),
+                ipcReadinessProbe: _ => Task.FromResult(ProbeIpcReady(LauncherABit)),
                 launchCoordinator: CreateCoordinator(),
-                readyTimeout: TimeSpan.FromSeconds(2),
+                readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
                 pollInterval: TimeSpan.FromMilliseconds(10));
             using var launcherB = CreateSut(
                 new McpServerOptions(),
                 isAlreadyRunning: () => false,
                 processStarter: StartFakeProcess,
-                ipcReadinessProbe: _ => Task.FromResult(Volatile.Read(ref ipcReadyFlag) == 1),
+                ipcReadinessProbe: _ => Task.FromResult(ProbeIpcReady(LauncherBBit)),
                 launchCoordinator: CreateCoordinator(),
-                readyTimeout: TimeSpan.FromSeconds(2),
+                readyTimeout: WpfAppLauncher.DefaultReadyTimeout,
                 pollInterval: TimeSpan.FromMilliseconds(10));
 
             // Act
