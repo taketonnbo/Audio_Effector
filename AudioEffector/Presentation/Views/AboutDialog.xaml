@@ -1,0 +1,211 @@
+<Window x:Class="AudioEffector.Presentation.Views.AboutDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Audio Effector について"
+        Width="660"
+        Height="560"
+        MinWidth="520"
+        MinHeight="440"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextForegroundBrush}"
+        FontFamily="Segoe UI">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="3"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 上部アクセントバー -->
+        <Border x:Name="AccentTopBar"
+                Grid.Row="0"
+                Background="{DynamicResource NeonCyanBrush}"/>
+
+        <Grid Grid.Row="1" Margin="20,16,20,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- アプリヘッダー（アイコン・名称・バージョン・ランタイム） -->
+            <Border Grid.Row="0" Style="{DynamicResource DialogSectionCardStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Image x:Name="AppIconImage"
+                           Grid.Column="0"
+                           Source="pack://application:,,,/Audio_Effector_icon_1.0.1.ico"
+                           Width="48"
+                           Height="48"
+                           Margin="0,0,16,0"
+                           VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="AppNameTextBlock"
+                                   Text="{Binding AppName}"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextForegroundBrush}"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="バージョン" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                            <TextBlock x:Name="VersionValueTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding VersionDisplay}" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="ランタイム" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                            <TextBlock x:Name="RuntimeValueTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeDisplay}" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="OS" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                            <TextBlock x:Name="OsValueTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding OsDisplay}" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="コピーライト" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                            <TextBlock x:Name="CopyrightValueTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding CopyrightDisplay}" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 文書切替タブ -->
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        Margin="0,0,0,8">
+                <RadioButton x:Name="LicenseTabButton"
+                             GroupName="AboutLicenseTabs"
+                             Content="LICENSE"
+                             IsChecked="{Binding IsLicenseTabSelected, Mode=TwoWay}"
+                             Style="{DynamicResource SegmentToggleRadioButtonStyle}"
+                             Padding="14,6"
+                             Margin="0,0,6,0"/>
+                <RadioButton x:Name="ThirdPartyNoticesTabButton"
+                             GroupName="AboutLicenseTabs"
+                             Content="サードパーティ通知"
+                             IsChecked="{Binding IsThirdPartyNoticesTabSelected, Mode=TwoWay}"
+                             Style="{DynamicResource SegmentToggleRadioButtonStyle}"
+                             Padding="14,6"/>
+            </StackPanel>
+
+            <!-- ライセンス / サードパーティ通知 本文表示領域 -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8"
+                    Margin="0,0,0,12">
+                <Grid>
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLicenseTabSelected}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <TextBox x:Name="LicenseTextBox"
+                                 Style="{DynamicResource StandardTextBoxStyle}"
+                                 Text="{Binding LicenseText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 Padding="10,8"
+                                 VerticalContentAlignment="Top"/>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsThirdPartyNoticesTabSelected}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <TextBox x:Name="ThirdPartyNoticesTextBox"
+                                 Style="{DynamicResource StandardTextBoxStyle}"
+                                 Text="{Binding ThirdPartyNoticesText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 Padding="10,8"
+                                 VerticalContentAlignment="Top"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- フィードバック & アクションボタン -->
+            <Grid Grid.Row="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="ActionFeedbackTextBlock"
+                           Grid.Row="0"
+                           Visibility="Collapsed"
+                           FontSize="12"
+                           Foreground="{DynamicResource NeonCyanBrush}"
+                           Margin="0,0,0,8"/>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="CopyVersionButton"
+                            Grid.Column="0"
+                            HorizontalAlignment="Left"
+                            Content="バージョン情報をコピー"
+                            MinWidth="120"
+                            Padding="14,7"
+                            FontSize="12.5"
+                            Style="{DynamicResource SecondaryButtonStyle}"
+                            Click="CopyVersionButton_Click"/>
+
+                    <Button x:Name="CloseButton"
+                            Grid.Column="1"
+                            Content="閉じる"
+                            IsDefault="True"
+                            IsCancel="True"
+                            MinWidth="92"
+                            Padding="14,7"
+                            FontSize="12.5"
+                            Style="{DynamicResource PrimaryButtonStyle}"
+                            Click="CloseButton_Click"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
