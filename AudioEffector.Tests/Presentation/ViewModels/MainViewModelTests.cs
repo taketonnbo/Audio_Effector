@@ -4299,4 +4299,41 @@ public sealed class MainViewModelTests
             App.ServiceProvider = previousProvider;
         }
     }
+
+    /// <summary>
+    /// コマンドパレットのコマンドモードにバージョン情報・ライセンス表示およびキーボードショートカット一覧表示が登録されており、
+    /// ShowAboutDialogCommand / ShowShortcutListCommand およびパレット実行からそれぞれダイアログ起動フックが呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void CommandPalette_ヘルプ関連コマンド実行時_バージョン情報とショートカット一覧の起動フックが呼ばれること()
+    {
+        // Arrange
+        using var sut = new MainViewModel();
+        int aboutCount = 0;
+        int shortcutsCount = 0;
+        sut.AboutDialogOpenerOverride = () => aboutCount++;
+        sut.ShortcutListDialogOpenerOverride = () => shortcutsCount++;
+
+        // Act: コマンド直接実行
+        sut.ShowAboutDialogCommand.Execute(null);
+        sut.ShowShortcutListCommand.Execute(null);
+
+        // Act: コマンドパレット検索・実行
+        sut.CommandPalette.Open(CommandPaletteMode.Command);
+        sut.CommandPalette.QueryText = ">ライセンス";
+        CommandPaletteItem aboutItem = Assert.Single(sut.CommandPalette.Results, i => i.Id == "cmd:show-about");
+        bool aboutExecuted = sut.CommandPalette.ExecuteItem(aboutItem);
+
+        sut.CommandPalette.Open(CommandPaletteMode.Command);
+        sut.CommandPalette.QueryText = ">ショートカット";
+        CommandPaletteItem shortcutsItem = Assert.Single(sut.CommandPalette.Results, i => i.Id == "cmd:show-shortcuts");
+        bool shortcutsExecuted = sut.CommandPalette.ExecuteItem(shortcutsItem);
+
+        // Assert
+        Assert.True(aboutExecuted);
+        Assert.True(shortcutsExecuted);
+        Assert.Equal(2, aboutCount);
+        Assert.Equal(2, shortcutsCount);
+    }
 }
