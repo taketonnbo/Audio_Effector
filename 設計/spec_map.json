@@ -658,6 +658,49 @@
       "related_specs": []
     },
     {
+      "id": "track-properties-dialog",
+      "name": "楽曲プロパティ専用ダイアログ",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/TrackPropertiesDialog.*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/楽曲プロパティダイアログ/楽曲プロパティダイアログUI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/主要オブジェクト/01_楽曲_Track.md",
+        "設計/基本設計/画面設計/画面遷移・ナビゲーション設計書.md"
+      ]
+    },
+    {
+      "id": "mcp-server-status-dialog",
+      "name": "MCPサーバー状態確認専用ダイアログ",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/McpServerStatusDialog.*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/MCPサーバー状態ダイアログ/MCPサーバー状態ダイアログUI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
+        "設計/基本設計/画面設計/画面遷移・ナビゲーション設計書.md"
+      ]
+    },
+    {
+      "id": "about-dialog",
+      "name": "アプリ情報・ライセンスダイアログ",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/AboutDialog.*",
+        "AudioEffector/Presentation/ViewModels/AboutDialogViewModel.cs"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/タイトルバー/タイトルバーUI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/画面遷移・ナビゲーション設計書.md",
+        "設計/基本設計/画面設計/インタラクション設計書.md"
+      ]
+    },
+    {
       "id": "shortcut-input",
       "name": "ショートカット入力コントロール",
       "code_patterns": [
