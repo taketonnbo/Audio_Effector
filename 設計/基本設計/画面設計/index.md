@@ -86,4 +86,4 @@
 | 29 | [楽曲プロパティダイアログ](楽曲プロパティダイアログ/楽曲プロパティダイアログUI仕様書.md) | [楽曲ライブラリ管理](../../原典/機能要件/03_楽曲ライブラリ管理.md) | `Track`（基本情報・音質詳細・ファイル情報・パスコピー・場所を開く） | 共通モーダルダイアログ |
 | 30 | [MCPサーバー状態ダイアログ](MCPサーバー状態ダイアログ/MCPサーバー状態ダイアログUI仕様書.md) | [MCPサーバー連携](../../原典/機能要件/11_MCPサーバー連携.md) | Named Pipe IPC 稼働状態・パイプ名コピー・連携設定サマリ・最新状態更新 | 共通モーダルダイアログ |
 
-> **補足（他現役ダイアログのカバー先）**: 専用モーダル 5 件（`AutoEqImportDialog` / `EqualizerAutoSwitchSettingsDialog` → イコライザー、`TransferConfirmationDialog` / `TransferResultDialog` → 機器転送、`DataMigrationDialog` → 設定）、`CommonMessageDialog` → デザインシステム（`02_共通コントロールスタイル仕様書.md`）、`AboutDialog` / `ShortcutListDialog` → [タイトルバー](タイトルバー/タイトルバーUI仕様書.md) にてそれぞれカバーしています。
+> **補足（他現役ダイアログのカバー先）**: 専用モーダル 5 件（`AutoEqImportDialog` / `EqualizerAutoSwitchSettingsDialog` → [イコライザー](イコライザー/イコライザーUI仕様書.md)、`TransferConfirmationDialog` / `TransferResultDialog` → [機器転送](機器転送/機器転送UI仕様書.md)、`DataMigrationDialog` → [設定](設定/設定UI仕様書.md)）、`CommonMessageDialog` → デザインシステム（[02_共通コントロールスタイル仕様書.md](../デザインシステム/02_共通コントロールスタイル仕様書.md)）、`AboutDialog` / `ShortcutListDialog` → [タイトルバー](タイトルバー/タイトルバーUI仕様書.md) にてそれぞれカバーしています。
