@@ -84,7 +84,7 @@ git commit -m "feat: #12 エフェクト切替機能を追加する"
 - **単一 Issue PR / Epic 統合 PR**: マージ先は **必ず `develop` ブランチ** に指定する（デフォルトが `main` になっている場合があるため要注意）
 - **Epic 子 Issue PR**: マージ先は **当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）** に指定する
 - GitHub CLIを使用する場合は、`gh pr create --base develop` または `gh pr create --base epic/<Epic番号>-<説明>` のように `--base` オプションで明示的に指定する
-- PRの説明にIssueへの参照を含める（例: `Closes #12`）
+- PR 本文に `Closes #<Issue番号>` を **必須記載** する（1 行 1 件。Epic 統合 PR は親 Epic と対象子 Issue 全件を列挙し、免除時は `No-Issue: <理由>` を明記。詳細: [issue_pr_rules.md](issue_pr_rules.md) Section 2.2）
 
 ### Step 5: マージする
 
@@ -192,7 +192,8 @@ git checkout -b feat/<子Issue番号>-<説明> origin/epic/<Epic番号>-<説明>
 gh pr create --base epic/<Epic番号>-<説明> --title "..." --body "Closes #<子Issue番号>"
 
 # 3. 全子Issue完了後、統合ブランチへorigin/developを同期・検証して統合PR作成（base: develop）
-gh pr create --base develop --head epic/<Epic番号>-<説明> --title "[Epic] ..." --body "..."
+#    本文先頭に親Epicと対象子Issue全件の Closes #N を 1 行 1 件で必須記載する
+gh pr create --base develop --head epic/<Epic番号>-<説明> --title "[Epic] ..." --body-file <一時ファイル>
 
 # 4. ユーザー判断による承認後、developにマージし、リリース時にmainへマージ
 ```
