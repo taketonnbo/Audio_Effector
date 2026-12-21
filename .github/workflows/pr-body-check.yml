@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   check-closes-issue:
-    name: Require Closes #<Issue>
+    name: "Require Closes #<Issue>"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Verify Closes #<Issue> in PR body
+      - name: "Verify Closes #<Issue> in PR body"
         env:
           PYTHONUTF8: '1'
           PR_BODY: ${{ github.event.pull_request.body }}
