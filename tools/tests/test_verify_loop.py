@@ -25,6 +25,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 VERIFY_LOOP = REPO_ROOT / "tools" / "verify_loop.ps1"
 
 _SHARED_PS_SESSION: PowerShellSession | None = None
+
+
+def _cleanup_shared_ps_session(session: PowerShellSession) -> None:
+    global _SHARED_PS_SESSION
+    session.close()
+    if _SHARED_PS_SESSION is session:
+        _SHARED_PS_SESSION = None
 _VERIFY_LOOP_PRELOADED_FUNCTIONS = [
     "Stop-ProcessTree",
     "Invoke-ExternalCommand",
@@ -174,11 +181,15 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         global _SHARED_PS_SESSION
-        _SHARED_PS_SESSION = PowerShellSession()
-        _SHARED_PS_SESSION.preload_ast_functions(VERIFY_LOOP, _VERIFY_LOOP_PRELOADED_FUNCTIONS)
+        session = PowerShellSession()
+        _SHARED_PS_SESSION = session
+        cls.addClassCleanup(_cleanup_shared_ps_session, session)
+        session.preload_ast_functions(VERIFY_LOOP, _VERIFY_LOOP_PRELOADED_FUNCTIONS)
 
-        cls._tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_vloop_tpl_")
-        tpl_root = Path(cls._tpl_tmp.name)
+        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_vloop_tpl_")
+        cls.addClassCleanup(tpl_tmp.cleanup)
+        cls._tpl_tmp = tpl_tmp
+        tpl_root = Path(tpl_tmp.name)
 
         # 最小ローカルリポジトリテンプレートを構築
         min_dir = tpl_root / "minimal_repo"
@@ -226,14 +237,6 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
         cls._tpl_origin = origin_dir
         cls._tpl_repo = repo_dir
         cls._tpl_pusher = pusher_dir
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        global _SHARED_PS_SESSION
-        if _SHARED_PS_SESSION is not None:
-            _SHARED_PS_SESSION.close()
-            _SHARED_PS_SESSION = None
-        cls._tpl_tmp.cleanup()
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_vloop_test_")
@@ -2024,6 +2027,10 @@ $removedEmpty = Remove-AgentBuildDir -RunDirToRemove '' -RootDirToPrune ''
                     stderr=subprocess.DEVNULL,
                     check=False,
                 )
+            try:
+                parent_proc.wait(timeout=5)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
             if grandchild_pid > 0 and _is_pid_alive(grandchild_pid):
                 subprocess.run(
                     ["taskkill", "/PID", str(grandchild_pid), "/T", "/F"],
@@ -2031,6 +2038,80 @@ $removedEmpty = Remove-AgentBuildDir -RunDirToRemove '' -RootDirToPrune ''
                     stderr=subprocess.DEVNULL,
                     check=False,
                 )
+
+    def test_StopProcessTreeとRemoveAgentBuildDirがLASTEXITCODEを保全し相対パスとスラッシュ区切りを安全に処理すること(self) -> None:
+        # Arrange: 相対パス・スラッシュ区切りパスで削除対象ディレクトリを作成
+        parent_root = self.base_dir / "rel_cleanup_root"
+        run_dir = parent_root / ".agent_build" / "run_rel"
+        nested_file = run_dir / "sub" / "artifact.bin"
+        nested_file.parent.mkdir(parents=True, exist_ok=True)
+        nested_file.write_text("rel", encoding="utf-8")
+        os.chmod(nested_file, 0o444)
+
+        loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Remove-AgentBuildDir"])
+        ps_script = loader + f"""
+Set-Location -LiteralPath '{str(parent_root).replace("'", "''")}'
+$global:LASTEXITCODE = 0
+Stop-ProcessTree -ProcessId 999999 -WaitExitTimeoutMs 0
+$ecAfterStop = $global:LASTEXITCODE
+$removedRel = Remove-AgentBuildDir -RunDirToRemove '.agent_build/run_rel' -RootDirToPrune '.agent_build'
+$ecAfterRemove = $global:LASTEXITCODE
+[PSCustomObject]@{{
+    ec_after_stop   = $ecAfterStop
+    ec_after_remove = $ecAfterRemove
+    removed_rel     = $removedRel
+}} | ConvertTo-Json -Compress
+"""
+        # Act
+        res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=30)
+
+        # Assert
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["ec_after_stop"], 0)
+        self.assertEqual(payload["ec_after_remove"], 0)
+        self.assertTrue(payload["removed_rel"])
+        self.assertFalse(run_dir.exists())
+        self.assertFalse((parent_root / ".agent_build").exists())
+
+    def test_PowerShellSessionがタイムアウト再起動後にAST関数を再ロードしPushLocation残存を復元すること(self) -> None:
+        # Arrange: 専用セッションへ AST 関数をプリロード
+        session = PowerShellSession()
+        other_dir = self.base_dir / "ps_other_dir"
+        other_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            session.preload_ast_functions(VERIFY_LOOP, ["Test-IsGitWorktree"])
+
+            # Act 1: タイムアウトを起こして常駐プロセスを再起動させ、プリロード済み関数が引き続き呼べることを検証
+            with self.assertRaises(subprocess.TimeoutExpired):
+                session.run_command("Start-Sleep -Seconds 10", cwd=self.base_dir, timeout=1)
+
+            escaped_base = str(self.base_dir).replace("'", "''")
+            after_restart = session.run_command(
+                f"Test-IsGitWorktree -RepoPath '{escaped_base}' | ConvertTo-Json -Compress",
+                cwd=self.base_dir,
+                timeout=30,
+            )
+            self.assertEqual(after_restart.returncode, 0, msg=after_restart.stdout + "\n" + after_restart.stderr)
+            self.assertEqual(after_restart.stdout.strip(), "false")
+
+            # Act 2: スクリプト内で Push-Location を残したまま終了しても次回カレントディレクトリが汚染されないこと
+            before_loc = session.run_command("(Get-Location).ProviderPath", cwd=None, timeout=30)
+            self.assertEqual(before_loc.returncode, 0, msg=before_loc.stdout + "\n" + before_loc.stderr)
+            escaped_other = str(other_dir).replace("'", "''")
+            push_res = session.run_command(
+                f"Push-Location -LiteralPath '{escaped_other}'",
+                cwd=self.base_dir,
+                timeout=30,
+            )
+            self.assertEqual(push_res.returncode, 0, msg=push_res.stdout + "\n" + push_res.stderr)
+
+            after_loc = session.run_command("(Get-Location).ProviderPath", cwd=None, timeout=30)
+            self.assertEqual(after_loc.returncode, 0, msg=after_loc.stdout + "\n" + after_loc.stderr)
+            self.assertEqual(Path(after_loc.stdout.strip()).resolve(), Path(before_loc.stdout.strip()).resolve())
+            self.assertNotEqual(Path(after_loc.stdout.strip()).resolve(), other_dir.resolve())
+        finally:
+            session.close()
 
 
 if __name__ == "__main__":
