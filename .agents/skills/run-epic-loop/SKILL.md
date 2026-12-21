@@ -235,7 +235,8 @@ flowchart TD
    ```powershell
    gh pr create --base develop --head "<統合ブランチ>" --title "[Epic] <Epicタイトル> (#<Epic番号>)" --body-file "<一時ファイル>"
    ```
-   - 統合 PR 本文には、Epic 全体の `origin/develop` 差分に対するサードパーティライセンス記載（`THIRD-PARTY-NOTICES.md`）更新要否の確認結果（更新済み一覧または更新不要の理由、`check_license_sync.py` 検証結果）を必ず明記する。承認済み原典変更を含む Epic の場合は、上記 Gate 10 確認・証跡（対象原典ファイル一覧・承認済みコミット／PR・`check_canon_guard.py` 補完コマンド (A)(B) の PASS 結果）もあわせて明記する。
+   - **統合 PR 本文先頭への `Closes #N` 必須列挙（[issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.2 準拠）**: 統合 PR で解決される **親 Epic（`Closes #<Epic番号>`）および対象子 Issue 全件（`Closes #<子Issue番号>`）** を **1 行 1 件** で必ず列挙する。別枠で継続する親 Epic（例: `#371`）や今回完了しない Issue は `Closes` せず、本文内で参照のみ記載する。
+   - 統合 PR 本文には、上記に加えて Epic 全体の `origin/develop` 差分に対するサードパーティライセンス記載（`THIRD-PARTY-NOTICES.md`）更新要否の確認結果（更新済み一覧または更新不要の理由、`check_license_sync.py` 検証結果）を必ず明記する。承認済み原典変更を含む Epic の場合は、上記 Gate 10 確認・証跡（対象原典ファイル一覧・承認済みコミット／PR・`check_canon_guard.py` 補完コマンド (A)(B) の PASS 結果）もあわせて明記する。
    - 統合 PR 作成後に `origin/develop` が進んで `BEHIND` / `CONFLICTING` となった場合は、`epic_tracker.py` の `sync_integration_branch` 案内に従い、上記 2 の同期・検証・Push を再実施する。
 4. **Epic 横断振り返りの `#371` 要確認集約およびユーザーへの最終マージ判断依頼（自動マージ禁止）**:
    - **エージェントが統合 PR を `develop` へ自動マージしてはならない**（[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.0）。
@@ -255,6 +256,6 @@ flowchart TD
 - [ ] 全子 Issue の公式 PR レビュー（`review-pr`）を独立コンテキストで実施し、親リポジトリへの直接操作禁止を徹底した
 - [ ] `blocked` 切り分けおよび Epic 停止条件（[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.5）を順守した
 - [ ] 全子 Issue 完了後、一時ワークツリー（`.agent_worktrees/epic-<Epic番号>`）で `origin/develop` 同期・`verify_loop.ps1 -Full -BaseBranch develop -PreferOriginBase` 合格（承認済み原典変更 Epic は Gate 1〜9 合格＋Gate 10 補完証跡確認）・Push・ワークツリー削除を経て統合 PR を作成した
-- [ ] Epic 全体の `THIRD-PARTY-NOTICES.md` 更新要否確認結果（および承認済み原典変更時は Gate 10 証跡）を統合 PR 本文とユーザー報告へ明記した
+- [ ] 統合 PR 本文先頭に親 Epic（`Closes #<Epic番号>`）と対象子 Issue 全件（`Closes #<子Issue番号>`）を 1 行 1 件で列挙し（継続 Epic `#371` 等は参照のみ）、Epic 全体の `THIRD-PARTY-NOTICES.md` 更新要否確認結果（および承認済み原典変更時は Gate 10 証跡）を統合 PR 本文とユーザー報告へ明記した
 - [ ] Epic 横断振り返りを [loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 6 に従い `#371` へ集約した（新規候補 0 件は追記なし）
 - [ ] `develop` への最終マージを自動実行せず、統合 PR サマリ・検証結果・チェックリスト更新案・`#371` 集約結果を添えてユーザー判断を依頼した
