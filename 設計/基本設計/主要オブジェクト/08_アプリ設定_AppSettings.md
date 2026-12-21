@@ -30,6 +30,7 @@
 | **Playback.SampleRate** / **AudioBufferSizeMs** | `int` / `int` | サンプリングレート（Hz、既定 `44100`）およびバッファサイズ（ms、既定 `100`）。`0` 以下指定時は各既定値へフォールバックする。 |
 | **Playback.AudioOutputMode** / **DsdOutputMode** | `AudioOutputMode` / `DsdOutputMode` | 出力モード（既定 `WasapiShared`）および DSD 出力方式（既定 `PcmConversion`）。未定義列挙値は既定値へフォールバックする。 |
 | **Playback.FollowSourceSampleRate** / **EnableNormalize** / **AutoPlayNextAlbum** | `bool` | ソースサンプルレート追従（既定 `false`）、音量正規化（既定 `false`）、次アルバム自動再生（既定 `true`）。 |
+| **Playback.OutputDeviceId** / **OutputDeviceName** | `string?` / `string?` | 音声出力デバイス識別子（WASAPI `MMDevice.ID`。`null` または空白はシステム既定デバイス）および未接続時の UI 案内用表示名（前後空白トリム・空白は `null`、`OutputDeviceId` が `null` のとき `OutputDeviceName` も `null` へ正規化）。 |
 | **Playback.ShuffleSettings** | `ShuffleSettings` | シャッフル選曲モード（既定 `FullCycle`）および 4 係数（`ArtistAffinity`, `AlbumAffinity`, `YearAffinity`, `PlayCountBalance`、各 `-1.0`〜`+1.0` クランプ、非有限値は `0.0`、`[CN-DOM-INV-007]`）。`null` 時は `ShuffleSettings.Default`。 |
 | **Equalizer.IsEqualizerEnabled** / **EnableAutoGain** / **EnableLimiter** / **EnableAutoSwitch** | `bool` | EQ 有効（既定 `true`）、オートゲイン（既定 `true`）、ソフトリミッター（既定 `true`）、自動切替（既定 `false`）。 |
 | **Equalizer.LastUsedEffectPreset** | `string?` | 前回適用されていたプリセット名（未設定時は `null`）。 |
@@ -51,6 +52,6 @@
 | :--- | :--- | :--- |
 | **既定設定取得（`AppSettings.Default`）** | Get Default | 5 つの構成 VO がすべて既定値で初期化された不変共有インスタンスを返す。 |
 | **区分別不変更新（`WithPlayback` / `WithEqualizer` / `WithLibrary` / `WithDeviceTransfer` / `WithLrcGeneration`）** | Update Section | 対象区分の VO 置換または変換関数（`Func<T, T>`）により新しい `AppSettings` を生成する（`null` 指定時は該当区分の既定 VO を適用、元インスタンスは不変）。 |
-| **個別項目不変更新（各 VO の `With*`）** | Update Field | 各構成 VO の個別設定を範囲正規化・クランプ付きで更新した新しいインスタンスを返す（`DeviceTransferSettings.WithDeviceDefaultTransferFolder` は空白パス指定で該当機器エントリを削除）。 |
+| **個別項目不変更新（各 VO の `With*`）** | Update Field | 各構成 VO の個別設定を範囲正規化・クランプ付きで更新した新しいインスタンスを返す（`AudioPlaybackSettings.WithOutputDevice` は空白識別子時に識別子・表示名の双方を `null` へ正規化、`DeviceTransferSettings.WithDeviceDefaultTransferFolder` は空白パス指定で該当機器エントリを削除）。 |
 | **オートゲイン推奨プリアンプ算出（`EqualizerSettings.CalculateAutoGainPreampDb`）** | Calculate | バンドゲイン群の最大正ブースト量からクリッピング防止用の推奨プリアンプ値（`-12.0`〜`0.0 dB`）を算出する（状態変更なし）。 |
 | **数値・範囲正規化（`NormalizeVolume` / `NormalizePreampDb` / `NormalizeParameter` / `NormalizeDefaultOffsetSeconds`）** | Normalize | `NaN`・無限大・範囲外入力を有効範囲または安全既定値へ正規化する（`[CN-DOM-INV-007]`）。 |
