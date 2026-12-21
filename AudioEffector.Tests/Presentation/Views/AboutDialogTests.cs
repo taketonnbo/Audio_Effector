@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Imaging;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -54,6 +55,7 @@ public sealed class AboutDialogTests
 
                 var licenseBox = Assert.IsType<TextBox>(sut.FindName("LicenseTextBox"));
                 var noticesBox = Assert.IsType<TextBox>(sut.FindName("ThirdPartyNoticesTextBox"));
+                var appIconImage = Assert.IsType<Image>(sut.FindName("AppIconImage"));
                 var copyButton = Assert.IsType<Button>(sut.FindName("CopyVersionButton"));
                 var closeButton = Assert.IsType<Button>(sut.FindName("CloseButton"));
                 var feedbackText = Assert.IsType<TextBlock>(sut.FindName("ActionFeedbackTextBlock"));
@@ -65,6 +67,9 @@ public sealed class AboutDialogTests
                 Assert.Equal(WindowStartupLocation.CenterOwner, sut.WindowStartupLocation);
                 Assert.Same(themeDict["WindowBackgroundBrush"], sut.Background);
                 Assert.Same(themeDict["NeonCyanBrush"], closeButton.Background);
+                var iconBitmap = Assert.IsAssignableFrom<BitmapSource>(appIconImage.Source);
+                Assert.True(iconBitmap.PixelWidth >= 256, $"高解像度アイコンフレームが選択されていません: {iconBitmap.PixelWidth}x{iconBitmap.PixelHeight}");
+                Assert.True(iconBitmap.IsFrozen);
                 Assert.Equal("MIT License Test", licenseBox.Text);
                 Assert.Equal("Notice Test", noticesBox.Text);
                 Assert.True(licenseBox.IsReadOnly);
