@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
@@ -15,8 +14,6 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class AboutDialog : Window
 {
-    private static readonly SolidColorBrush ErrorFeedbackBrush = CreateFrozenBrush(0xE5, 0x3E, 0x3E);
-
     private readonly AboutDialogViewModel _viewModel;
 
     /// <summary>
@@ -69,7 +66,7 @@ public partial class AboutDialog : Window
 
         if (isError)
         {
-            ActionFeedbackTextBlock.Foreground = ErrorFeedbackBrush;
+            ActionFeedbackTextBlock.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         }
         else
         {
@@ -87,12 +84,5 @@ public partial class AboutDialog : Window
         {
             Close();
         }
-    }
-
-    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }
