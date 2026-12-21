@@ -37,6 +37,31 @@ public sealed class AboutDialogViewModelTests
     }
 
     /// <summary>
+    /// FormatVersionDisplay が InformationalVersion のメタデータ短縮・通常文字列・Version フォールバック・
+    /// 未指定時フォールバックの各分岐を正しく整形することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("1.2.3+abcdef1234567890", "1.0.0.0", "1.2.3 (abcdef1)")]
+    [InlineData("1.2.3+abc12", "1.0.0.0", "1.2.3 (abc12)")]
+    [InlineData("2.0.0-beta.1", "1.0.0.0", "2.0.0-beta.1")]
+    [InlineData(null, "1.4.5.0", "1.4.5.0")]
+    [InlineData("   ", null, "不明")]
+    public void FormatVersionDisplay_各バージョン形式指定時_期待する表示文字列を返すこと(
+        string? informationalVersion,
+        string? fallbackVersionText,
+        string expected)
+    {
+        // Arrange
+        Version? fallbackVersion = fallbackVersionText != null ? Version.Parse(fallbackVersionText) : null;
+
+        // Act
+        string actual = AboutDialogViewModel.FormatVersionDisplay(informationalVersion, fallbackVersion);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
     /// LICENSE および THIRD-PARTY-NOTICES.md が存在する場合、UTF-8 本文が正しく読み込まれ
     /// フォールバックフラグが false になることを検証します。
     /// </summary>
