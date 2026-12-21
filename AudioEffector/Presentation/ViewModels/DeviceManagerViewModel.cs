@@ -463,13 +463,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            Logger.Warn(ex, "アルバム '{0}' の収録楽曲読み込みに失敗しました。", albumItem.Title);
-            if (!_isDisposed)
-            {
-                _dialogService.ShowError(
-                    $"アルバム '{albumItem.Title}' の楽曲読み込みに失敗しました: {ex.Message}",
-                    "読み込みエラー");
-            }
+            ShowAlbumTracksLoadError(albumItem.Title, ex, "アルバムの収録楽曲読み込みに失敗しました");
         }
         finally
         {
@@ -481,6 +475,27 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             }
 
             completionSource.TrySetResult(null);
+        }
+    }
+
+    private void ShowAlbumTracksLoadError(string albumTitle, Exception ex, string logPrefix)
+    {
+        Logger.Warn(
+            ex,
+            "{LogPrefix}。device={DeviceName}, album={AlbumTitle}, hresult=0x{HResult:X8}",
+            logPrefix,
+            _currentDevice.Name,
+            albumTitle,
+            ex.HResult);
+
+        if (!_isDisposed)
+        {
+            bool isMtp = _currentDevice.Type == MainViewModel.DeviceType.MTP;
+            string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                ex,
+                $"アルバム '{albumTitle}' の楽曲読み込みに失敗しました",
+                isMtpDevice: isMtp);
+            _dialogService.ShowError(message, "読み込みエラー", ex.ToString());
         }
     }
 
@@ -855,14 +870,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             }
             catch (Exception ex)
             {
-                Logger.Warn(ex, "逆転送前のオンデマンド楽曲読み込みに失敗しました: {0}", album.Title);
-                if (!_isDisposed)
-                {
-                    _dialogService.ShowError(
-                        $"アルバム '{album.Title}' の楽曲読み込みに失敗しました: {ex.Message}",
-                        "読み込みエラー");
-                }
-
+                ShowAlbumTracksLoadError(album.Title, ex, "逆転送前のオンデマンド楽曲読み込みに失敗しました");
                 return null;
             }
             finally
