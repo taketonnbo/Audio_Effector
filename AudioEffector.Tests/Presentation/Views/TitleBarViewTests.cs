@@ -497,6 +497,9 @@ public sealed class TitleBarViewTests
                 var viewMenu = Assert.IsType<MenuItem>(sut.FindName("ViewMenuItem"));
                 var windowMenu = Assert.IsType<MenuItem>(sut.FindName("WindowMenuItem"));
                 var toolsMenu = Assert.IsType<MenuItem>(sut.FindName("ToolsMenuItem"));
+                var helpMenu = Assert.IsType<MenuItem>(sut.FindName("HelpMenuItem"));
+                var helpShortcutItem = Assert.IsType<MenuItem>(sut.FindName("HelpShortcutListMenuItem"));
+                var helpAboutItem = Assert.IsType<MenuItem>(sut.FindName("HelpAboutMenuItem"));
                 var pinIndicator = Assert.IsType<Button>(sut.FindName("AlwaysOnTopPinIndicator"));
 
                 var viewSidebarItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarPinMenuItem"));
@@ -511,14 +514,17 @@ public sealed class TitleBarViewTests
                 var windowAlwaysOnTopItem = Assert.IsType<MenuItem>(sut.FindName("WindowAlwaysOnTopMenuItem"));
                 var eqPresetsItem = Assert.IsType<MenuItem>(sut.FindName("PlaybackEqPresetsMenuItem"));
 
-                // Assert: 5 メニュー構成と WindowChrome ヒットテスト
-                Assert.Equal(5, menu.Items.Count);
+                // Assert: 6 メニュー構成と WindowChrome ヒットテスト
+                Assert.Equal(6, menu.Items.Count);
                 Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(menu));
                 Assert.NotNull(fileMenu);
                 Assert.NotNull(playbackMenu);
                 Assert.NotNull(viewMenu);
                 Assert.NotNull(windowMenu);
                 Assert.NotNull(toolsMenu);
+                Assert.NotNull(helpMenu);
+                Assert.Same(vm.ShowShortcutListCommand, helpShortcutItem.Command);
+                Assert.Same(vm.ShowAboutDialogCommand, helpAboutItem.Command);
                 Assert.Equal(2, eqPresetsItem.Items.Count);
 
                 // Assert: 初期チェック状態とピンインジケータ非表示
@@ -897,6 +903,8 @@ public sealed class TitleBarViewTests
             SwitchToDeviceSyncCommand = new RelayCommand(_ => { });
             SwitchViewCommand = new RelayCommand(_ => { });
             ShowMcpServerStatusCommand = new RelayCommand(_ => { });
+            ShowShortcutListCommand = new RelayCommand(_ => { });
+            ShowAboutDialogCommand = new RelayCommand(_ => { });
         }
 
         public SidebarDisplayMode SidebarMode
@@ -1161,6 +1169,8 @@ public sealed class TitleBarViewTests
         public ICommand SwitchViewCommand { get; }
 
         public ICommand ShowMcpServerStatusCommand { get; }
+        public ICommand ShowShortcutListCommand { get; }
+        public ICommand ShowAboutDialogCommand { get; }
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
