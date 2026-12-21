@@ -23,6 +23,13 @@ WORKTREE_MANAGER = REPO_ROOT / "tools" / "worktree_manager.ps1"
 _SHARED_PS_SESSION: PowerShellSession | None = None
 
 
+def _cleanup_shared_ps_session(session: PowerShellSession) -> None:
+    global _SHARED_PS_SESSION
+    session.close()
+    if _SHARED_PS_SESSION is session:
+        _SHARED_PS_SESSION = None
+
+
 def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         ["git", *args],
@@ -71,17 +78,14 @@ class WorktreeManagerEpicTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         global _SHARED_PS_SESSION
-        _SHARED_PS_SESSION = PowerShellSession()
-        cls._tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_wt_epic_tpl_")
-        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(cls._tpl_tmp.name))
+        session = PowerShellSession()
+        _SHARED_PS_SESSION = session
+        cls.addClassCleanup(_cleanup_shared_ps_session, session)
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        global _SHARED_PS_SESSION
-        if _SHARED_PS_SESSION is not None:
-            _SHARED_PS_SESSION.close()
-            _SHARED_PS_SESSION = None
-        cls._tpl_tmp.cleanup()
+        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_wt_epic_tpl_")
+        cls.addClassCleanup(tpl_tmp.cleanup)
+        cls._tpl_tmp = tpl_tmp
+        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(tpl_tmp.name))
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_wt_epic_test_")

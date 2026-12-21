@@ -26,6 +26,13 @@ ENV_SCRIPT = REPO_ROOT / "tools" / "system_test_env.ps1"
 _SHARED_PS_SESSION: PowerShellSession | None = None
 
 
+def _cleanup_shared_ps_session(session: PowerShellSession) -> None:
+    global _SHARED_PS_SESSION
+    session.close()
+    if _SHARED_PS_SESSION is session:
+        _SHARED_PS_SESSION = None
+
+
 def _run_env_script(*args: str) -> tuple[int, dict[str, Any], str]:
     """system_test_env.ps1 を -Json 付きで実行し (returncode, parsed_json, stderr) を返す。"""
     assert _SHARED_PS_SESSION is not None
@@ -66,14 +73,9 @@ class SystemTestEnvTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         global _SHARED_PS_SESSION
-        _SHARED_PS_SESSION = PowerShellSession()
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        global _SHARED_PS_SESSION
-        if _SHARED_PS_SESSION is not None:
-            _SHARED_PS_SESSION.close()
-            _SHARED_PS_SESSION = None
+        session = PowerShellSession()
+        _SHARED_PS_SESSION = session
+        cls.addClassCleanup(_cleanup_shared_ps_session, session)
 
     def test_Setup_テスト中変更_Teardownの前後で元AppDataが1バイトも欠損汚染せず完全一致すること(self) -> None:
         # Arrange

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import re
 import subprocess
@@ -52,11 +53,10 @@ while ($true) {
     $metaFile = [string]$req.meta_file
 
     $exitCode = 0
-    $pushed = $false
+    $origLocation = (Get-Location).ProviderPath
     try {
         if (-not [string]::IsNullOrWhiteSpace($cwd)) {
-            Push-Location -LiteralPath $cwd
-            $pushed = $true
+            Set-Location -LiteralPath $cwd
         }
         $global:LASTEXITCODE = 0
         $ErrorActionPreference = 'Continue'
@@ -83,8 +83,13 @@ while ($true) {
         }
     }
     finally {
-        if ($pushed) {
-            Pop-Location
+        $ErrorActionPreference = 'Stop'
+        if (-not [string]::IsNullOrWhiteSpace($origLocation) -and (Test-Path -LiteralPath $origLocation)) {
+            try {
+                Set-Location -LiteralPath $origLocation
+            }
+            catch {
+            }
         }
     }
 
@@ -149,8 +154,16 @@ class PowerShellSession:
         self._daemon_script = self._work_dir / "daemon.ps1"
         self._daemon_script.write_text(_DAEMON_PS1, encoding="utf-8-sig", newline="\r\n")
         self._lock = threading.Lock()
+        self._closed = False
         self._loaded_ast_keys: set[tuple[str, tuple[str, ...]]] = set()
-        self._start()
+        self._preload_specs: list[tuple[Path, list[str]]] = []
+        try:
+            self._start()
+        except Exception:
+            self._terminate_proc()
+            self._tmp_dir.cleanup()
+            raise
+        atexit.register(self.close)
 
     def _start(self) -> None:
         self._loaded_ast_keys.clear()
@@ -172,11 +185,27 @@ class PowerShellSession:
             bufsize=1,
         )
 
+    def _ensure_started_and_preloaded(self) -> None:
+        """プロセス未起動・異常終了・タイムアウト再起動時に起動およびプリロード済み AST 関数を再適用する。"""
+        if self._proc is None or self._proc.poll() is not None:
+            self._start()
+        for ps1_path, function_names in list(self._preload_specs):
+            key = (str(ps1_path.resolve()), tuple(sorted(function_names)))
+            if key not in self._loaded_ast_keys:
+                self._load_ast_functions_unlocked(ps1_path, function_names, record=False)
+
     def close(self) -> None:
         """常駐 PowerShell プロセスと一時ディレクトリを確実に終了・削除する。"""
+        atexit.unregister(self.close)
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self._terminate_proc()
-            self._tmp_dir.cleanup()
+            try:
+                self._tmp_dir.cleanup()
+            except OSError:
+                pass
 
     def _terminate_proc(self) -> None:
         proc = self._proc
@@ -215,7 +244,9 @@ class PowerShellSession:
         cwd: Path | None = None,
         timeout: int = 60,
     ) -> subprocess.CompletedProcess[str]:
-        if self._proc is None or self._proc.poll() is not None:
+        if mode != "preload":
+            self._ensure_started_and_preloaded()
+        elif self._proc is None or self._proc.poll() is not None:
             self._start()
         assert self._proc is not None and self._proc.stdin is not None and self._proc.stdout is not None
 
@@ -296,32 +327,44 @@ class PowerShellSession:
                 except OSError:
                     pass
 
+    def _load_ast_functions_unlocked(
+        self,
+        ps1_path: Path,
+        function_names: list[str],
+        *,
+        record: bool = True,
+    ) -> None:
+        resolved_path = ps1_path.resolve()
+        key = (str(resolved_path), tuple(sorted(function_names)))
+        if key in self._loaded_ast_keys:
+            return
+        names_literal = ", ".join(_ps_single_quote(name) for name in function_names)
+        escaped_path = _ps_single_quote(str(resolved_path))
+        load_body = (
+            "$__tokens = $null\n"
+            "$__errors = $null\n"
+            f"$__ast = [System.Management.Automation.Language.Parser]::ParseFile({escaped_path}, [ref]$__tokens, [ref]$__errors)\n"
+            'if ($__errors.Count -gt 0) { throw "Parse errors: $($__errors | Out-String)" }\n'
+            f"$__targetNames = @({names_literal})\n"
+            "$__funcs = $__ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($__targetNames -contains $n.Name) }, $false)\n"
+            "foreach ($__f in $__funcs) {\n"
+            "    $__globalDef = [regex]::Replace($__f.Extent.Text, '^\\s*function\\s+([^\\s{(]+)', 'function global:$1')\n"
+            "    Invoke-Expression $__globalDef\n"
+            "}\n"
+        )
+        res = self._exec_mode("preload", load_body, timeout=30)
+        if res.returncode != 0:
+            raise RuntimeError(f"AST preload failed for {ps1_path}: {res.stdout}\n{res.stderr}")
+        self._loaded_ast_keys.add(key)
+        if record:
+            self._preload_specs.append((resolved_path, list(function_names)))
+
     def preload_ast_functions(self, ps1_path: Path, function_names: list[str]) -> None:
         """指定 .ps1 から AST 抽出した関数群を常駐セッションのグローバルスコープへ一度だけ定義する。"""
         with self._lock:
-            key = (str(ps1_path.resolve()), tuple(sorted(function_names)))
-            if key in self._loaded_ast_keys:
-                return
-            names_literal = ", ".join(_ps_single_quote(name) for name in function_names)
-            escaped_path = _ps_single_quote(str(ps1_path))
-            load_body = (
-                "$__tokens = $null\n"
-                "$__errors = $null\n"
-                f"$__ast = [System.Management.Automation.Language.Parser]::ParseFile({escaped_path}, [ref]$__tokens, [ref]$__errors)\n"
-                'if ($__errors.Count -gt 0) { throw "Parse errors: $($__errors | Out-String)" }\n'
-                f"$__targetNames = @({names_literal})\n"
-                "$__funcs = $__ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($__targetNames -contains $n.Name) }, $false)\n"
-                "foreach ($__f in $__funcs) {\n"
-                "    $__globalDef = [regex]::Replace($__f.Extent.Text, '^\\s*function\\s+([^\\s{(]+)', 'function global:$1')\n"
-                "    Invoke-Expression $__globalDef\n"
-                "}\n"
-            )
-            res = self._exec_mode("preload", load_body, timeout=30)
-            if res.returncode != 0:
-                raise RuntimeError(f"AST preload failed for {ps1_path}: {res.stdout}\n{res.stderr}")
-            self._loaded_ast_keys.add(key)
+            self._load_ast_functions_unlocked(ps1_path, function_names, record=True)
 
-    def run_command(self, script: str, cwd: Path, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    def run_command(self, script: str, cwd: Path | None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
         """常駐セッション上で PowerShell スクリプトを分離スコープ実行する。"""
         with self._lock:
             return self._exec_mode("run", script, cwd=cwd, timeout=timeout)
