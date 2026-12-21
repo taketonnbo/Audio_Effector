@@ -43,11 +43,12 @@
 
                     <Image x:Name="AppIconImage"
                            Grid.Column="0"
-                           Source="pack://application:,,,/Audio_Effector_icon_1.0.1.ico"
                            Width="48"
                            Height="48"
                            Margin="0,0,16,0"
                            VerticalAlignment="Center"
+                           SnapsToDevicePixels="True"
+                           UseLayoutRounding="True"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">

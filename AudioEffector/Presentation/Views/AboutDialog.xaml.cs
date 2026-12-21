@@ -1,8 +1,13 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Resources;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 
@@ -14,6 +19,10 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class AboutDialog : Window
 {
+    private const string AppIconPackUri = "pack://application:,,,/AudioEffector;component/Audio_Effector_icon_1.0.1.ico";
+    private static readonly object IconCacheLock = new();
+    private static ImageSource? _cachedHighResolutionAppIcon;
+
     private readonly AboutDialogViewModel _viewModel;
 
     /// <summary>
@@ -35,6 +44,7 @@ public partial class AboutDialog : Window
 
         InitializeComponent();
         WindowThemeHelper.EnableTitleBarTheme(this);
+        AppIconImage.Source = LoadHighResolutionAppIcon();
         DataContext = _viewModel;
 
         Loaded += AboutDialog_Loaded;
@@ -83,6 +93,58 @@ public partial class AboutDialog : Window
         else
         {
             Close();
+        }
+    }
+
+    /// <summary>
+    /// マルチサイズ ICO から最大解像度フレーム（256x256 等）を選択し、高 DPI でも鮮明に表示できる <see cref="ImageSource"/> を返します
+    /// </summary>
+    /// <returns>最大解像度の frozen <see cref="ImageSource"/>（取得不可時は <see langword="null"/>）</returns>
+    internal static ImageSource? LoadHighResolutionAppIcon()
+    {
+        lock (IconCacheLock)
+        {
+            if (_cachedHighResolutionAppIcon != null)
+            {
+                return _cachedHighResolutionAppIcon;
+            }
+
+            try
+            {
+                var uri = new Uri(AppIconPackUri, UriKind.Absolute);
+                StreamResourceInfo? resourceInfo = System.Windows.Application.GetResourceStream(uri);
+                if (resourceInfo?.Stream == null)
+                {
+                    return null;
+                }
+
+                using Stream iconStream = resourceInfo.Stream;
+                var decoder = new IconBitmapDecoder(
+                    iconStream,
+                    BitmapCreateOptions.PreservePixelFormat,
+                    BitmapCacheOption.OnLoad);
+
+                BitmapFrame? largestFrame = decoder.Frames
+                    .OrderByDescending(f => f.PixelWidth * f.PixelHeight)
+                    .FirstOrDefault();
+                if (largestFrame == null)
+                {
+                    return null;
+                }
+
+                ImageSource result = largestFrame;
+                if (result.CanFreeze)
+                {
+                    result.Freeze();
+                }
+
+                _cachedHighResolutionAppIcon = result;
+                return result;
+            }
+            catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or UriFormatException)
+            {
+                return null;
+            }
         }
     }
 }
