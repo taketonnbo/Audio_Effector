@@ -100,7 +100,7 @@ flowchart TD
      - `MERGED`（終了コード `0`）: `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_final_<Issue番号>.json"` で全 10 ゲート合格を再確認してから Push する。
      - `CONFLICT`（終了コード `2`）: 自動解消許可範囲であれば解消・ステージングし、**マージコミット確定前（`MERGE_HEAD` 保持状態）に** `verify_loop.ps1 -Full` 合格を確認して `git commit --no-edit` で確定する。ロジック衝突または再検証連続 2 回失敗時は直ちに `.\tools\sync_branch.ps1 -BaseBranch "<BaseBranch>" -Abort -Json` でロールバックしユーザーへエスカレーションする。
 3. リモートへプッシュし、`gh pr create --base "<BaseBranch>" --title "[種別] ..." --body-file <一時ファイル>` で PR を作成する（通常 Issue は `--base develop`、Epic 子 Issue は `--base epic/<Epic番号>-<説明>`。一時ファイルは [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 に従い `@'...'@` またはリテラル書き込みで UTF-8 出力し、使用後に削除）。
-   - PR 本文には `Closes #<Issue番号>`、概要、対応内容、検証結果、仕様書同期結果、**ライセンス記載更新要否の確認結果（`THIRD-PARTY-NOTICES.md` 更新有無または更新不要の理由、`check_license_sync.py` 結果）**、スコープ差分を記載する。
+   - PR 本文には **`Closes #<Issue番号>`（必須、1 行 1 件。単一 PR・子 Issue PR ともに対象 Issue を明記し、免除時は `No-Issue: <理由>` を記載）**、概要、対応内容、検証結果、仕様書同期結果、**ライセンス記載更新要否の確認結果（`THIRD-PARTY-NOTICES.md` 更新有無または更新不要の理由、`check_license_sync.py` 結果）**、スコープ差分を記載する（テンプレート: `.github/PULL_REQUEST_TEMPLATE.md`）。
 4. **独立エージェントによる公式 PR レビュー実行（コンテキスト分離）**:
    - [loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 5 に従い、実装エージェント自身は公式 PR レビューを投稿せず、ユーザーから停止指示がない限り実装履歴を引き継がない新規の独立サブエージェント（`invoke_subagent` 等）で `review-pr` を実行する。
    - 独立サブエージェントへは PR 番号・関連 Issue 番号・Base ブランチ・重点確認観点のみを渡し、**「親リポジトリでの `git checkout`・ファイル変更禁止、対象ワークツリー（`.agent_worktrees/issue-<Issue番号>`）または `gh pr diff` のみ参照」**を必ず指示する。

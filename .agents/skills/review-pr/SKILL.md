@@ -113,7 +113,7 @@ python tools/check_test_traits.py --base origin/<baseRefName>
    - **Base ブランチ・命名規則**: 通常 PR は Base `develop`・Head `<Type>/<Issue番号>-<説明>`、Epic 子 Issue PR は Base `epic/<Epic番号>-<説明>`・Head `<Type>/<子Issue番号>-<説明>`（Epic 子 Issue に「Base が `develop` でない」と誤指摘しないこと）、Epic 統合 PR は Base `develop`・Head `epic/<Epic番号>-<説明>`。
    - **コミットメッセージ規約**: Step 3 の `check_commit_messages.py` 結果でエラー 0 件を確認する。
    - **コミット粒度（巨大単一コミットの禁止）**: `git log --stat` でコミット数・変更行数・レイヤー構成を確認する。複数レイヤー／複数責務の 1 コミット集約、500〜1,000 行超の巨大変更、異なる変更種別（`feat` と `fix`/`test` 等）の混在、変更ストーリー不追従はいずれも NG とし、**🟡 Medium 以上** でレイヤー・責務単位の具体的な分割案を提示する。
-   - **PR メタデータ**: タイトル `[種別]`、本文必須項目（`Closes #N` / `Resolves #N`、概要、対応内容、確認事項）、不要ファイル混入なしを確認する。
+   - **PR メタデータ**: タイトル `[種別]`、本文必須項目（**`Closes #<Issue番号>` 必須**・1 行 1 件。`Resolves #N` / `Fixes #N` 混在不可。Epic 統合 PR では親 Epic＋対象子 Issue 全件の列挙確認、継続 Epic `#371` 等は参照のみ。免除 PR は `No-Issue: <理由>` を確認。欠落・列挙漏れ時は **🟡 Medium** 指摘。併せて概要・対応内容・確認事項・不要ファイル混入なしを確認）をチェックする。
 2. **アーキテクチャ・DI・イベント整合性**:
    - 4 層単方向依存、DI 登録、`MainViewModel.cs` における共有リポジトリ／サービスの解決・フォールバック生成順序（Step 2 項目 4 参照）。
    - **DDD 順守チェック観点**（機械検証は Step 3 の `check_ddd_architecture.py` と併用）：
@@ -157,7 +157,7 @@ python tools/check_test_traits.py --base origin/<baseRefName>
 #### 重要度基準（正本: [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.4）
 - 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻、データ破損、確定済み原典の無断改変）
 - 🟠 **High**: 重大な不具合・機能欠損（機能不全、デッドロック、LGPL/`bin/` DLL リスク、原典要件・不変条件違反）
-- 🟡 **Medium**: 品質・UX・保守性・規約改善（コミット粒度過大、異本未更新／形式的末尾追記、`THIRD-PARTY-NOTICES.md` 更新漏れ、テーマ/レイアウト/デバウンス/ソート/`CanExecute` 不備）
+- 🟡 **Medium**: 品質・UX・保守性・規約改善（コミット粒度過大、`Closes #<Issue番号>` 欠落／Epic 統合 PR での対象子 Issue 列挙漏れ、異本未更新／形式的末尾追記、`THIRD-PARTY-NOTICES.md` 更新漏れ、テーマ/レイアウト/デバウンス/ソート/`CanExecute` 不備）
 - 🟢 **Low**: 軽微・改善提案（テスト拡充、`using` 化、文言・規約微調整）
 
 各指摘には必ず **根拠（ファイルパス・行番号またはコミット SHA・具体的な実行経路/再現条件）** と **具体的な改善案** を記載します。
