@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
@@ -1432,4 +1433,125 @@ public sealed class DeviceManagerViewModelTests
         Assert.NotNull(albumDeleteError.Details);
         Assert.Contains("The device is not ready.", albumDeleteError.Details);
     }
+
+    /// <summary>
+    /// アルバム展開時のオンデマンド楽曲読み込みで英語 IO 例外または COM 例外が発生した際、
+    /// ダイアログ本文に生例外文字列が露出せず日本語ラップメッセージが渡され、折りたたみ詳細へ元例外文字列が渡されることを検証します。
+    /// </summary>
+    /// <param name="isComException">COM 例外を発生させる場合は true</param>
+    /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnsureAlbumTracksLoadedAsync_英語またはCOM例外発生時_生例外を露出せず日本語メッセージと詳細を渡すこと(bool isComException)
+    {
+        // Arrange
+        string rawMessage = isComException ? "COM device link lost." : "Raw English I/O error.";
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistE" },
+            @"\Music\ArtistE" => new[] { @"\Music\ArtistE\ErrorAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = _ => throw CreateTestLoadException(isComException, rawMessage);
+
+        var dialogService = new FakeDialogService();
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => fakeMtp,
+            dialogService: dialogService);
+        await sut.InitialLoadTask;
+
+        var albumVm = Assert.Single(sut.DeviceAlbums);
+
+        // Act
+        await sut.EnsureAlbumTracksLoadedAsync(albumVm);
+
+        // Assert
+        Assert.False(albumVm.IsTracksLoaded);
+        var errorCall = Assert.Single(dialogService.Calls, c => c.MethodName == nameof(IDialogService.ShowError));
+        Assert.Equal("読み込みエラー", errorCall.Title);
+        Assert.Contains("アルバム 'ErrorAlbum' の楽曲読み込みに失敗しました。", errorCall.Message);
+        Assert.Contains(
+            isComException
+                ? DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE
+                : DeviceTransferErrorMessageResolver.IO_ERROR_MESSAGE,
+            errorCall.Message);
+        Assert.DoesNotContain(rawMessage, errorCall.Message);
+        Assert.NotNull(errorCall.Details);
+        Assert.Contains(rawMessage, errorCall.Details);
+    }
+
+    /// <summary>
+    /// 逆転送前のオンデマンド楽曲読み込み（一覧外未展開アルバム）で英語 IO 例外または COM 例外が発生した際、
+    /// ダイアログ本文に生例外文字列が露出せず日本語ラップメッセージが渡され、折りたたみ詳細へ元例外文字列が渡されることを検証します。
+    /// </summary>
+    /// <param name="isComException">COM 例外を発生させる場合は true</param>
+    /// <returns>非同期タスク</returns>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ImportAlbumAsync_逆転送前オンデマンド読込で英語またはCOM例外発生時_生例外を露出せず日本語メッセージと詳細を渡すこと(bool isComException)
+    {
+        // Arrange
+        string rawMessage = isComException ? "MTP session disconnected." : "Failed to enumerate MTP objects.";
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetFiles = _ => throw CreateTestLoadException(isComException, rawMessage);
+
+        var dialogService = new FakeDialogService();
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => fakeMtp,
+            dialogService: dialogService);
+        await sut.InitialLoadTask;
+
+        // DeviceAlbums に存在しない未展開アルバムを渡し、ImportAlbumAsync 内の直接読み込み catch 経路を通す
+        var externalAlbum = new DeviceAlbum("ExternalAlbum", "ArtistE", @"\Music\ArtistE\ExternalAlbum", areTracksLoaded: false);
+
+        // Act
+        var summary = await sut.ImportAlbumAsync(externalAlbum);
+
+        // Assert
+        Assert.Null(summary);
+        Assert.False(externalAlbum.AreTracksLoaded);
+        var errorCall = Assert.Single(dialogService.Calls, c => c.MethodName == nameof(IDialogService.ShowError));
+        Assert.Equal("読み込みエラー", errorCall.Title);
+        Assert.Contains("アルバム 'ExternalAlbum' の楽曲読み込みに失敗しました。", errorCall.Message);
+        Assert.Contains(
+            isComException
+                ? DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE
+                : DeviceTransferErrorMessageResolver.IO_ERROR_MESSAGE,
+            errorCall.Message);
+        Assert.DoesNotContain(rawMessage, errorCall.Message);
+        Assert.NotNull(errorCall.Details);
+        Assert.Contains(rawMessage, errorCall.Details);
+    }
+
+    private static Exception CreateTestLoadException(bool isComException, string rawMessage)
+        => isComException
+            ? (Exception)Activator.CreateInstance(typeof(COMException), rawMessage, unchecked((int)0x8007048F))!
+            : new IOException(rawMessage);
 }
