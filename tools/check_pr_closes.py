@@ -37,16 +37,16 @@ if sys.platform == "win32":
         pass
 
 
-# 行頭の Closes #<正整数> を検出する（大文字小文字は許容、#0 や #123abc は除外）
-CLOSES_LINE_RE = re.compile(r"^\s*Closes\s+#([1-9]\d*)\b(.*)$", re.IGNORECASE)
+# 行頭の Closes #<正整数> を検出する（CommonMark 準拠で先頭スペース 0〜3 個、大文字小文字は許容、#0 や #123abc は除外）
+CLOSES_LINE_RE = re.compile(r"^ {0,3}Closes\s+#([1-9]\d*)\b(.*)$", re.IGNORECASE)
 # 同一行内の追加 Issue 番号参照（`Closes #123, #456` / `Closes #123, Closes #456`）を警告検知する
 EXTRA_ISSUE_REF_RE = re.compile(r"#([1-9]\d*)\b")
-# 同一行内の代替キーワード（Resolves / Fixes）をヒント提示用に検出する
-ALT_KEYWORD_LINE_RE = re.compile(r"^\s*(Resolves|Fixes)\s+#([1-9]\d*)\b", re.IGNORECASE)
+# 同一行内の代替キーワード（Resolves / Fixes）をヒント・警告提示用に検出する
+ALT_KEYWORD_LINE_RE = re.compile(r"^ {0,3}(Resolves|Fixes)\s+#([1-9]\d*)\b", re.IGNORECASE)
 # 明示免除行（No-Issue: <非空理由>）
-NO_ISSUE_LINE_RE = re.compile(r"^\s*No-Issue\s*:\s*(.*?)\s*$", re.IGNORECASE)
-# プレースホルダー（例: `<理由>` / `<reason>`）
-PLACEHOLDER_ONLY_RE = re.compile(r"^<[^>]*>$")
+NO_ISSUE_LINE_RE = re.compile(r"^ {0,3}No-Issue\s*:\s*(.*?)\s*$", re.IGNORECASE)
+# プレースホルダー（例: `<理由>` / `＜理由＞` / `<reason>`）
+PLACEHOLDER_ONLY_RE = re.compile(r"^(?:<[^>]*>|＜[^＞]*＞)$")
 # 実質的な文字（英数字または日本語）
 MEANINGFUL_CHAR_RE = re.compile(r"[0-9A-Za-z\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\u3400-\u4DBF]")
 # フェンスドコードブロックの開始・終了（CommonMark 準拠で先頭スペース 0〜3 個）
@@ -172,6 +172,12 @@ def validate_pr_body(body: Optional[str]) -> Dict[str, Any]:
                 invalid_exempt_lines.append(line_no)
 
     if issues:
+        if alt_keyword_hits:
+            warnings.append(
+                "代替キーワードが混在しています ("
+                + ", ".join(alt_keyword_hits)
+                + ")。本リポジトリでは `Closes #<Issue番号>` に統一してください。"
+            )
         return {
             "status": "PASS",
             "exempt": False,
@@ -182,6 +188,12 @@ def validate_pr_body(body: Optional[str]) -> Dict[str, Any]:
         }
 
     if exempt_reasons:
+        if alt_keyword_hits:
+            warnings.append(
+                "`No-Issue:` 免除と代替キーワードが混在しています ("
+                + ", ".join(alt_keyword_hits)
+                + ")。Issue をクローズする場合は `Closes #<Issue番号>` へ統一してください。"
+            )
         return {
             "status": "PASS",
             "exempt": True,
@@ -278,7 +290,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         body = _read_body_from_args(args)
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         err_result: Dict[str, Any] = {
             "status": "FAIL",
             "exempt": False,
