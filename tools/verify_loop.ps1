@@ -142,106 +142,119 @@ function Stop-ProcessTree {
         return
     }
 
-    # 親プロセスが taskkill 途中で先に終了して子孫プロセスツリーが孤児化する競合を防ぐため、
-    # 強制終了前に Win32_Process から子孫 PID をボトムアップ順でスナップショット取得する
-    $descendantPids = New-Object System.Collections.Generic.List[int]
+    $prevLastExitCodeVar = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $hadPrevLastExitCode = ($null -ne $prevLastExitCodeVar)
+    $prevLastExitCode = if ($hadPrevLastExitCode) { $prevLastExitCodeVar.Value } else { $null }
     try {
-        $allProcs = @(Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
-        if ($allProcs.Count -gt 0) {
-            $childrenByParent = @{}
-            foreach ($p in $allProcs) {
-                $parentKey = [int]$p.ParentProcessId
-                if (-not $childrenByParent.ContainsKey($parentKey)) {
-                    $childrenByParent[$parentKey] = New-Object System.Collections.Generic.List[int]
+        # 親プロセスが taskkill 途中で先に終了して子孫プロセスツリーが孤児化する競合を防ぐため、
+        # 強制終了前に Win32_Process から子孫 PID をボトムアップ順でスナップショット取得する
+        $descendantPids = New-Object System.Collections.Generic.List[int]
+        try {
+            $allProcs = @(Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
+            if ($allProcs.Count -gt 0) {
+                $childrenByParent = @{}
+                foreach ($p in $allProcs) {
+                    $parentKey = [int]$p.ParentProcessId
+                    if (-not $childrenByParent.ContainsKey($parentKey)) {
+                        $childrenByParent[$parentKey] = New-Object System.Collections.Generic.List[int]
+                    }
+                    $childrenByParent[$parentKey].Add([int]$p.ProcessId)
                 }
-                $childrenByParent[$parentKey].Add([int]$p.ProcessId)
-            }
 
-            $visited = New-Object "System.Collections.Generic.HashSet[int]"
-            $queue = New-Object System.Collections.Generic.Queue[int]
-            $breadthOrder = New-Object System.Collections.Generic.List[int]
-            [void]$visited.Add($ProcessId)
-            $queue.Enqueue($ProcessId)
-            while ($queue.Count -gt 0) {
-                $current = $queue.Dequeue()
-                if ($childrenByParent.ContainsKey($current)) {
-                    foreach ($childPid in $childrenByParent[$current]) {
-                        if ($childPid -gt 0 -and $visited.Add($childPid)) {
-                            $breadthOrder.Add($childPid)
-                            $queue.Enqueue($childPid)
+                $visited = New-Object "System.Collections.Generic.HashSet[int]"
+                $queue = New-Object System.Collections.Generic.Queue[int]
+                $breadthOrder = New-Object System.Collections.Generic.List[int]
+                [void]$visited.Add($ProcessId)
+                $queue.Enqueue($ProcessId)
+                while ($queue.Count -gt 0) {
+                    $current = $queue.Dequeue()
+                    if ($childrenByParent.ContainsKey($current)) {
+                        foreach ($childPid in $childrenByParent[$current]) {
+                            if ($childPid -gt 0 -and $visited.Add($childPid)) {
+                                $breadthOrder.Add($childPid)
+                                $queue.Enqueue($childPid)
+                            }
                         }
                     }
                 }
+                for ($idx = $breadthOrder.Count - 1; $idx -ge 0; $idx--) {
+                    $descendantPids.Add($breadthOrder[$idx])
+                }
             }
-            for ($idx = $breadthOrder.Count - 1; $idx -ge 0; $idx--) {
-                $descendantPids.Add($breadthOrder[$idx])
-            }
-        }
-    }
-    catch {
-        # CIM 取得不可環境では taskkill /T /F および Stop-Process フォールバックへ委譲
-    }
-
-    $taskkillExit = -1
-    try {
-        & taskkill /PID $ProcessId /T /F 2>$null | Out-Null
-        $taskkillExit = $LASTEXITCODE
-    }
-    catch {
-        $taskkillExit = -1
-    }
-
-    $targetPids = New-Object System.Collections.Generic.List[int]
-    foreach ($dPid in $descendantPids) {
-        $targetPids.Add($dPid)
-    }
-    $targetPids.Add($ProcessId)
-
-    # taskkill が非 0 終了した場合や子孫がなお残存している場合はボトムアップで個別強制終了する
-    foreach ($targetPid in $targetPids) {
-        $stillRunning = $false
-        try {
-            $null = Get-Process -Id $targetPid -ErrorAction Stop
-            $stillRunning = $true
         }
         catch {
+            # CIM 取得不可環境では taskkill /T /F および Stop-Process フォールバックへ委譲
+        }
+
+        $taskkillExit = -1
+        try {
+            & taskkill /PID $ProcessId /T /F 2>$null | Out-Null
+            $taskkillExit = $LASTEXITCODE
+        }
+        catch {
+            $taskkillExit = -1
+        }
+
+        $targetPids = New-Object System.Collections.Generic.List[int]
+        foreach ($dPid in $descendantPids) {
+            $targetPids.Add($dPid)
+        }
+        $targetPids.Add($ProcessId)
+
+        # taskkill が非 0 終了した場合や子孫がなお残存している場合はボトムアップで個別強制終了する
+        foreach ($targetPid in $targetPids) {
             $stillRunning = $false
-        }
-
-        if ($stillRunning -or ($taskkillExit -ne 0 -and $targetPid -eq $ProcessId)) {
             try {
-                & taskkill /PID $targetPid /T /F 2>$null | Out-Null
+                $null = Get-Process -Id $targetPid -ErrorAction Stop
+                $stillRunning = $true
             }
             catch {
+                $stillRunning = $false
             }
-            try {
-                Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
-            }
-            catch {
-            }
-        }
-    }
 
-    # ディレクトリロックやパイプハンドルが解放されるまで対象 PID 群の終了を短時間待機する
-    if ($WaitExitTimeoutMs -gt 0) {
-        $waitSw = [System.Diagnostics.Stopwatch]::StartNew()
-        while ($waitSw.ElapsedMilliseconds -lt $WaitExitTimeoutMs) {
-            $anyAlive = $false
-            foreach ($targetPid in $targetPids) {
+            if ($stillRunning -or ($taskkillExit -ne 0 -and $targetPid -eq $ProcessId)) {
                 try {
-                    $null = Get-Process -Id $targetPid -ErrorAction Stop
-                    $anyAlive = $true
-                    break
+                    & taskkill /PID $targetPid /T /F 2>$null | Out-Null
+                }
+                catch {
+                }
+                try {
+                    Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
                 }
                 catch {
                 }
             }
-            if (-not $anyAlive) {
-                break
-            }
-            Start-Sleep -Milliseconds 50
         }
-        $waitSw.Stop()
+
+        # ディレクトリロックやパイプハンドルが解放されるまで対象 PID 群の終了を短時間待機する
+        if ($WaitExitTimeoutMs -gt 0) {
+            $waitSw = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($waitSw.ElapsedMilliseconds -lt $WaitExitTimeoutMs) {
+                $anyAlive = $false
+                foreach ($targetPid in $targetPids) {
+                    try {
+                        $null = Get-Process -Id $targetPid -ErrorAction Stop
+                        $anyAlive = $true
+                        break
+                    }
+                    catch {
+                    }
+                }
+                if (-not $anyAlive) {
+                    break
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            $waitSw.Stop()
+        }
+    }
+    finally {
+        if ($hadPrevLastExitCode) {
+            $global:LASTEXITCODE = $prevLastExitCode
+        }
+        elseif ($null -ne (Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)) {
+            Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -1084,78 +1097,98 @@ function Remove-AgentBuildDir {
         [string]$RootDirToPrune
     )
 
+    $prevLastExitCodeVar = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $hadPrevLastExitCode = ($null -ne $prevLastExitCodeVar)
+    $prevLastExitCode = if ($hadPrevLastExitCode) { $prevLastExitCodeVar.Value } else { $null }
     $removedRunDir = $true
-    if (-not [string]::IsNullOrWhiteSpace($RunDirToRemove) -and (Test-Path -LiteralPath $RunDirToRemove)) {
-        $removedRunDir = $false
-        $maxAttempts = 6
-        for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-            try {
-                Remove-Item -Recurse -Force -LiteralPath $RunDirToRemove -ErrorAction Stop
-                if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
-                    $removedRunDir = $true
-                    break
-                }
-            }
-            catch {
-                # 読み取り専用属性による削除失敗を解除して再試行する
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($RunDirToRemove) -and (Test-Path -LiteralPath $RunDirToRemove)) {
+            $removedRunDir = $false
+            $maxAttempts = 6
+            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
                 try {
-                    Get-ChildItem -LiteralPath $RunDirToRemove -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                    Remove-Item -Recurse -Force -LiteralPath $RunDirToRemove -ErrorAction Stop
+                    if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
+                        $removedRunDir = $true
+                        break
+                    }
+                }
+                catch {
+                    # 読み取り専用属性による削除失敗を解除して再試行する
+                    try {
+                        Get-ChildItem -LiteralPath $RunDirToRemove -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                            try {
+                                if (($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                                    $_.Attributes = ($_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly))
+                                }
+                            }
+                            catch {
+                            }
+                        }
+                    }
+                    catch {
+                    }
+
+                    # 後半リトライでは長パス (MAX_PATH 超) や PowerShell 5.1 の削除競合対策として cmd rmdir を併用する
+                    if ($attempt -ge 4) {
                         try {
-                            if (($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
-                                $_.Attributes = ($_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly))
+                            $trimmedRunDir = $RunDirToRemove.Trim()
+                            if ($trimmedRunDir.StartsWith('\\?\')) {
+                                $longPathArg = $trimmedRunDir.Replace('/', '\').TrimEnd('\')
+                            }
+                            else {
+                                $resolvedRunDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($trimmedRunDir)
+                                $fullRunDir = [System.IO.Path]::GetFullPath($resolvedRunDir).TrimEnd('\')
+                                if ($fullRunDir.StartsWith('\\')) {
+                                    $longPathArg = "\\?\UNC\" + $fullRunDir.Substring(2)
+                                }
+                                else {
+                                    $longPathArg = "\\?\$fullRunDir"
+                                }
+                            }
+                            & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
+                            if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
+                                $removedRunDir = $true
+                                break
                             }
                         }
                         catch {
                         }
                     }
+
+                    if ($attempt -lt $maxAttempts) {
+                        $delayMs = [Math]::Min(1000, 200 * $attempt)
+                        Start-Sleep -Milliseconds $delayMs
+                    }
+                }
+            }
+        }
+
+        # 他の並行実行がなければ親の .agent_build ディレクトリも空削除する
+        if ($removedRunDir -and -not [string]::IsNullOrWhiteSpace($RootDirToPrune) -and (Test-Path -LiteralPath $RootDirToPrune)) {
+            for ($pruneAttempt = 1; $pruneAttempt -le 3; $pruneAttempt++) {
+                try {
+                    $remaining = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
+                    if ($remaining.Count -eq 0) {
+                        Remove-Item -Force -LiteralPath $RootDirToPrune -ErrorAction Stop
+                    }
+                    break
                 }
                 catch {
-                }
-
-                # 後半リトライでは長パス (MAX_PATH 超) や PowerShell 5.1 の削除競合対策として cmd rmdir を併用する
-                if ($attempt -ge 4) {
-                    try {
-                        $normalizedRunDir = $RunDirToRemove.TrimEnd('\')
-                        if ($normalizedRunDir.StartsWith('\\?\')) {
-                            $longPathArg = $normalizedRunDir
-                        }
-                        else {
-                            $longPathArg = "\\?\$normalizedRunDir"
-                        }
-                        & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
-                        if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
-                            $removedRunDir = $true
-                            break
-                        }
+                    # 他プロセスが同時に書き込んでいる場合は短時間待機後に再確認
+                    if ($pruneAttempt -lt 3) {
+                        Start-Sleep -Milliseconds 150
                     }
-                    catch {
-                    }
-                }
-
-                if ($attempt -lt $maxAttempts) {
-                    $delayMs = [Math]::Min(1000, 200 * $attempt)
-                    Start-Sleep -Milliseconds $delayMs
                 }
             }
         }
     }
-
-    # 他の並行実行がなければ親の .agent_build ディレクトリも空削除する
-    if ($removedRunDir -and -not [string]::IsNullOrWhiteSpace($RootDirToPrune) -and (Test-Path -LiteralPath $RootDirToPrune)) {
-        for ($pruneAttempt = 1; $pruneAttempt -le 3; $pruneAttempt++) {
-            try {
-                $remaining = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
-                if ($remaining.Count -eq 0) {
-                    Remove-Item -Force -LiteralPath $RootDirToPrune -ErrorAction Stop
-                }
-                break
-            }
-            catch {
-                # 他プロセスが同時に書き込んでいる場合は短時間待機後に再確認
-                if ($pruneAttempt -lt 3) {
-                    Start-Sleep -Milliseconds 150
-                }
-            }
+    finally {
+        if ($hadPrevLastExitCode) {
+            $global:LASTEXITCODE = $prevLastExitCode
+        }
+        elseif ($null -ne (Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)) {
+            Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
         }
     }
 
