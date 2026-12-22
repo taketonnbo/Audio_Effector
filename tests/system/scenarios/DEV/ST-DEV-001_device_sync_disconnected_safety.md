@@ -1,21 +1,22 @@
-# ST-DEV-001: 機器転送画面の未接続時安全表示（※実機器接続時は `ST-DEV-002` として任意拡張）
+# ST-DEV-001: 機器未接続時の非表示・自動リダイレクト安全確認（※実機器接続時は `ST-DEV-002` として任意拡張）
 
 | 項目 | 内容 |
 | :--- | :--- |
 | **シナリオ ID** | `ST-DEV-001` |
 | **対象領域 (`<AREA>`)** | `DEV`（[設計/原典/index.md](../../../../設計/原典/index.md) の領域コード） |
-| **関連原典 ID** | `CN-DEV-001`, `CN-DEV-004`, `CN-DEV-010` |
+| **関連原典 ID** | `CN-DEV-001` |
 | **優先度** | `P2` |
 | **ステータス** | `Active` |
-| **想定所要時間** | 約 45 秒 |
+| **想定所要時間** | 約 30 秒 |
 
 ---
 
 ## 1. 検証目的
 
-- 外部オーディオ機器（USB マスストレージ / MTP / WALKMAN 等）が接続されていない通常環境において、左サイドバーの「機器転送」項目が自動非表示（`IsDeviceConnected == false`）または安全状態になっていることを検証する（`CN-DEV-001`）。
-- タイトルバー「ツール(_T)」→「機器転送画面へ移動」（`ToolsDeviceSyncMenuItem`）から機器転送画面（`DeviceSyncView`）へ直接遷移した場合でも、未接続時の安全ガイダンス（「接続された機器が見つかりません」「USB ケーブルで機器を接続し、再検出ボタンを押してください。」）が表示され、転送実行ボタン（`TransferSelectedButton`）が無効ガードされて誤転送や例外が発生しないことを検証する（`CN-DEV-004`, `CN-DEV-010`）。
+- 外部オーディオ機器（USB マスストレージ / MTP / WALKMAN 等）が接続されていない通常環境において、左サイドバーの「機器転送」項目が自動非表示（`IsDeviceConnected == false` / `Collapsed`）になっていることを検証する（`CN-DEV-001`）。
+- タイトルバー「ツール(_T)」→「機器転送画面へ移動」（`ToolsDeviceSyncMenuItem`）から機器転送画面（`DeviceSyncView`）へ直接遷移した場合でも、現行の自動リダイレクト安全仕様（`MainViewModel.cs`：`!IsDeviceConnected` 時に `ViewType.Albums` へ自動復帰し、警告トースト「接続機器が切断されたため、ライブラリ画面へ戻りました」を表示）が働き、クラッシュや誤転送・例外が発生しないことを検証する（`CN-DEV-001`）。
 - 環境依存（実 USB/MTP 機器が接続されている環境 vs 未接続環境）の確認条件を明記し、機器接続有無による誤 `FAIL` を防止する。
+- なお、`DeviceSyncView` 上の未接続空状態カード・`TransferSelectedButton` 無効ガード・`DeviceManagerDialog` 開閉および `CN-DEV-004` / `CN-DEV-010` の検証は、本シナリオの対象外とし、単体テスト領域および将来の実機器接続時シナリオ `ST-DEV-002` へ切り分ける。
 
 ---
 
@@ -33,14 +34,16 @@
 ## 3. 操作手順とエビデンス撮影ポイント
 
 > [!IMPORTANT]
-> 操作対象は `Audio Effector` のメインウィンドウおよび子ダイアログ（`DeviceManagerDialog`）に厳格限定する。実 USB/MTP 機器が接続されている場合は、いかなる場合も `TRANSFER SELECTED`（転送実行）をクリックしてはならない。`Snapshot`（UI ツリー取得）で要素を確認したうえで操作すること。
+> 操作対象は `Audio Effector` のメインウィンドウに厳格限定する。実 USB/MTP 機器が接続されている場合は、いかなる場合も `TRANSFER SELECTED`（転送実行）をクリックしてはならない。`Snapshot`（UI ツリー取得）で要素を確認したうえで操作すること。
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
 | 1 | 左サイドバー（`SidebarControl`）を展開し、「機器転送」メニュー項目の表示状態を確認する | 機器未接続時は左サイドバーに「機器転送」項目が表示されていない（`Collapsed`）。※表示されている場合は実機器接続環境のため以降の手順を中止し `SKIP` / 備考記録する | `ST-DEV-001_01_sidebar_hidden_when_disconnected.png` |
-| 2 | タイトルバー「ツール(_T)」→「機器転送画面へ移動」（`ToolsDeviceSyncMenuItem`）をクリックする | 機器転送画面（`DeviceSyncView`）が開き、「接続された機器が見つかりません」「USB ケーブルで機器を接続し、再検出ボタンを押してください。」の空状態ガイダンスが表示される | `ST-DEV-001_02_device_sync_disconnected_view.png` |
-| 3 | 「↻ 機器を再検出」ボタンをクリックし、下部 `TransferSelectedButton`（`TRANSFER SELECTED`）および `TransferDisabledHintTextBlock` の状態を確認する | 再検出がクラッシュせず完了し、未接続のまま `TransferSelectedButton` が無効状態（クリック不可）で安全にガードされている | `ST-DEV-001_03_refresh_and_transfer_disabled.png` |
-| 4 | 画面上部の「⚙ Manage」ボタンをクリックして機器管理ダイアログ（`DeviceManagerDialog`）を開閉する | `DeviceManagerDialog` がクラッシュ・レイアウト崩れなく開閉でき、元の画面へ復帰できる | `ST-DEV-001_04_device_manager_dialog.png` |
+| 2 | タイトルバー「ツール(_T)」→「機器転送画面へ移動」（`ToolsDeviceSyncMenuItem`）をクリックする | 遷移操作がクラッシュ・例外なく受け付けられる（フォールバック監視が発火するまで、一時的に `DeviceSyncView` の未接続状態が表示される場合がある） | （任意） |
+| 3 | 自動復帰まで最大約 12 秒程度待機（`DeviceSyncFallbackIntervalSeconds = 10` 秒間隔のフォールバック監視 + 検出余裕）し、画面状態とトーストを確認する | クラッシュ・`ERROR` / `BindingError` なく、自動でライブラリ画面（`ViewType.Albums`）へ復帰し、警告トースト「接続機器が切断されたため、ライブラリ画面へ戻りました」が表示される（※トーストは自動消滅し得るため、復帰後速やかに確認・撮影する） | `ST-DEV-001_02_auto_redirected_toast.png` |
+
+> [!NOTE]
+> `DeviceSyncView` 上の未接続空状態カード（「接続された機器が見つかりません」等）および `TransferSelectedButton` 無効ガード、`DeviceManagerDialog` 開閉は、フォールバック監視発火までの過渡表示や実機器抜去時の防御層に該当するため、本シナリオでは必須手順とせず、単体テスト領域および将来の実機器接続時シナリオ `ST-DEV-002` へ切り分ける。
 
 ---
 
@@ -48,12 +51,11 @@
 
 ### PASS 条件（すべて満たすこと）
 - [ ] 機器未接続時に左サイドバー「機器転送」が非表示であること（`CN-DEV-001`）。
-- [ ] 「ツール(_T)」→「機器転送画面へ移動」から開いた `DeviceSyncView` で未接続ガイダンスが表示され、再検出・`DeviceManagerDialog` 開閉でクラッシュしないこと（`CN-DEV-004`）。
-- [ ] 機器未接続時に `TransferSelectedButton` が無効化され、誤って転送処理が起動しないこと（`CN-DEV-010`）。
+- [ ] 「ツール(_T)」→「機器転送画面へ移動」クリック後、クラッシュなく自動でライブラリ画面（`ViewType.Albums`）へ復帰し、警告トースト「接続機器が切断されたため、ライブラリ画面へ戻りました」が表示されること（`CN-DEV-001`）。
 - [ ] 実行中の NLog `ERROR` および XAML `BindingError` が 0 件であること（未接続検出に伴う `INFO` / `WARN` は許容）。
 
 ### FAIL / BLOCKED / SKIP 判定基準
-- **FAIL**: 未接続なのに転送ボタンが有効でクリックすると例外が発生する、`DeviceSyncView` や `DeviceManagerDialog` でクラッシュする、または想定外の `ERROR` / `BindingError` が発生した場合。
+- **FAIL**: 未接続環境なのに左サイドバー「機器転送」が表示されている、「ツール(_T)」→「機器転送画面へ移動」後に約 12 秒待機しても `ViewType.Albums` へ自動復帰せず `DeviceSyncView` に滞留する、警告トーストが表示されない、クラッシュする、または想定外の `ERROR` / `BindingError` が発生した場合。
 - **SKIP / BLOCKED**: テスト実行 PC に転送対象の実 USB/MTP 機器が常時接続されており未接続状態を再現できない場合（誤 `FAIL` とせず `SKIP` または `BLOCKED` として備考に環境状況を記録）。
 
 ---
@@ -61,7 +63,8 @@
 ## 5. 備考・気づき記録ガイド（Observations / Notes）
 
 合否が `PASS` であっても、実行中に以下のような観察事項があれば必ず `results.json` の `observations` / `notes` へ記録すること：
-- 未接続ガイダンスと `TransferDisabledHintTextBlock` の視認性・日本語文言の統一感（英語ラベル `CONNECTED DEVICE:` / `TRANSFER SELECTED` との混在含む）（`category: "ui_ux"`）
-- 「↻ 機器を再検出」押下時の探索レスポンス体感（`category: "performance"`）
-- サイドバー非表示時に「ツール」メニューからは遷移可能である仕様の妥当性確認（`category: "spec_question"`）
+- 「ツール(_T)」→「機器転送画面へ移動」押下から自動復帰までの待機時間（即時か最大約 10 秒のフォールバック待ちか）（`category: "performance"`）
+- 一時的に `DeviceSyncView` が表示されてから自動復帰する際の画面遷移・ちらつき体感（`category: "ui_ux"`）
+- 最初から未接続の状態で開いた場合でも警告トーストに「切断されたため」と表示される文言の妥当性（`category: "ui_ux"` / `"spec_question"`）
+- サイドバー非表示時に「ツール」メニューから遷移可能（後に自動復帰）である仕様の妥当性確認（`category: "spec_question"`）
 - 将来的な実機器接続シナリオ `ST-DEV-002` 追加時の前提環境メモ（`category: "test_infra"`）

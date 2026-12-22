@@ -48,7 +48,7 @@
 | `ST-LYR-003` | LYR | LRC 自動生成の初回利用ガイドライン承諾ガード | `CN-LYR-011`, `CN-LYR-012` | P2 | Active | [ST-LYR-003_lrc_generator_guideline_guard.md](scenarios/LYR/ST-LYR-003_lrc_generator_guideline_guard.md) |
 | `ST-STAT-002` | STAT | リスニング統計の確認付き全リセットと他データ非破壊 | `CN-STAT-009`, `CN-STAT-INV-002` | P2 | Active | [ST-STAT-002_stats_reset_confirmation_and_safety.md](scenarios/STAT/ST-STAT-002_stats_reset_confirmation_and_safety.md) |
 | `ST-SET-003` | SET | オーディオ出力モード／デバイス設定変更とデータ保存先移行ダイアログ | `CN-PLY-007`, `CN-SET-003`, `CN-SET-005`, `CN-SET-008` | P2 | Active | [ST-SET-003_audio_output_and_data_migration_dialog.md](scenarios/SET/ST-SET-003_audio_output_and_data_migration_dialog.md) |
-| `ST-DEV-001` | DEV | 機器転送画面の未接続時安全表示（※実機器接続時は `ST-DEV-002` として任意拡張） | `CN-DEV-001`, `CN-DEV-004`, `CN-DEV-010` | P2 | Active | [ST-DEV-001_device_sync_disconnected_safety.md](scenarios/DEV/ST-DEV-001_device_sync_disconnected_safety.md) |
+| `ST-DEV-001` | DEV | 機器未接続時の非表示・自動リダイレクト安全確認（※実機器接続時は `ST-DEV-002` として任意拡張） | `CN-DEV-001` | P2 | Active | [ST-DEV-001_device_sync_disconnected_safety.md](scenarios/DEV/ST-DEV-001_device_sync_disconnected_safety.md) |
 
 ---
 
