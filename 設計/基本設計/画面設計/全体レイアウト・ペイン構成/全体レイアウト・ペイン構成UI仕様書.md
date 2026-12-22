@@ -28,7 +28,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 +----+-----------------------------------------------------------------------------------------------------+
 | Playing | 1,234 曲 / 98 アルバム | EQ: Flat             | [Hi-Res] FLAC 96kHz/24bit | 📱 Walkman | MCP  | <- 下部ステータスバー (24px)
 +----------------------------------------------------------------------------------------------------------+
-  ^ 左サイドバー (50px / 展開時 200px, ZIndex=10)                              ※右端に再生キューオーバーレイ (360px, ZIndex=30)
+  ^ 左サイドバー (50px / 展開時 200px, ZIndex=10)        ※Row 1..2 右端に再生キューオーバーレイ (360px, ZIndex=30)
 
 【右側情報パネル開状態（IsRightPanelOpen=True）：最大化表示 vs コンパクト表示】
 ┌─ 最大化表示モード（IsAlbumViewMaximized=True / 初期）────────┐ ┌─ コンパクト表示モード（IsAlbumViewMaximized=False）───────┐
@@ -50,12 +50,13 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **配置位置**: アプリケーションのルートウィンドウ（`MainWindow`、初期サイズ `1000×650` DIP、`WindowStartupLocation="CenterScreen"`、`Topmost` は `IsAlwaysOnTop` と連動）。
 - **ルート 3 行構成**:
   - `Row 0 (Auto)`: カスタムタイトルバー `TitleBarView`（高さ `36px`、`WindowChrome.CaptionHeight="36"`、`ResizeBorderThickness="6"`）。
-  - `Row 1 (*)`: メインクライアント領域（左サイドバー `Panel.ZIndex="10"`、本文ルート `MainWorkspaceRootGrid`、右端再生キューホスト 幅 `360px`・`Panel.ZIndex="30"`、フォーカスモード解除フロートボタン `Panel.ZIndex="40"`、右下トースト通知オーバーレイ `Panel.ZIndex="60"`）。
+  - `Row 1 (*)`: メインクライアント領域（左サイドバー `Panel.ZIndex="10"`、本文ルート `MainWorkspaceRootGrid`、フォーカスモード解除フロートボタン `Panel.ZIndex="40"`、右下トースト通知オーバーレイ `Panel.ZIndex="60"`）。
   - `Row 2 (Auto)`: IDE 風下部ステータスバー `StatusBarView`（高さ `24px`、`IsStatusBarVisible` で表示切替）。
   - ルート全域（`Row 0..2`, `Panel.ZIndex="100"`）に `CommandPaletteOverlayView` を配置する。
 - **本文ルート（`MainWorkspaceRootGrid`）**:
   - 左余白は `IsSidebarPinned`（`SidebarDisplayMode.PinnedExpanded` 時のみ `true`）に応じて `50px` / `200px` を切り替える。
   - 3 行構成：`Row 0 (Auto)` 上部コンパクトプレイヤー（通常高 `60px`／右パネル開時 `0px`）、`Row 1 (*)` メインコンテンツペイン `MainContentPaneGrid`、`Row 2 (Auto)` 下部スペクトラムドロワー `SpectrumAnalyzerDrawerView`（ハンドル `22px`＋展開時 `140px`）。
+  - 右端再生キューホスト `PlayQueueSidePanelHost`（幅 `360px`, `HorizontalAlignment="Right"`, `ClipToBounds="True"`, `Panel.ZIndex="30"`）は `MainWorkspaceRootGrid` 内の `Row 1..2`（`Grid.Row="1" Grid.RowSpan="2"`）に配置し、通常表示時は上部コンパクトプレイヤー（高さ `60px`）の下から、右パネル開時は Top Bar 高 `0px` のため全高オーバーレイで表示する。
   - 共通タブ背景レイヤー（`WorkspaceBackgroundBase` および `TabBackgroundLayer`）は `Row 1..2`（`Grid.RowSpan="2"`, `Panel.ZIndex="0"`）へ配置し、`MainContentPaneGrid` 側のみ半透明オーバーレイ `TabBackgroundOverlay`（`Opacity="0.45"`）を重ねて中央ペインと下部スペクトラムの背景を連続表示する。
 - **中央 3 列と右側情報パネル（`MainContentPaneGrid`）**:
   - `Column 0 (1*, MinWidth="200")`: 左ワークスペース `LeftPaneGrid`（`Row 0` パンくずリスト `BreadcrumbBarView` 高 `28px`、`Row 2` `CachedViewHost`、`Row 0..2` 読込中オーバーレイ）。

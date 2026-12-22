@@ -1812,11 +1812,17 @@
 
         <!-- Full-Width Bottom Spectrum Analyzer Strip (3-Pane Instrument Drawer) -->
         <views:SpectrumAnalyzerDrawerView Grid.Row="2" Panel.ZIndex="1"/>
-        </Grid>
 
-        <!-- Right Slideout Panel: Play Queue (Overlay) -->
-        <Grid HorizontalAlignment="Right" Width="360" ClipToBounds="True" Panel.ZIndex="30">
+        <!-- Right Slideout Panel: Play Queue (Overlay below Top Bar) -->
+        <Grid x:Name="PlayQueueSidePanelHost"
+              Grid.Row="1"
+              Grid.RowSpan="2"
+              HorizontalAlignment="Right"
+              Width="360"
+              ClipToBounds="True"
+              Panel.ZIndex="30">
             <views:PlayQueueSidePanel HorizontalAlignment="Right"/>
+        </Grid>
         </Grid>
 
         <!-- Zen Mode Floating Exit Button (Visible only when IsZenMode == true) -->

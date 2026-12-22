@@ -624,6 +624,74 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// MainWindow.xaml の PlayQueueSidePanelHost が MainWorkspaceRootGrid 内の Grid.Row="1" Grid.RowSpan="2"
+    /// （トップバーの下）へ配置され、ZIndex・幅・クリッピング・ToastOverlayHost / ZenModeExitButton との重なり順が
+    /// 仕様通り定義されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_再生キューパネル配置_MainWorkspaceRootGrid内のRow1からRow2に配置されトップバーと分離されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
+
+        // Act
+        var workspaceRootGrid = Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainWorkspaceRootGrid", StringComparison.Ordinal));
+        var playQueueHost = Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "PlayQueueSidePanelHost", StringComparison.Ordinal));
+        var playQueuePanel = Enumerable.Single(playQueueHost.Elements(viewsNs + "PlayQueueSidePanel"));
+        var spectrumDrawer = Enumerable.Single(sut.Descendants(viewsNs + "SpectrumAnalyzerDrawerView"));
+        var topBarGrid = Enumerable.Single(
+            workspaceRootGrid.Elements(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute("Grid.Row"), "0", StringComparison.Ordinal));
+        var toastOverlayHost = Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ToastOverlayHost", StringComparison.Ordinal));
+        var zenModeExitButton = Enumerable.Single(
+            sut.Descendants(wpfn + "Button"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ZenModeExitButton", StringComparison.Ordinal));
+        var toastOpenMargins = toastOverlayHost.Descendants(wpfn + "MultiDataTrigger")
+            .Where(t => t.Descendants(wpfn + "Condition").Any(c =>
+                string.Equals((string?)c.Attribute("Binding"), "{Binding IsPlayQueuePanelOpen}", StringComparison.Ordinal)
+                && string.Equals((string?)c.Attribute("Value"), "True", StringComparison.Ordinal)))
+            .Select(t => (string?)t.Elements(wpfn + "Setter")
+                .Single(s => string.Equals((string?)s.Attribute("Property"), "Margin", StringComparison.Ordinal))
+                .Attribute("Value"))
+            .ToList();
+
+        // Assert
+        Assert.Same(workspaceRootGrid, playQueueHost.Parent);
+        Assert.Equal("1", (string?)playQueueHost.Attribute("Grid.Row"));
+        Assert.Equal("2", (string?)playQueueHost.Attribute("Grid.RowSpan"));
+        Assert.Equal("Right", (string?)playQueueHost.Attribute("HorizontalAlignment"));
+        Assert.Equal("360", (string?)playQueueHost.Attribute("Width"));
+        Assert.Equal("True", (string?)playQueueHost.Attribute("ClipToBounds"));
+        Assert.Equal("30", (string?)playQueueHost.Attribute("Panel.ZIndex"));
+        Assert.Equal("Right", (string?)playQueuePanel.Attribute("HorizontalAlignment"));
+
+        Assert.Equal("0", (string?)topBarGrid.Attribute("Grid.Row"));
+        Assert.Same(workspaceRootGrid, spectrumDrawer.Parent);
+        Assert.Equal("2", (string?)spectrumDrawer.Attribute("Grid.Row"));
+        Assert.Equal("1", (string?)spectrumDrawer.Attribute("Panel.ZIndex"));
+
+        Assert.NotSame(workspaceRootGrid, toastOverlayHost.Parent);
+        Assert.Equal("60", (string?)toastOverlayHost.Attribute("Panel.ZIndex"));
+        Assert.Contains("0,0,376,32", toastOpenMargins);
+        Assert.Contains("0,0,376,172", toastOpenMargins);
+
+        Assert.NotSame(workspaceRootGrid, zenModeExitButton.Parent);
+        Assert.Equal("40", (string?)zenModeExitButton.Attribute("Panel.ZIndex"));
+    }
+
+    /// <summary>
     /// Zen Mode 中にコマンドパレットを開いて Esc を押した場合はまずコマンドパレットのみが閉じて Zen Mode は維持され、
     /// 次の Esc で Zen Mode が解除されること、および IME 変換中やモーダル／メニュー表示中の Esc で誤解除されないことを検証します
     /// </summary>
