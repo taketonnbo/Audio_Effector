@@ -34,7 +34,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-- **配置位置**: `MainWindow` クライアント領域右端ホスト（幅 `360px`, `HorizontalAlignment="Right"`, `Panel.ZIndex="30"`）。格納時は `TranslateTransform.X="380"` かつ `Visibility="Collapsed"`, `IsHitTestVisible="False"`。
+- **配置位置**: `MainWindow` の `MainWorkspaceRootGrid` 内 `Grid.Row="1" Grid.RowSpan="2"` 右端ホスト（`PlayQueueSidePanelHost`、幅 `360px`, `HorizontalAlignment="Right"`, `ClipToBounds="True"`, `Panel.ZIndex="30"`）。通常表示時（`IsRightPanelOpen == False`）は上部コンパクトプレイヤー（高さ `60px`）の下からオーバーレイ表示され、右パネル開時（`IsRightPanelOpen == True`, Top Bar 高 `0px`）は全高オーバーレイとなる。格納時は `TranslateTransform.X="380"` かつ `Visibility="Collapsed"`, `IsHitTestVisible="False"`。
 - **レイアウト構造（3 行 `Grid`, 幅 `360px`, 左枠線 `1px`）**:
   - `Row 0 (Auto)`: ヘッダー（`Padding="14,10"`, 下部 `1px` 境界線）。左にアイコン＋「再生キュー」、右に現在タブ全クリアのゴミ箱ボタン（`28×28px`）と閉じるボタン（`28×28px`）。
   - `Row 1 (Auto)`: 2 等分タブバー（高さ `36px`, 下部 `1px` 境界線）：タブ 0「`再生リスト ({TotalPlayQueueCount})`」（予約キュー件数＋未補充バックログを含む実残り総曲数）、タブ 1「`履歴 ({PlayHistory.Count})`」。
