@@ -965,7 +965,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
 
         var availableTagSet = new HashSet<string>(
             summaries.Select(s => s.TagName),
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.Ordinal);
 
         for (int i = SelectedTags.Count - 1; i >= 0; i--)
         {
@@ -1132,7 +1132,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     {
         for (int i = 0; i < SelectedTags.Count; i++)
         {
-            if (string.Equals(SelectedTags[i], tagName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(SelectedTags[i], tagName, StringComparison.Ordinal))
             {
                 return i;
             }

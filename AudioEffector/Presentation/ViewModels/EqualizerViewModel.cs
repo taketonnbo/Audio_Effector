@@ -1903,7 +1903,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     {
         AppSettings settings = await _settingsService.LoadSettingsAsync();
 
-        var knownTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var knownTags = new HashSet<string>(StringComparer.Ordinal);
         if (_smartTagsService != null)
         {
             try
