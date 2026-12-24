@@ -51,7 +51,7 @@
   - 「▶ すべて再生」（`PrimaryButtonStyle`, `PlayAllCommand`）および「シャッフル」（`SecondaryButtonStyle`, `ShufflePlayCommand`）。
   - 検索ボックス（`SearchKeyword` へ即時バインド、空文字時はプレースホルダーを表示しクリア `✕` ボタンを非表示）。
   - ソート基準 `ComboBox`（タイトル／アーティスト／アルバム／時間／形式／ジャンル）および昇降順切替ボタン（`▲` / `▼`）。
-  - 件数・総時間サマリー（`SummaryText`）。
+  - 件数・総時間サマリー（`SummaryText`）。合計再生時間の表記は `TrackDisplayFormatter.FormatTotalDuration` に従い、0 秒以下は `0 分`、0 秒超〜1 分未満は `1分未満`、1 分以上〜1 時間未満は `{0} 分`（四捨五入整数分）、1 時間以上は `{0:F1} 時間` で表示する。
 - **固定カラムヘッダー**:
   - `#`・`★` は非ソート見出し（`ColumnHeaderTextStyle`）。
   - `タイトル`・`アーティスト`・`アルバム`・`時間`・`形式`・`ジャンル` の 6 列はクリック可能な `SortableColumnHeaderButtonStyle` ボタンとし、選択中の列見出しと昇降順矢印（`▲` / `▼`）を `NeonCyanBrush` で強調する。
