@@ -64,6 +64,7 @@
   - **Selected（`IsChecked == true`）**: `StateOverlay` へ `StateSelectedOverlayBrush` を重ね掛け、左端 `4px` 縦バー `NeonCyanBrush`（`Opacity="1"`）、文字・アイコン `NeonCyanBrush`。なお「アルバム」項目は `IsAlbumsSectionActive`（`OneWay`）へバインドし、`ViewType.Albums` と `ViewType.AlbumDetail` の双方で選択状態を維持する。
   - **Pressed**: `StateOverlay` へ `StatePressedOverlayBrush` を重ね掛け（押下フィードバックを最優先）。
   - **ToolTip**: `DisplayMode == PinnedCollapsed` のときのみ `ToolTipService.IsEnabled="True"` とし、各項目名を表示する。
+  - **UIA アクセシビリティ（`AutomationProperties.Name`）**: 折りたたみ時・展開時のいずれの表示モードでも UI Automation ツリー上で画面名を一意に識別できるよう、全 10 個のナビゲーション `RadioButton`（「すべての曲」「アルバム」「アーティスト」「フォルダ」「お気に入り」「プレイリスト」「最近再生した曲」「リスニング統計」「イコライザー」「機器転送」）および下部「設定」ボタン（`SettingsSidebarButton`）へ対応する日本語の `AutomationProperties.Name` を常時設定する。
 
 ## 6. インタラクション
 
