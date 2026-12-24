@@ -1777,6 +1777,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             LoadDefaultImages();
             NowPlayingImage = _defaultNowPlayingImage;
+            MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
 
             Folder = Library != null
                 ? new FolderViewModel(_settingsService, Library, fileSystemService: _fileSystemService)
@@ -1991,8 +1992,8 @@ namespace AudioEffector.Presentation.ViewModels
         {
             try
             {
-                // Load Now Playing Default
-                var uriNowPlaying = new Uri("pack://application:,,,/Assets/Images/default_now_playing_bg.png");
+                // Load Now Playing Default (explicit component URI so it resolves even when Application.ResourceAssembly is unset in tests)
+                var uriNowPlaying = new Uri("pack://application:,,,/AudioEffector;component/Assets/Images/default_now_playing_bg.png", UriKind.Absolute);
                 var bitmapNowPlaying = new BitmapImage();
                 bitmapNowPlaying.BeginInit();
                 bitmapNowPlaying.UriSource = uriNowPlaying;
@@ -2294,16 +2295,22 @@ namespace AudioEffector.Presentation.ViewModels
         public bool HasTabBackgroundBlur => _isTabBackgroundVisible && _currentTabBackgroundBlurRadius > 0.01;
 
         /// <summary>
-        /// ミニプレイヤー表示用の現在再生中トラックの実アルバムアート画像を取得または設定します（未再生・未設定時は null）
+        /// 既定の再生中アルバムアート画像（凍結済み）を取得します
+        /// </summary>
+        internal BitmapImage? DefaultNowPlayingImage => _defaultNowPlayingImage;
+
+        /// <summary>
+        /// ミニプレイヤー表示用の現在再生中トラックのアルバムアート画像を取得または設定します（未再生・未設定時は凍結済みの既定アートワークを返します）
         /// </summary>
         public BitmapImage? MiniPlayerAlbumArtImage
         {
-            get => _miniPlayerAlbumArtImage;
+            get => _miniPlayerAlbumArtImage ?? _defaultNowPlayingImage;
             set
             {
-                if (!ReferenceEquals(_miniPlayerAlbumArtImage, value))
+                var normalized = value ?? _defaultNowPlayingImage;
+                if (!ReferenceEquals(_miniPlayerAlbumArtImage, normalized))
                 {
-                    _miniPlayerAlbumArtImage = value;
+                    _miniPlayerAlbumArtImage = normalized;
                     OnPropertyChanged();
                 }
             }
@@ -3337,7 +3344,7 @@ namespace AudioEffector.Presentation.ViewModels
                     }
 
                     NowPlayingImage = _defaultNowPlayingImage;
-                    MiniPlayerAlbumArtImage = null;
+                    MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
                 });
                 return;
             }
@@ -3383,7 +3390,7 @@ namespace AudioEffector.Presentation.ViewModels
                     }
 
                     NowPlayingImage = _defaultNowPlayingImage;
-                    MiniPlayerAlbumArtImage = null;
+                    MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
                     ApplyDefaultSpectrumBrushes();
                 });
             }
@@ -3474,7 +3481,7 @@ namespace AudioEffector.Presentation.ViewModels
 
                             // 画像デコード中断 (COMException E_ABORT) 等の例外を安全に無視・フォールバック
                             NowPlayingImage = _defaultNowPlayingImage;
-                            MiniPlayerAlbumArtImage = null;
+                            MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
                         }
                     });
                 }
@@ -3490,7 +3497,7 @@ namespace AudioEffector.Presentation.ViewModels
                         try
                         {
                             NowPlayingImage = _defaultNowPlayingImage;
-                            MiniPlayerAlbumArtImage = null;
+                            MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
 
                             // Border: Brighter (Lower Saturation), 100% Opacity
                             var borderColor = Color.FromRgb(204, 249, 255);
@@ -3521,7 +3528,7 @@ namespace AudioEffector.Presentation.ViewModels
                     }
 
                     NowPlayingImage = _defaultNowPlayingImage;
-                    MiniPlayerAlbumArtImage = null;
+                    MiniPlayerAlbumArtImage = _defaultNowPlayingImage;
                     ApplyDefaultSpectrumBrushes();
                 });
             }
