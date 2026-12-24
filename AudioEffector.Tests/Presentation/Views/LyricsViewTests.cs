@@ -568,4 +568,177 @@ public sealed class LyricsViewTests
             });
         });
     }
+
+    /// <summary>
+    /// 60 行同期歌詞の読み込み・仮想化スクロール（リサイクル）・再読み込み・曲切替・コンパクトモード切替・DataContext 解除・ビジュアルツリー着脱の全経路で XAML BindingError が 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void LyricsView_読み込み再読み込み曲切替コンパクト切替および着脱時_BindingErrorが0件であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var trackLong = CreateSampleTrack(@"C:\Music\long_synced.flac");
+            var trackShort = CreateSampleTrack(@"C:\Music\short_synced.flac");
+            var trackEmpty = CreateSampleTrack(@"C:\Music\empty_synced.flac");
+            var audioMock = new Mock<IAudioService>();
+            audioMock.Setup(a => a.TotalTime).Returns(TimeSpan.FromSeconds(400));
+            var eventBus = new InMemoryEventBus();
+            var provider = new FixedLyricsProviderStub(track =>
+            {
+                if (track.FilePath == trackLong.FilePath)
+                {
+                    return CreateMultiLineSyncedDocument(60);
+                }
+
+                if (track.FilePath == trackShort.FilePath)
+                {
+                    return CreateSampleSyncedDocument();
+                }
+
+                return null;
+            });
+            var appService = new LyricsApplicationService(provider, eventBus);
+            using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
+
+            // コンストラクタ（InitializeComponent）中の BindingError も捕捉できるよう生成前に監視を開始する
+            using var listener = new BindingErrorTraceListener();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var sut = new LyricsView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+
+            // Act & Assert
+            RunWithHostWindow(sut, host =>
+            {
+                var listBox = Assert.IsType<ListBox>(sut.FindName("LyricsListBox"));
+
+                // 1. 60 行同期歌詞読み込みと仮想化スクロールによるコンテナ生成・リサイクル
+                audioMock.Raise(a => a.TrackChanged += null, trackLong);
+                host.UpdateLayout();
+                Assert.Equal(Visibility.Visible, listBox.Visibility);
+
+                vm.UpdatePlaybackPosition(TimeSpan.FromSeconds(152));
+                host.UpdateLayout();
+                vm.UpdatePlaybackPosition(TimeSpan.FromSeconds(282));
+                host.UpdateLayout();
+                vm.UpdatePlaybackPosition(TimeSpan.FromSeconds(12));
+                host.UpdateLayout();
+
+                // 2. 再読み込み（Items.Clear -> 再構築による仮想化コンテナ破棄・再生成）
+                vm.ReloadLyrics();
+                host.UpdateLayout();
+
+                // 3. コンパクトモード切替（通常 -> コンパクト -> 通常）
+                sut.IsCompactMode = true;
+                host.UpdateLayout();
+                vm.UpdatePlaybackPosition(TimeSpan.FromSeconds(202));
+                host.UpdateLayout();
+                sut.IsCompactMode = false;
+                host.UpdateLayout();
+
+                // 4. 曲切替（60行 -> 5行 -> 歌詞なし -> 60行）
+                audioMock.Raise(a => a.TrackChanged += null, trackShort);
+                host.UpdateLayout();
+                audioMock.Raise(a => a.TrackChanged += null, trackEmpty);
+                host.UpdateLayout();
+                audioMock.Raise(a => a.TrackChanged += null, trackLong);
+                host.UpdateLayout();
+
+                // 5. DataContext 解除・再設定
+                sut.DataContext = null;
+                host.UpdateLayout();
+                sut.DataContext = vm;
+                host.UpdateLayout();
+
+                // 6. ビジュアルツリー着脱・再アタッチ
+                host.Content = null;
+                host.UpdateLayout();
+                host.Content = sut;
+                host.UpdateLayout();
+
+                Assert.False(
+                    listener.HasErrors,
+                    $"LyricsView でバインディングエラーが検出されました ({listener.ErrorCount} 件): {string.Join("; ", listener.Errors)}");
+            });
+        });
+    }
+
+    /// <summary>
+    /// 通常モードとコンパクトモードを切り替えた際、BindingProxy 経由の DataTrigger によりヘッダー表示・外枠・非アクティブ行およびアクティブ行フォントサイズが正しく切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void LyricsView_コンパクトモード切替時_歌詞行とアクティブ行のフォントサイズおよびヘッダー状態が切り替わること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var track = CreateSampleTrack(@"C:\Music\compact_style.flac");
+            var audioMock = new Mock<IAudioService>();
+            audioMock.Setup(a => a.TotalTime).Returns(TimeSpan.FromSeconds(120));
+            var eventBus = new InMemoryEventBus();
+            var provider = new FixedLyricsProviderStub(_ => CreateSampleSyncedDocument());
+            var appService = new LyricsApplicationService(provider, eventBus);
+            using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
+
+            using var listener = new BindingErrorTraceListener();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var sut = new LyricsView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+
+            // Act & Assert
+            RunWithHostWindow(sut, host =>
+            {
+                audioMock.Raise(a => a.TrackChanged += null, track);
+                vm.UpdatePlaybackPosition(TimeSpan.FromSeconds(22));
+                host.UpdateLayout();
+
+                var outerBorder = Assert.IsType<Border>(sut.FindName("OuterContainerBorder"));
+                var headerBorder = Assert.IsType<Border>(sut.FindName("LyricsHeaderBorder"));
+                var lineTexts = FindVisualChildren<TextBlock>(sut)
+                    .Where(tb => tb.Name == "LyricLineText")
+                    .ToArray();
+                Assert.True(lineTexts.Length >= 4);
+
+                TextBlock inactiveLine = lineTexts.First(tb => tb.DataContext is LyricLineItemViewModel { IsActive: false, IsInstrumental: false });
+                TextBlock activeLine = lineTexts.First(tb => tb.DataContext is LyricLineItemViewModel { IsActive: true });
+                TextBlock instrumentalLine = lineTexts.First(tb => tb.DataContext is LyricLineItemViewModel { IsInstrumental: true });
+
+                // 通常モード
+                Assert.Equal(Visibility.Visible, headerBorder.Visibility);
+                Assert.Equal(new Thickness(0, 1, 0, 0), outerBorder.BorderThickness);
+                Assert.Equal(13.0, inactiveLine.FontSize);
+                Assert.Equal(14.0, activeLine.FontSize);
+                Assert.Equal(FontWeights.SemiBold, activeLine.FontWeight);
+                Assert.Equal(11.0, instrumentalLine.FontSize);
+                Assert.Equal("• • •", instrumentalLine.Text);
+
+                // コンパクトモード
+                sut.IsCompactMode = true;
+                host.UpdateLayout();
+
+                Assert.Equal(Visibility.Collapsed, headerBorder.Visibility);
+                Assert.Equal(new Thickness(0), outerBorder.BorderThickness);
+                Assert.Equal(11.0, inactiveLine.FontSize);
+                Assert.Equal(13.0, activeLine.FontSize);
+                Assert.Equal(FontWeights.SemiBold, activeLine.FontWeight);
+                Assert.Equal(11.0, instrumentalLine.FontSize);
+                Assert.Equal("• • •", instrumentalLine.Text);
+
+                // 通常モードへ復帰
+                sut.IsCompactMode = false;
+                host.UpdateLayout();
+
+                Assert.Equal(Visibility.Visible, headerBorder.Visibility);
+                Assert.Equal(new Thickness(0, 1, 0, 0), outerBorder.BorderThickness);
+                Assert.Equal(13.0, inactiveLine.FontSize);
+                Assert.Equal(14.0, activeLine.FontSize);
+
+                Assert.False(
+                    listener.HasErrors,
+                    $"LyricsView コンパクトモード切替時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            });
+        });
+    }
 }
