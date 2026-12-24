@@ -456,6 +456,75 @@ public sealed class MainViewModelDeviceDetectionTests
         Assert.Contains("接続が解除されました", scope.ToastService.Calls[3].Message);
     }
 
+    /// <summary>
+    /// 機器接続状態（IsDeviceConnected）の変化に応じて SwitchToDeviceSyncCommand・SwitchViewCommand・コマンドパレット候補が
+    /// 即時連動し、未接続時は誤遷移を防ぎ、切断時は自動退避安全機構が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SwitchToDeviceSyncCommand_機器接続状態変化時_CanExecuteとCanExecuteChangedおよびSwitchViewCommandが連動すること()
+    {
+        // Arrange
+        using var scope = new IsolatedMainViewModelScope();
+        using var sut = new MainViewModel();
+        bool isConnected = false;
+        string signature = string.Empty;
+        sut.DeviceConnectionProbeOverride = () => isConnected;
+        sut.DeviceSignatureProbeOverride = () => signature;
+
+        int switchToDeviceSyncChangedCount = 0;
+        int switchViewChangedCount = 0;
+        sut.SwitchToDeviceSyncCommand.CanExecuteChanged += (_, _) => switchToDeviceSyncChangedCount++;
+        sut.SwitchViewCommand.CanExecuteChanged += (_, _) => switchViewChangedCount++;
+
+        // Assert: 未接続初期状態
+        Assert.False(sut.IsDeviceConnected);
+        Assert.False(sut.SwitchToDeviceSyncCommand.CanExecute(null));
+        Assert.False(sut.SwitchViewCommand.CanExecute(ViewType.DeviceSync));
+        Assert.True(sut.SwitchViewCommand.CanExecute(ViewType.Albums));
+
+        sut.CommandPalette.Open(CommandPaletteMode.Command);
+        Assert.DoesNotContain(sut.CommandPalette.Results, item => item.Id == "cmd:nav-device-sync");
+
+        // Act: 未接続時に SwitchViewCommand で DeviceSync 遷移を試みても無視されること
+        sut.SwitchViewCommand.Execute(ViewType.DeviceSync);
+        Assert.Equal(ViewType.Albums, sut.CurrentViewType);
+
+        // Act 1: 機器接続検知
+        isConnected = true;
+        signature = @"fs:E:\";
+        await sut.CheckConnectedDevicesAsync();
+
+        // Assert 1: 活性化・イベント発火・コマンドパレット出現・遷移可能
+        Assert.True(sut.IsDeviceConnected);
+        Assert.Equal(1, switchToDeviceSyncChangedCount);
+        Assert.Equal(1, switchViewChangedCount);
+        Assert.True(sut.SwitchToDeviceSyncCommand.CanExecute(null));
+        Assert.True(sut.SwitchViewCommand.CanExecute(ViewType.DeviceSync));
+
+        sut.CommandPalette.RefreshImmediate();
+        Assert.Contains(sut.CommandPalette.Results, item => item.Id == "cmd:nav-device-sync");
+
+        sut.SwitchToDeviceSyncCommand.Execute(null);
+        Assert.Equal(ViewType.DeviceSync, sut.CurrentViewType);
+
+        // Act 2: 機器切断検知
+        isConnected = false;
+        signature = string.Empty;
+        await sut.CheckConnectedDevicesAsync();
+
+        // Assert 2: 非活性化復帰・イベント発火・コマンドパレット非表示・自動退避維持
+        Assert.False(sut.IsDeviceConnected);
+        Assert.Equal(2, switchToDeviceSyncChangedCount);
+        Assert.Equal(2, switchViewChangedCount);
+        Assert.False(sut.SwitchToDeviceSyncCommand.CanExecute(null));
+        Assert.False(sut.SwitchViewCommand.CanExecute(ViewType.DeviceSync));
+        Assert.Equal(ViewType.Albums, sut.CurrentViewType);
+
+        sut.CommandPalette.RefreshImmediate();
+        Assert.DoesNotContain(sut.CommandPalette.Results, item => item.Id == "cmd:nav-device-sync");
+        Assert.Contains(scope.ToastService.Calls, c => c.Type == ToastType.Warning && c.Message.Contains("ライブラリ画面へ戻りました"));
+    }
+
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutMs)
     {
         var sw = Stopwatch.StartNew();
