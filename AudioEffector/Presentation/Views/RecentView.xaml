@@ -108,6 +108,7 @@
         <Border Grid.Row="1"
                 Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
+                Padding="2,0"
                 Height="30">
             <Grid x:Name="ColumnHeaderGrid">
                 <Grid.ColumnDefinitions>
@@ -118,7 +119,7 @@
                     <ColumnDefinition Width="2.5*"/>
                     <ColumnDefinition Width="1.6*"/>
                     <ColumnDefinition Width="1.6*"/>
-                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition Width="80"/>
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="2" Text="再生日時" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
@@ -126,7 +127,7 @@
                 <TextBlock Grid.Column="4" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
                 <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
                 <TextBlock Grid.Column="6" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="7" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,12,0"/>
+                <TextBlock Grid.Column="7" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,28,0"/>
             </Grid>
         </Border>
 
@@ -193,7 +194,7 @@
                                 <ColumnDefinition Width="2.5*"/>
                                 <ColumnDefinition Width="1.6*"/>
                                 <ColumnDefinition Width="1.6*"/>
-                                <ColumnDefinition Width="64"/>
+                                <ColumnDefinition Width="80"/>
                             </Grid.ColumnDefinitions>
 
                             <!-- Left 3px Accent Bar -->
@@ -298,7 +299,7 @@
                                        FontSize="11"
                                        HorizontalAlignment="Right"
                                        VerticalAlignment="Center"
-                                       Margin="4,0,12,0"/>
+                                       Margin="4,0,28,0"/>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
