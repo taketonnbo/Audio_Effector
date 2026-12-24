@@ -2105,6 +2105,9 @@ public sealed class MainWindowTests
             tb => string.Equals((string?)tb.Attribute("Text"), "{Binding TotalPlayQueueCount, StringFormat=' ({0})'}", StringComparison.Ordinal));
         Assert.Contains(
             sidePanelDoc.Descendants(wpfn + "TextBlock"),
+            tb => string.Equals((string?)tb.Attribute("Text"), "{Binding RemainingUserQueueCount, StringFormat=' ({0})'}", StringComparison.Ordinal));
+        Assert.Contains(
+            sidePanelDoc.Descendants(wpfn + "TextBlock"),
             tb => string.Equals((string?)tb.Attribute("Text"), "{Binding RemainingAlbumQueueCount, StringFormat='{}残り {0} 曲'}", StringComparison.Ordinal));
         Assert.Contains(
             miniPlayerDoc.Descendants(wpfn + "TextBlock"),
