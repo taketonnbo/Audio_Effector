@@ -4,12 +4,16 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              x:Name="LyricsViewRoot"
              d:DesignHeight="360" d:DesignWidth="420"
              d:DataContext="{d:DesignInstance vm:LyricsViewModel}">
     <UserControl.Resources>
+        <!-- 仮想化コンテナ着脱・リサイクル時の親参照切断による BindingError 防止用プロキシ (#1203) -->
+        <controls:BindingProxy x:Key="LyricsViewProxy"/>
+
         <!-- フローティング「現在の再生行へ戻る」ピルボタン（DropShadowEffect 不使用） -->
         <Style x:Key="LyricsFloatingResumeButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
@@ -73,7 +77,7 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="0,1,0,0"/>
                 <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                    <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                         <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
                         <Setter Property="BorderThickness" Value="0"/>
                     </DataTrigger>
@@ -99,7 +103,7 @@
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Visible"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                            <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                             </DataTrigger>
                         </Style.Triggers>
@@ -247,7 +251,7 @@
                                         <Setter Property="Cursor" Value="Arrow"/>
                                         <Setter Property="ToolTip" Value="{x:Null}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                            <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                                 <Setter Property="Margin" Value="12,2"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSeekable}" Value="True">
@@ -287,7 +291,7 @@
                                             <Style TargetType="Grid">
                                                 <Setter Property="Margin" Value="12,8"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                                    <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                                         <Setter Property="Margin" Value="8,4"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsInstrumental}" Value="True">
@@ -333,7 +337,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
                                                         <!-- コンパクトモード基準フォントサイズ -->
-                                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                                             <Setter Property="FontSize" Value="11"/>
                                                         </DataTrigger>
                                                         <!-- 非同期（プレーン）歌詞は全行均一コントラスト -->
@@ -362,7 +366,7 @@
                                                         <MultiDataTrigger>
                                                             <MultiDataTrigger.Conditions>
                                                                 <Condition Binding="{Binding IsActive}" Value="True"/>
-                                                                <Condition Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True"/>
+                                                                <Condition Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True"/>
                                                             </MultiDataTrigger.Conditions>
                                                             <Setter Property="FontSize" Value="13"/>
                                                             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -418,7 +422,7 @@
                                 <Style TargetType="Path">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -437,7 +441,7 @@
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="FontSize" Value="11"/>
                                             <Setter Property="FontWeight" Value="Normal"/>
                                             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
@@ -458,7 +462,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -471,7 +475,7 @@
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -516,7 +520,7 @@
                                 <Style TargetType="Path">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -535,7 +539,7 @@
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="FontSize" Value="11"/>
                                             <Setter Property="FontWeight" Value="Normal"/>
                                             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
@@ -556,7 +560,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -594,7 +598,7 @@
                                 <Style TargetType="Path">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -613,7 +617,7 @@
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="FontSize" Value="11"/>
                                             <Setter Property="FontWeight" Value="Normal"/>
                                             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
@@ -634,7 +638,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -647,7 +651,7 @@
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                        <DataTrigger Binding="{Binding Data.IsCompactMode, Source={StaticResource LyricsViewProxy}}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
