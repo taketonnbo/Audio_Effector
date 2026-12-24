@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AudioEffector.Presentation.Controls;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -48,6 +49,11 @@ public partial class LyricsView : UserControl
     public LyricsView()
     {
         InitializeComponent();
+        if (Resources["LyricsViewProxy"] is BindingProxy lyricsViewProxy)
+        {
+            lyricsViewProxy.Data = this;
+        }
+
         DataContextChanged += OnDataContextChanged;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
