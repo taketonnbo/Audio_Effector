@@ -354,6 +354,46 @@ public sealed class TrackAlbumPlaylistItemViewModelTests
         Assert.DoesNotContain(nameof(AlbumItemViewModel.Tracks), notified);
     }
 
+    /// <summary>
+    /// <see cref="TrackDisplayFormatter.FormatTotalDuration"/> が負値・0 秒・1 分未満・1 分以上・1 時間以上の境界値を正しく整形し、
+    /// 小数点カンマ文化圏でもピリオド表記を維持することを検証します（#1201）。
+    /// </summary>
+    [Theory]
+    [InlineData(-1, "0 分")]
+    [InlineData(0, "0 分")]
+    [InlineData(0.001, "1分未満")]
+    [InlineData(1, "1分未満")]
+    [InlineData(11, "1分未満")]
+    [InlineData(59, "1分未満")]
+    [InlineData(59.9, "1分未満")]
+    [InlineData(60, "1 分")]
+    [InlineData(90, "2 分")]
+    [InlineData(3600, "1.0 時間")]
+    [InlineData(5400, "1.5 時間")]
+    public void TrackDisplayFormatter_FormatTotalDuration_境界値と文化圏に応じた表記を返すこと(double seconds, string expected)
+    {
+        // Arrange
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            var frCulture = CultureInfo.GetCultureInfo("fr-FR");
+            CultureInfo.CurrentCulture = frCulture;
+            CultureInfo.CurrentUICulture = frCulture;
+
+            // Act
+            string actual = TrackDisplayFormatter.FormatTotalDuration(TimeSpan.FromSeconds(seconds));
+
+            // Assert
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
     [Fact]
     public void PlayerControlViewModel_QueueおよびHistoryItems_共有TrackItemViewModelとコレクション変更に同期すること()
     {

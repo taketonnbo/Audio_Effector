@@ -729,4 +729,30 @@ public class FavoritesViewModelTests
         Assert.Empty(sut.FilteredTracks);
         Assert.True(sut.HasNoFavorites);
     }
+
+    /// <summary>
+    /// お気に入り一覧の合計再生時間の境界値（0 秒・1 分未満・1 分以上・1 時間以上）に応じたサマリー文字列が生成されることを検証します（#1201）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(0, "全 1 曲 (0 分)")]
+    [InlineData(1, "全 1 曲 (1分未満)")]
+    [InlineData(11, "全 1 曲 (1分未満)")]
+    [InlineData(59, "全 1 曲 (1分未満)")]
+    [InlineData(60, "全 1 曲 (1 分)")]
+    [InlineData(3600, "全 1 曲 (1.0 時間)")]
+    [InlineData(5400, "全 1 曲 (1.5 時間)")]
+    public void UpdateSummary_合計再生時間の境界値_期待どおりのサマリー文字列を返すこと(int seconds, string expected)
+    {
+        // Arrange
+        var track = CreateTrack("Boundary Fav", "Artist A", "Album 1", "Pop", seconds, @"C:\Music\fav_boundary.flac");
+        var (library, audioMock, _) = CreateTestContext([track], [track]);
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+
+        // Act
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(expected, sut.SummaryText);
+    }
 }
