@@ -21,7 +21,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_8s.wav`（再生時間 8 秒の正弦波 WAV）。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_30s.wav`（再生時間 30 秒の正弦波 WAV）。
 - **初期画面状態**: メインウィンドウ表示中、ミュート OFF であること。
 
 ---
@@ -34,7 +34,7 @@
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
 | 1 | タイトルバーの「表示(_V)」→「下部スペクトラムアナライザ」（`ViewSpectrumMenuItem`）をクリックしてスペクトラムドロワーを開く | 下部に `SPECTRUM ANALYZER` ドロワーが展開され、`BAR` / `M/S` / `SPEC` モード切替や `PEAK` / `dB` トグルが表示される | `ST-PLY-002_01_spectrum_opened.png` |
-| 2 | 「すべての曲」から `Long Sine 660Hz 8s` を再生開始（リピート ON にしておくと検証が安定）する | 再生中にスペクトラムアナライザの 660Hz 付近の周波数帯域バーがリアルタイムに立ち上がって描画される | `ST-PLY-002_02_spectrum_active.png` |
+| 2 | 「すべての曲」から `Long Sine 660Hz 30s` を再生開始（長時間の検証時はリピート ON を併用可）する | 再生中にスペクトラムアナライザの 660Hz 付近の周波数帯域バーがリアルタイムに立ち上がって描画される | `ST-PLY-002_02_spectrum_active.png` |
 | 3 | トップバー右側のミュートボタン（`ToggleMuteCommand`）をクリックしてミュート ON にする | ミュートアイコンが消音状態（斜線付きスピーカー）へ変化する一方、スペクトラムアナライザの波形・ピーク表示は消失せず独立して描画され続ける | `ST-PLY-002_03_muted_spectrum_independent.png` |
 | 4 | 再度ミュートボタンをクリックしてミュート解除し、左サイドバー「イコライザー」画面の出力ボリュームスライダーを操作する | ミュートアイコンが通常状態へ戻り、音量スライダーを下げてもスペクトラム表示が独立動作を維持する | `ST-PLY-002_04_unmuted_and_volume.png` |
 | 5 | スペクトラムドロワーの `M/S`・`SPEC`・`BAR` ボタンを順にクリックし、最後に「表示(_V)」→「下部スペクトラムアナライザ」でドロワーを閉じる | 各描画モードへエラーなく切り替わり、ドロワー格納後もレイアウトが崩れない | `ST-PLY-002_05_spectrum_modes_and_close.png` |
@@ -61,4 +61,4 @@
 - スペクトラム描画の滑らかさ・フレーム落ち感や CPU 負荷（`category: "performance"`）
 - ミュートアイコンや音量スライダーの視認性・ツールチップ有無（`category: "ui_ux"`）
 - ピーク周波数表示（`PeakFrequencyText`）と 660Hz 正弦波の一致度（`category: "spec_question"`）
-- 8 秒トラック再生中にリピート ON を使う手順の安定性（`category: "test_infra"`）
+- 30 秒トラック再生中の操作余裕と、必要に応じたリピート ON 併用の安定性（`category: "test_infra"`）

@@ -36,9 +36,9 @@
 | :---: | :--- | :--- | :--- |
 | 1 | 「すべての曲」の検索ボックスへ `桜` と入力する | 一覧が `桜と風 (Live & Acoustic)` のみに絞り込まれる | `ST-LIB-002_01_search_japanese.png` |
 | 2 | 検索クリアボタン（`✕`、ToolTip「検索をクリア」）をクリックし、カラムヘッダ「タイトル」および「昇順 / 降順を切り替え」ボタンをクリックする | 全曲が再表示され、タイトル昇順・降順へ即座に並び替わる | `ST-LIB-002_02_sort_toggled.png` |
-| 3 | `Long Sine 660Hz 8s` を右クリック →「お気に入りに追加」（または一覧の ★ アイコン）をクリックする | 該当行のお気に入りマーク（★）が有効状態へ変化する | `ST-LIB-002_03_favorite_added.png` |
-| 4 | 左サイドバーの「お気に入り」をクリックして `FavoritesView` を表示する | `Long Sine 660Hz 8s` がお気に入り一覧に表示される | `ST-LIB-002_04_favorites_view.png` |
-| 5 | `FavoritesView` 上で `Long Sine 660Hz 8s` のお気に入りを解除する | お気に入り一覧から即座に除外され、空状態表示へ戻る | `ST-LIB-002_05_favorite_removed.png` |
+| 3 | `Long Sine 660Hz 30s` を右クリック →「お気に入りに追加」（または一覧の ★ アイコン）をクリックする | 該当行のお気に入りマーク（★）が有効状態へ変化する | `ST-LIB-002_03_favorite_added.png` |
+| 4 | 左サイドバーの「お気に入り」をクリックして `FavoritesView` を表示する | `Long Sine 660Hz 30s` がお気に入り一覧に表示される | `ST-LIB-002_04_favorites_view.png` |
+| 5 | `FavoritesView` 上で `Long Sine 660Hz 30s` のお気に入りを解除する | お気に入り一覧から即座に除外され、空状態表示へ戻る | `ST-LIB-002_05_favorite_removed.png` |
 
 ---
 

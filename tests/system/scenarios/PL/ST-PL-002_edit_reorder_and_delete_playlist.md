@@ -22,7 +22,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `Album_Alpha` の 3 曲（`Sine 440Hz`, `Sine 880Hz`, `Long Sine 660Hz 8s`）を登録したテスト用プレイリスト `ST_P1_EditList`（事前または手順開始時に作成）。
+- **使用フィクスチャ**: `Album_Alpha` の 3 曲（`Sine 440Hz`, `Sine 880Hz`, `Long Sine 660Hz 30s`）を登録したテスト用プレイリスト `ST_P1_EditList`（事前または手順開始時に作成）。
 - **初期画面状態**: 左サイドバー「プレイリスト」（`PlaylistSelectorView`）表示中。
 
 ---
