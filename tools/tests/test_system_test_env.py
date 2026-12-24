@@ -422,20 +422,21 @@ class SystemTestEnvTests(unittest.TestCase):
             self.assertTrue(lrc_path.is_file())
             self.assertIn("[00:00.00]", lrc_path.read_text(encoding="utf-8"))
 
-            # 2b. 長尺正弦波 WAV (8 秒) および複数タイムタグ付き LRC の検証
-            long_wav_path = fixtures_dir / "Album_Alpha" / "03_Long_Sine_660Hz_8s.wav"
+            # 2b. 長尺正弦波 WAV (30 秒) および複数タイムタグ付き LRC の検証
+            long_wav_path = fixtures_dir / "Album_Alpha" / "03_Long_Sine_660Hz_30s.wav"
             self.assertTrue(long_wav_path.is_file())
             with wave.open(str(long_wav_path), "rb") as wf:
                 self.assertEqual(wf.getnchannels(), 2)
                 self.assertEqual(wf.getsampwidth(), 2)
                 self.assertEqual(wf.getframerate(), 44100)
                 duration_sec = wf.getnframes() / wf.getframerate()
-                self.assertGreaterEqual(duration_sec, 5.0)
-                self.assertLessEqual(duration_sec, 10.0)
-            long_lrc_path = fixtures_dir / "Album_Alpha" / "03_Long_Sine_660Hz_8s.lrc"
+                self.assertGreaterEqual(duration_sec, 28.0)
+                self.assertLessEqual(duration_sec, 32.0)
+            long_lrc_path = fixtures_dir / "Album_Alpha" / "03_Long_Sine_660Hz_30s.lrc"
             self.assertTrue(long_lrc_path.is_file())
             long_lrc_text = long_lrc_path.read_text(encoding="utf-8")
-            for ts in ("[00:00.50]", "[00:02.50]", "[00:05.00]", "[00:07.50]"):
+            self.assertIn("[ti:Long Sine 660Hz 30s]", long_lrc_text)
+            for ts in ("[00:00.50]", "[00:02.50]", "[00:05.00]", "[00:07.50]", "[00:15.00]", "[00:25.00]"):
                 self.assertIn(ts, long_lrc_text)
 
             # 3. 日本語・特殊文字ファイル名 WAV & LRC

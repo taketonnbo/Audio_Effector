@@ -5,7 +5,7 @@
 ローカル環境の既存音楽ファイルに一切依存・干渉せず、再現性のあるシステムテストを実行できるよう、
 .agent_logs/system_tests/fixtures/ 配下へ以下の固定データセットを標準ライブラリのみで生成する:
   - 複数アルバム分の短い正弦波 WAV（44.1kHz / 16bit / Stereo）
-  - シーク・3 秒ルール・歌詞追従検証用の長尺正弦波 WAV（8 秒）および複数タイムタグ付き .lrc
+  - シーク・3 秒ルール・歌詞追従検証用の長尺正弦波 WAV（30 秒）および複数タイムタグ付き .lrc
   - 最小 ID3v2.3 ヘッダ + MPEG-1 Layer III フレームを含む有効 MP3 ファイル
   - 日本語・記号・括弧を含むファイル名および対応 .lrc 歌詞ファイル
   - タグ欠損 WAV ファイル
@@ -185,25 +185,27 @@ def generate_fixtures(output_dir: Path, clean: bool = False) -> dict[str, Any]:
         },
     )
     _generate_sine_wav(
-        alpha_dir / "03_Long_Sine_660Hz_8s.wav",
+        alpha_dir / "03_Long_Sine_660Hz_30s.wav",
         frequency_hz=660.0,
-        duration_sec=8.0,
+        duration_sec=30.0,
         info_tags={
-            "INAM": "Long Sine 660Hz 8s",
+            "INAM": "Long Sine 660Hz 30s",
             "IART": "System Test Artist",
             "IPRD": "Album Alpha",
         },
     )
     _write_lrc(
-        alpha_dir / "03_Long_Sine_660Hz_8s.lrc",
+        alpha_dir / "03_Long_Sine_660Hz_30s.lrc",
         [
-            "[ti:Long Sine 660Hz 8s]",
+            "[ti:Long Sine 660Hz 30s]",
             "[ar:System Test Artist]",
             "[al:Album Alpha]",
             "[00:00.50]Line 1 at 0.5 seconds for seek and lyrics sync",
             "[00:02.50]Line 2 at 2.5 seconds before 3-second rule threshold",
             "[00:05.00]Line 3 at 5.0 seconds after 3-second rule threshold",
-            "[00:07.50]Line 4 at 7.5 seconds near end of track",
+            "[00:07.50]Line 4 at 7.5 seconds during extended playback",
+            "[00:15.00]Line 5 at 15.0 seconds at midpoint of track",
+            "[00:25.00]Line 6 at 25.0 seconds near end of track",
         ],
     )
 
