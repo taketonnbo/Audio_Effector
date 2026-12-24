@@ -328,6 +328,35 @@ public sealed class BreadcrumbBarViewModelTests
     }
 
     /// <summary>
+    /// イコライザー画面で未保存編集状態（IsEqualizerUnsavedCustom）になった場合、パンくず末尾が「カスタム」になることを検証します（#1202）
+    /// </summary>
+    [Fact]
+    public void Equalizer_未保存編集状態の場合_パンくず末尾がカスタムになること()
+    {
+        // Arrange
+        var custom = EqualizerPreset.Create10Band("ST_Custom_EQ", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], isCustom: true);
+        var context = new FakeBreadcrumbContext
+        {
+            CurrentViewType = ViewType.Equalizer,
+            SelectedEqualizerPreset = custom,
+            IsEqualizerCustom = true,
+            IsEqualizerUnsavedCustom = true,
+            EqualizerPresets = [custom]
+        };
+        using var sut = new BreadcrumbBarViewModel(context);
+
+        // Assert
+        Assert.Equal(new[] { "ツール", "イコライザー", "カスタム" }, sut.Items.Select(i => i.Label).ToArray());
+
+        // Act: 未保存編集が解消（保存済み状態へ復帰）
+        context.IsEqualizerUnsavedCustom = false;
+        context.NotifyStateChanged();
+
+        // Assert
+        Assert.Equal(new[] { "ツール", "イコライザー", "ST_Custom_EQ" }, sut.Items.Select(i => i.Label).ToArray());
+    }
+
+    /// <summary>
     /// 表示フラグの変更通知に連動して IsVisible が切り替わることを検証します
     /// </summary>
     [Fact]
@@ -482,6 +511,7 @@ public sealed class BreadcrumbBarViewModelTests
         public string CurrentDevicePath { get; set; } = string.Empty;
         public EqualizerPreset? SelectedEqualizerPreset { get; set; }
         public bool IsEqualizerCustom { get; set; }
+        public bool IsEqualizerUnsavedCustom { get; set; }
         public IReadOnlyList<EqualizerPreset> EqualizerPresets { get; set; } = Array.Empty<EqualizerPreset>();
 
         public ViewType? LastSwitchedViewType { get; private set; }

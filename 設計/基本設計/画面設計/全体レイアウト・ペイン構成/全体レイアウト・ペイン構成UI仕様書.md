@@ -1,7 +1,7 @@
 # 全体レイアウト・ペイン構成 UI仕様書
 
 - **対応する原典（Canon）**: [プロジェクト憲法](../../../原典/共通/00_プロジェクト憲法.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md) / [設定・カスタマイズ 原典](../../../原典/機能要件/10_設定・カスタマイズ.md)
-- **実装ファイル**: `MainWindow.xaml` / `MainWindow.xaml.cs` / `MainViewModel.cs` / `BreadcrumbBarView.xaml` / `StatusBarView.xaml`
+- **実装ファイル**: `MainWindow.xaml` / `MainWindow.xaml.cs` / `MainViewModel.cs` / `BreadcrumbBarView.xaml` / `BreadcrumbBarViewModel.cs` / `StatusBarView.xaml` / `StatusBarViewModel.cs`
 
 ## 1. 概要
 
@@ -101,7 +101,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **右側パネル（コンパクト表示 `IsAlbumViewMaximized = False`）**:
   - 上部プレイヤー行: `50×50px` サムネイル、曲名・アーティスト（`MarqueeTextBlock`、右上ボタン回避の右余白 `38px`）、音質バッジ、再生制御 6 ボタン、中央 `CompactSeekSlider`、右端にプレイリスト追加・お気に入り星ボタン。
   - 下部拡張領域（`RightExtensionAreaGrid`）: `UnderlineTabButtonStyle` による 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）の下に `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`・`SmartTagsView` を排他表示する。
-- **下部ステータスバー（`StatusBarView`）**: 左に再生状態・ライブラリ規模サマリ・EQ 状態＆プリセット名、右に音源フォーマット＆音質バッジ・接続中機器（接続時のみ）・MCP 稼働状態を表示。`IsStatusBarVisible == false` で `Collapsed`。
+- **下部ステータスバー（`StatusBarView`）**: 左に再生状態・ライブラリ規模サマリ・EQ 状態＆プリセット名（バイパス時は `EQ: OFF`、保存済みプリセット〔組み込み・カスタム問わず〕選択かつ未保存変更なし時は `EQ: <プリセット名>`、未選択または未保存編集時は `EQ: Custom`、ツールチップにも同名称を反映）、右に音源フォーマット＆音質バッジ・接続中機器（接続時のみ）・MCP 稼働状態を表示。`IsStatusBarVisible == false` で `Collapsed`。
 - **フォーカスモード解除ボタン（`ZenModeExitButton`）**: `IsZenMode == true` 時のみクライアント右上（`Panel.ZIndex="40"`）に表示。右パネル開時は右余白を `52px` へ広げてサイズ切替ボタンと重ならない位置へ調整する。ホバー／押下時は `ExitPillBorder` 内 `StateOverlay`（角丸 `13px`・`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けし、`NeonCyanBrush` 枠線と不透明度（`1.0` / `0.95`）を連動させる。
 - **トースト通知オーバーレイ（`ToastOverlayHost`）**: クライアント右下（`Panel.ZIndex="60"`）に幅 `320px` の不透明カードを最大 3 件積載（`ToastCloseButton` のホバー／押下は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush`）。通知 0 件時は `Collapsed` かつ `IsHitTestVisible="False"`。`SpectrumAnalyzer.IsSpectrumVisible` と `IsPlayQueuePanelOpen` に応じて右・下マージンを 4 段階で自動調整する。
 

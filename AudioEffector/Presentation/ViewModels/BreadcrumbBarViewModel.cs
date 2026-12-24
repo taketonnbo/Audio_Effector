@@ -431,9 +431,11 @@ public sealed class BreadcrumbBarViewModel : ViewModelBase, IDisposable
         Items.Add(CreateItem("イコライザー", isCurrent: false));
 
         var selectedPreset = _context.SelectedEqualizerPreset;
-        string presetLabel = !string.IsNullOrWhiteSpace(selectedPreset?.Name)
-            ? selectedPreset.Name
-            : (_context.IsEqualizerCustom ? "カスタム" : "未選択");
+        string presetLabel = _context.IsEqualizerUnsavedCustom
+            ? "カスタム"
+            : (!string.IsNullOrWhiteSpace(selectedPreset?.Name)
+                ? selectedPreset.Name
+                : (_context.IsEqualizerCustom ? "カスタム" : "未選択"));
         bool hasSiblings = _context.EqualizerPresets.Count > 0;
 
         Items.Add(CreateItem(
@@ -678,6 +680,9 @@ internal interface IBreadcrumbContext
     /// <summary>イコライザーがカスタム設定状態かどうかを取得します</summary>
     bool IsEqualizerCustom { get; }
 
+    /// <summary>イコライザーが保存済みプリセットから乖離した未保存編集状態かどうかを取得します</summary>
+    bool IsEqualizerUnsavedCustom => false;
+
     /// <summary>利用可能なイコライザープリセット一覧を取得します</summary>
     IReadOnlyList<EqualizerPreset> EqualizerPresets { get; }
 
@@ -828,6 +833,9 @@ internal sealed class MainViewModelBreadcrumbContext : IBreadcrumbContext, IDisp
 
     /// <inheritdoc />
     public bool IsEqualizerCustom => _equalizer?.IsCustom ?? false;
+
+    /// <inheritdoc />
+    public bool IsEqualizerUnsavedCustom => _equalizer?.HasUnsavedChanges ?? false;
 
     /// <inheritdoc />
     public IReadOnlyList<EqualizerPreset> EqualizerPresets => _equalizer?.Presets ?? (IReadOnlyList<EqualizerPreset>)Array.Empty<EqualizerPreset>();
@@ -1014,6 +1022,7 @@ internal sealed class MainViewModelBreadcrumbContext : IBreadcrumbContext, IDisp
     {
         if (e.PropertyName is nameof(EqualizerViewModel.SelectedPreset)
             or nameof(EqualizerViewModel.IsCustom)
+            or nameof(EqualizerViewModel.HasUnsavedChanges)
             or null
             or "")
         {

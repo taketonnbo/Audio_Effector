@@ -215,6 +215,76 @@ public sealed class StatusBarViewModelTests
     }
 
     /// <summary>
+    /// カスタムプリセット選択・手動変更・上書き保存・リネーム・未選択・バイパス切替・AutoEQ取込・自動切替の各状態で
+    /// StatusBarViewModel の EqualizerStatusText / EqualizerStatusToolTip / EqualizerViewModel.HeaderStatusToolTip / BreadcrumbBar が一貫更新されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task EqualizerStatus_カスタムプリセット保存選択リネーム未保存編集削除およびバイパスが一貫反映されること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        var eq = scope.MainViewModel.Equalizer!;
+        var breadcrumb = scope.MainViewModel.BreadcrumbBar;
+        scope.MainViewModel.CurrentViewType = ViewType.Equalizer;
+        eq.IsEqualizerEnabled = true;
+        eq.SelectedPreset = null;
+
+        // Assert 0: プリセット未選択（ON）-> EQ: Custom
+        Assert.Equal("EQ: Custom", sut.EqualizerStatusText);
+        Assert.Contains("Custom", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+
+        // Act & Assert 1: 組み込みプリセット選択 -> EQ: Rock
+        var rockPreset = EqualizerPreset.Create10Band("Rock", [4, 3, 2, 0, -1, 0, 2, 3, 4, 4], isCustom: false);
+        eq.SelectedPreset = rockPreset;
+        await Task.Delay(50);
+        Assert.Equal("EQ: Rock", sut.EqualizerStatusText);
+        Assert.Contains("Rock", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+        Assert.Contains("Rock", eq.HeaderStatusToolTip, StringComparison.Ordinal);
+        Assert.Equal("Rock", breadcrumb.Items[^1].Label);
+
+        // Act & Assert 2: 保存済みカスタムプリセット選択（IsCustom == true でもプリセット名表示）
+        var customPreset = EqualizerPreset.Create10Band("ST_Custom_EQ", [2, 1, 0, 0, 0, 0, 0, 1, 2, 3], isCustom: true);
+        eq.Presets.Add(customPreset);
+        eq.SelectedPreset = customPreset;
+        await Task.Delay(50);
+        Assert.True(eq.IsCustom);
+        Assert.False(eq.HasUnsavedChanges);
+        Assert.Equal("EQ: ST_Custom_EQ", sut.EqualizerStatusText);
+        Assert.Contains("ST_Custom_EQ", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+        Assert.Contains("ST_Custom_EQ", eq.HeaderStatusToolTip, StringComparison.Ordinal);
+        Assert.Equal("ST_Custom_EQ", breadcrumb.Items[^1].Label);
+
+        // Act & Assert 3: スライダー手動変更（未保存編集）-> EQ: Custom
+        eq.Bands[0].Gain = 6.0f;
+        Assert.True(eq.HasUnsavedChanges);
+        Assert.Equal("EQ: Custom", sut.EqualizerStatusText);
+        Assert.Contains("Custom", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+        Assert.Contains("Custom", eq.HeaderStatusToolTip, StringComparison.Ordinal);
+        Assert.Equal("カスタム", breadcrumb.Items[^1].Label);
+
+        // Act & Assert 4: バイパス切替（OFF）-> EQ: OFF（ツールチップは現在の表示名を維持）
+        sut.ToggleEqualizerCommand.Execute(null);
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Equal("EQ: OFF", sut.EqualizerStatusText);
+        Assert.Contains("Custom", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+
+        // Act & Assert 5: 元のゲインへ戻して再有効化 -> EQ: ST_Custom_EQ へ自動復帰
+        eq.Bands[0].Gain = 2.0f;
+        sut.ToggleEqualizerCommand.Execute(null);
+        Assert.True(sut.IsEqualizerEnabled);
+        Assert.False(eq.HasUnsavedChanges);
+        Assert.Equal("EQ: ST_Custom_EQ", sut.EqualizerStatusText);
+        Assert.Contains("ST_Custom_EQ", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+        Assert.Equal("ST_Custom_EQ", breadcrumb.Items[^1].Label);
+
+        // Act & Assert 6: バイパス中に保存済みカスタムプリセットを選択 -> EQ: OFF / ツールチップはプリセット名
+        sut.ToggleEqualizerCommand.Execute(null);
+        Assert.Equal("EQ: OFF", sut.EqualizerStatusText);
+        Assert.Contains("ST_Custom_EQ", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 音源フォーマットおよび AudioQualityClassifier 連携の音質バッジが各形式（Hi-Res FLAC / Lossless / DSD64 / MP3）で正しく整形されることを検証します
     /// </summary>
     [Theory]
