@@ -10,6 +10,11 @@ namespace AudioEffector.Presentation.Views;
 public partial class TitleBarView : UserControl
 {
     /// <summary>
+    /// 検索ボタンの実幅がこの値未満のとき、フル文言から短縮表示（検索...）へ切り替える閾値（px）
+    /// </summary>
+    private const double CompactSearchPromptWidthThreshold = 230.0;
+
+    /// <summary>
     /// 最小化ボタンがクリックされたときに発生します
     /// </summary>
     public event EventHandler? MinimizeRequested;
@@ -30,6 +35,28 @@ public partial class TitleBarView : UserControl
     public TitleBarView()
     {
         InitializeComponent();
+    }
+
+    private void CommandCenterTriggerButton_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateCommandCenterPromptVisibility(e.NewSize.Width);
+    }
+
+    private void UpdateCommandCenterPromptVisibility(double triggerWidth)
+    {
+        bool useCompact = triggerWidth < CompactSearchPromptWidthThreshold;
+        Visibility fullVisibility = useCompact ? Visibility.Collapsed : Visibility.Visible;
+        Visibility compactVisibility = useCompact ? Visibility.Visible : Visibility.Collapsed;
+
+        if (FullSearchPromptPanel.Visibility != fullVisibility)
+        {
+            FullSearchPromptPanel.Visibility = fullVisibility;
+        }
+
+        if (CompactSearchPromptTextBlock.Visibility != compactVisibility)
+        {
+            CompactSearchPromptTextBlock.Visibility = compactVisibility;
+        }
     }
 
     private void TitleBarMinimizeButton_Click(object sender, RoutedEventArgs e)

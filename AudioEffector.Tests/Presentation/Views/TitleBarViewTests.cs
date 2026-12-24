@@ -883,6 +883,129 @@ public sealed class TitleBarViewTests
         });
     }
 
+    /// <summary>
+    /// 1000px 既定幅相当（998px および最前面ピン表示時）と 1240px 通常幅相当でレイアウトを実行した際、
+    /// Ctrl+K バッジがクリップされずボタン境界内に完全に収まり、幅に応じて短縮表示（「検索...」）と
+    /// フル表示（「AudioEffector を検索...」）が自動切替され、両テーマでバインディングエラー 0 件であることを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_検索トリガー幅変更時_狭幅で短縮表示とCtrlK完全表示となり拡大でフル表示へ復帰すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 998,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                var commandCenterHost = Assert.IsType<Grid>(sut.FindName("CommandCenterHost"));
+                var triggerButton = Assert.IsType<Button>(sut.FindName("CommandCenterTriggerButton"));
+                var fullPrompt = Assert.IsType<Grid>(sut.FindName("FullSearchPromptPanel"));
+                var compactPrompt = Assert.IsType<TextBlock>(sut.FindName("CompactSearchPromptTextBlock"));
+                var shortcutBadge = Assert.IsType<Border>(sut.FindName("CommandCenterShortcutBadge"));
+                var shortcutText = Assert.IsType<TextBlock>(sut.FindName("CommandCenterShortcutTextBlock"));
+                var rightZone = Assert.IsType<StackPanel>(sut.FindName("RightZonePanel"));
+
+                // Assert 1: 1000px 既定幅（MainWindow 枠線 2px 考慮の 998px・Light テーマ）
+                Assert.Equal("グローバル検索・コマンドパレット (Ctrl+K / Ctrl+Shift+P)", triggerButton.ToolTip as string);
+                Assert.Equal(
+                    "グローバル検索とコマンドパレットを開く",
+                    System.Windows.Automation.AutomationProperties.GetName(triggerButton));
+                Assert.Equal("検索...", compactPrompt.Text);
+                Assert.Equal("Ctrl+K", shortcutText.Text);
+                Assert.Equal(Visibility.Collapsed, fullPrompt.Visibility);
+                Assert.Equal(Visibility.Visible, compactPrompt.Visibility);
+                AssertCommandCenterFitsWithinBounds(sut, commandCenterHost, triggerButton, shortcutBadge, shortcutText, rightZone, "998px(Light)");
+
+                // Act 2: 最前面ピン表示（IsAlwaysOnTop=true）時もクリップされないこと
+                vm.IsAlwaysOnTop = true;
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 2
+                Assert.Equal(Visibility.Collapsed, fullPrompt.Visibility);
+                Assert.Equal(Visibility.Visible, compactPrompt.Visibility);
+                AssertCommandCenterFitsWithinBounds(sut, commandCenterHost, triggerButton, shortcutBadge, shortcutText, rightZone, "998px+Pin(Light)");
+
+                // Act 3: 1240px 相当へ拡大 ＋ Dark テーマ切替
+                vm.IsAlwaysOnTop = false;
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+                hostWindow.Width = 1240;
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 3: フル表示へ自動復帰し、Ctrl+K バッジが完全に収まること
+                Assert.Equal(Visibility.Visible, fullPrompt.Visibility);
+                Assert.Equal(Visibility.Collapsed, compactPrompt.Visibility);
+                AssertCommandCenterFitsWithinBounds(sut, commandCenterHost, triggerButton, shortcutBadge, shortcutText, rightZone, "1240px(Dark)");
+
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    private static void AssertCommandCenterFitsWithinBounds(
+        TitleBarView titleBarView,
+        Grid commandCenterHost,
+        Button triggerButton,
+        Border shortcutBadge,
+        TextBlock shortcutText,
+        FrameworkElement rightZone,
+        string scenarioLabel)
+    {
+        const double tolerance = 0.5;
+
+        Rect buttonInHost = triggerButton.TransformToAncestor(commandCenterHost)
+            .TransformBounds(new Rect(0, 0, triggerButton.ActualWidth, triggerButton.ActualHeight));
+        Assert.True(
+            buttonInHost.Right <= commandCenterHost.ActualWidth + tolerance,
+            $"[{scenarioLabel}] 検索ボタン右端 ({buttonInHost.Right:F1}) が CommandCenterHost 幅 ({commandCenterHost.ActualWidth:F1}) を超過しています。");
+
+        Rect buttonInTitleBar = triggerButton.TransformToAncestor(titleBarView)
+            .TransformBounds(new Rect(0, 0, triggerButton.ActualWidth, triggerButton.ActualHeight));
+        Rect rightZoneInTitleBar = rightZone.TransformToAncestor(titleBarView)
+            .TransformBounds(new Rect(0, 0, rightZone.ActualWidth, rightZone.ActualHeight));
+        Assert.True(
+            buttonInTitleBar.Right <= rightZoneInTitleBar.Left + tolerance,
+            $"[{scenarioLabel}] 検索ボタン右端 ({buttonInTitleBar.Right:F1}) が右ゾーン左端 ({rightZoneInTitleBar.Left:F1}) と重なっています。");
+
+        Rect badgeInButton = shortcutBadge.TransformToAncestor(triggerButton)
+            .TransformBounds(new Rect(0, 0, shortcutBadge.ActualWidth, shortcutBadge.ActualHeight));
+        Assert.True(
+            badgeInButton.Left >= -tolerance && badgeInButton.Right <= triggerButton.ActualWidth + tolerance,
+            $"[{scenarioLabel}] Ctrl+K バッジ ({badgeInButton.Left:F1}..{badgeInButton.Right:F1}) がボタン幅 ({triggerButton.ActualWidth:F1}) に収まっていません。");
+
+        shortcutText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Assert.True(
+            shortcutText.ActualWidth + tolerance >= shortcutText.DesiredSize.Width,
+            $"[{scenarioLabel}] Ctrl+K テキスト実幅 ({shortcutText.ActualWidth:F1}) が必要幅 ({shortcutText.DesiredSize.Width:F1}) を下回っています。");
+    }
+
     private static void InvokeToggleButton(ToggleButton button)
     {
         MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
