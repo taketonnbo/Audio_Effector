@@ -4336,4 +4336,55 @@ public sealed class MainViewModelTests
         Assert.Equal(2, aboutCount);
         Assert.Equal(2, shortcutsCount);
     }
+
+    /// <summary>
+    /// 未再生時および MiniPlayerAlbumArtImage に null が設定された際、
+    /// 凍結済みの既定アートワーク（DefaultNowPlayingImage）が再利用され、
+    /// 明示的な実アート設定時は実アートが優先返却され、再度 null 設定で既定アートワークへ戻ることを検証します。
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void MiniPlayerAlbumArtImage_未設定およびnull代入時_凍結済み既定アートワークを返すこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            _ = WpfStaTestHelper.EnsureApplication();
+            using var sut = new MainViewModel();
+            var defaultArt = sut.DefaultNowPlayingImage;
+            var changedProperties = new List<string?>();
+            sut.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName);
+
+            // Assert 1: 初期状態で凍結済み既定アートワークを共有していること
+            Assert.NotNull(defaultArt);
+            Assert.True(defaultArt!.IsFrozen);
+            Assert.Same(defaultArt, sut.NowPlayingImage);
+            Assert.Same(defaultArt, sut.MiniPlayerAlbumArtImage);
+
+            // Act 2: 実アートワークを設定
+            var customArt = new BitmapImage();
+            using (var ms = new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")))
+            {
+                customArt.BeginInit();
+                customArt.CacheOption = BitmapCacheOption.OnLoad;
+                customArt.StreamSource = ms;
+                customArt.EndInit();
+                customArt.Freeze();
+            }
+
+            sut.MiniPlayerAlbumArtImage = customArt;
+
+            // Assert 2: 実アートが優先されること
+            Assert.Same(customArt, sut.MiniPlayerAlbumArtImage);
+            Assert.Contains(nameof(MainViewModel.MiniPlayerAlbumArtImage), changedProperties);
+
+            // Act 3: null を再代入
+            changedProperties.Clear();
+            sut.MiniPlayerAlbumArtImage = null;
+
+            // Assert 3: 凍結済み既定アートワークへ戻り変更通知も発火すること
+            Assert.Same(defaultArt, sut.MiniPlayerAlbumArtImage);
+            Assert.Contains(nameof(MainViewModel.MiniPlayerAlbumArtImage), changedProperties);
+        });
+    }
 }

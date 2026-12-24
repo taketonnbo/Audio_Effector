@@ -1379,11 +1379,12 @@ public sealed class MiniPlayerWindowTests
 
     /// <summary>
     /// 実運用と同じ MainViewModel を DataContext とした場合、未再生時および埋め込み画像なし楽曲の再生時は
-    /// NowPlayingImage に既定背景が設定されていても MiniPlayerAlbumArtImage は null を維持し、
-    /// 正方形ミニプレイヤー（回転ON/OFF）の背面「♫」フォールバックが覆われないことを検証します。
+    /// 凍結済みのデフォルトアート（DefaultNowPlayingImage）が Standard / Square（回転ON/OFF）へ表示され、
+    /// 埋め込みアートワーク付き楽曲では実アートが優先表示され、未設定・未選択およびテーマ切替後もデフォルトアートを維持し
+    /// BindingError が 0 件であることを検証します。
     /// </summary>
     [Fact]
-    public void MiniPlayerWindow_MainViewModel利用時の未再生およびアート未設定時_既定背景で覆われずImageSourceがnullであること()
+    public void MiniPlayerWindow_MainViewModel利用時の未再生およびアート未設定時_凍結済みデフォルトアートが表示され切替後も復帰すること()
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -1398,7 +1399,10 @@ public sealed class MiniPlayerWindowTests
                     MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                     MiniPlayerRotateAlbumArt = true
                 });
-                mainVm.TrackArtworkBytesLoader = _ => Task.FromResult<byte[]?>(null);
+
+                byte[] validPng = CreateSolidPngBytes(20, 20, Colors.DeepSkyBlue);
+                mainVm.TrackArtworkBytesLoader = path =>
+                    Task.FromResult<byte[]?>(path.EndsWith("with_art.mp3", StringComparison.OrdinalIgnoreCase) ? validPng : null);
 
                 using var listener = new BindingErrorTraceListener();
                 var sut = new MiniPlayerWindow(settingsServiceMock.Object)
@@ -1415,22 +1419,26 @@ public sealed class MiniPlayerWindowTests
 
                 try
                 {
-                    // Act 1: 初期未再生状態
+                    // Act 1: 初期未再生状態（Square 回転ON）
                     sut.Show();
                     sut.UpdateLayout();
                     PumpDispatcher();
+
+                    var defaultArt = mainVm.DefaultNowPlayingImage;
+                    Assert.NotNull(defaultArt);
+                    Assert.True(defaultArt!.IsFrozen);
 
                     var standardImage = Assert.IsType<Image>(sut.FindName("StandardAlbumArtImage"));
                     var squareCircularImage = Assert.IsType<Image>(sut.FindName("SquareCircularAlbumArtImage"));
                     var squareStaticImage = Assert.IsType<Image>(sut.FindName("SquareStaticAlbumArtImage"));
 
-                    // Assert 1: 未再生時は既定画像で覆われず null であること
-                    Assert.Null(mainVm.MiniPlayerAlbumArtImage);
-                    Assert.Null(standardImage.Source);
-                    Assert.Null(squareCircularImage.Source);
-                    Assert.Null(squareStaticImage.Source);
+                    // Assert 1: 未再生時は凍結済みデフォルトアートが全レイアウトへ共有表示されること
+                    Assert.Same(defaultArt, mainVm.MiniPlayerAlbumArtImage);
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
 
-                    // Act 2: 埋め込み画像なし楽曲へ変更し、回転OFF（静止側）でも検証
+                    // Act 2: アートワーク未設定楽曲へ変更し、Square 回転OFF でも検証
                     audioServiceMock.Raise(a => a.TrackChanged += null, new Track
                     {
                         FilePath = @"C:\Music\no_art.mp3",
@@ -1441,11 +1449,73 @@ public sealed class MiniPlayerWindowTests
                     Thread.Sleep(50);
                     PumpDispatcher();
 
-                    // Assert 2: 画像なし楽曲でも null を維持すること
-                    Assert.Null(mainVm.MiniPlayerAlbumArtImage);
-                    Assert.Null(standardImage.Source);
-                    Assert.Null(squareCircularImage.Source);
-                    Assert.Null(squareStaticImage.Source);
+                    // Assert 2: 画像なし楽曲でも凍結済みデフォルトアートを維持すること
+                    Assert.Same(defaultArt, mainVm.MiniPlayerAlbumArtImage);
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
+
+                    // Act 3: アートワーク付き楽曲へ変更（Standard レイアウトへ切替確認）
+                    sut.UpdateDesignSettings(MiniPlayerDesignStyle.Standard, rotateAlbumArt: true);
+                    audioServiceMock.Raise(a => a.TrackChanged += null, new Track
+                    {
+                        FilePath = @"C:\Music\with_art.mp3",
+                        Title = "With Art Song",
+                        Artist = "Artist"
+                    });
+                    WaitUntil(
+                        () => mainVm.MiniPlayerAlbumArtImage != null && !ReferenceEquals(mainVm.MiniPlayerAlbumArtImage, defaultArt),
+                        timeoutMs: 2000);
+                    PumpDispatcher();
+
+                    // Assert 3: 埋め込みアートワークが優先表示されること
+                    var trackArt = mainVm.MiniPlayerAlbumArtImage;
+                    Assert.NotNull(trackArt);
+                    Assert.NotSame(defaultArt, trackArt);
+                    Assert.Same(trackArt, standardImage.Source);
+                    Assert.Same(trackArt, squareCircularImage.Source);
+                    Assert.Same(trackArt, squareStaticImage.Source);
+
+                    // Act 4: 再び未設定楽曲へ戻し、さらに曲未選択（null）へ戻す
+                    audioServiceMock.Raise(a => a.TrackChanged += null, new Track
+                    {
+                        FilePath = @"C:\Music\no_art_again.mp3",
+                        Title = "No Art Again",
+                        Artist = "Artist"
+                    });
+                    WaitUntil(() => ReferenceEquals(mainVm.MiniPlayerAlbumArtImage, defaultArt), timeoutMs: 2000);
+                    PumpDispatcher();
+
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
+
+                    audioServiceMock.Raise(a => a.TrackChanged += null, (Track?)null!);
+                    PumpDispatcher();
+                    Assert.Same(defaultArt, mainVm.MiniPlayerAlbumArtImage);
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
+
+                    // Act 5: Light / Dark テーマ切替後もデフォルトアートを維持し BindingError が発生しないこと
+                    sut.Resources.MergedDictionaries.Remove(themeDict);
+                    var lightTheme = LoadThemeDictionary("Presentation/Themes/LightTheme.xaml");
+                    sut.Resources.MergedDictionaries.Add(lightTheme);
+                    sut.UpdateLayout();
+                    PumpDispatcher();
+
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
+
+                    sut.Resources.MergedDictionaries.Remove(lightTheme);
+                    sut.Resources.MergedDictionaries.Add(themeDict);
+                    sut.UpdateLayout();
+                    PumpDispatcher();
+
+                    Assert.Same(defaultArt, standardImage.Source);
+                    Assert.Same(defaultArt, squareCircularImage.Source);
+                    Assert.Same(defaultArt, squareStaticImage.Source);
                     Assert.False(listener.HasErrors, $"MainViewModel 経路でバインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
                 }
                 finally
@@ -1486,7 +1556,9 @@ public sealed class MiniPlayerWindowTests
                 audioServiceMock.Raise(a => a.TrackChanged += null, trackB);
 
                 tcsB.SetResult(pngB);
-                WaitUntil(() => mainVm.MiniPlayerAlbumArtImage != null, timeoutMs: 2000);
+                WaitUntil(
+                    () => mainVm.MiniPlayerAlbumArtImage != null && !ReferenceEquals(mainVm.MiniPlayerAlbumArtImage, mainVm.DefaultNowPlayingImage),
+                    timeoutMs: 2000);
                 var imageB = mainVm.MiniPlayerAlbumArtImage;
                 Assert.NotNull(imageB);
                 Assert.Equal(250, imageB!.PixelHeight);
@@ -1525,14 +1597,14 @@ public sealed class MiniPlayerWindowTests
                 audioServiceMock.Raise(a => a.TrackChanged += null, trackA);
                 audioServiceMock.Raise(a => a.TrackChanged += null, (Track?)null!);
                 PumpDispatcher();
-                Assert.Null(mainVm.MiniPlayerAlbumArtImage);
+                Assert.Same(mainVm.DefaultNowPlayingImage, mainVm.MiniPlayerAlbumArtImage);
 
                 tcsA.SetResult(pngA);
                 Thread.Sleep(80);
                 PumpDispatcher();
 
-                // Assert: null のまま維持されること
-                Assert.Null(mainVm.MiniPlayerAlbumArtImage);
+                // Assert: デフォルトアートのまま維持されること
+                Assert.Same(mainVm.DefaultNowPlayingImage, mainVm.MiniPlayerAlbumArtImage);
             }
         });
     }

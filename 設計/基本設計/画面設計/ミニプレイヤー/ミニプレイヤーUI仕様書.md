@@ -55,18 +55,18 @@
 - **サーフェス区分**: 不透明維持サーフェス（ウィンドウ本体・下部ドック・連結キュー・コンテキストメニューのすべてを不透明維持）。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ウィンドウ背景・下部ドック背景・シークバーサム枠線）、`BorderBrush`（外枠・ドック境界線・円形窓枠線・シークバートラック）
-  - `ControlBackgroundHighlightBrush`（アート未設定時プレースホルダ背景〔非ホバー用途〕）
+  - `ControlBackgroundHighlightBrush`（アート読み込み失敗時の背面プレースホルダ背景〔非ホバー用途〕）
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`IconButtonStyle`・`QueueActionButtonStyle`・`SquareOverlayRestoreButtonStyle`・連結キュー行 `QueueItemBorder` 内 `StateOverlay` のホバー・押下重ね掛け）
   - `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush`（正方形アート上のホバー操作カプセル・拡大復帰ボタン `SquareRestoreButton` の背景／前景／1px 枠線）
   - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（再生ボタン強調・展開中キューアイコン・シークバー進捗およびサム、`StandardRestoreButton` ホバー時アイコン強調〔`NeonCyanBrush`〕、`SquareRestoreButton` ホバー時枠線・アイコン強調〔`AlwaysNeonCyanBrush`〕）
-  - `TextForegroundBrush`（曲名・通常アイコン）、`SecondaryTextForegroundBrush`（アーティスト・アルバム名）、`MutedTextForegroundBrush`（経過／総時間・フォールバック `♫`）
+  - `TextForegroundBrush`（曲名・通常アイコン）、`SecondaryTextForegroundBrush`（アーティスト・アルバム名）、`MutedTextForegroundBrush`（経過／総時間・既定画像未読込時の安全フォールバック `♫`）
   - `DangerBrush`（右クリックメニュー「削除」）
 - **共通・ローカルスタイル**: 共通 `PlayPauseButtonStyle`（`CommonControlStyles.xaml` 定義：横長 `BarPlayPauseButton` `34×34px` および正方形 `SquarePlayPauseButton` `38×38px` へ `{DynamicResource}` 適用）、ローカル `IconButtonStyle`、`QueueActionButtonStyle`、`SquareOverlayIconButtonStyle`、`SquareOverlayRestoreButtonStyle`、`MiniPlayerSeekSliderStyle`（トラック高 `3px`, サム通常 `6px` / ホバー・ドラッグ時 `10px`）。
 - **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconFormatListBulleted`, `IconDelete`, `IconKeyboardArrowUp`, `IconPlayArrow`, `IconClose` を参照する（元に戻すボタンの `16×16` 対称対角矢印のみ整数グリッド自作プリミティブを維持）。
 
 ## 5. 構成要素と状態表現
 
-- **アートワーク**: `MiniPlayerAlbumArtImage` を表示し、未設定・未再生時は背面フォールバック `♫` を維持する。
+- **アートワーク**: `MiniPlayerAlbumArtImage` を表示し、未設定・未再生時はメイン画面と同一の凍結済みデフォルトアート（`Assets/Images/default_now_playing_bg.png`、`MainViewModel.DefaultNowPlayingImage` を再利用し都度デコードを避ける）を Standard / Square（回転 ON / OFF 双方）に表示する。正方形レイアウト回転 ON 時は再生中にデフォルトアートも円形クリップ窓内で時計回り回転する（アートワーク付き楽曲では埋め込みアートワークを優先表示し、未設定・未選択へ戻るとデフォルトアートへ復帰する）。既定画像の読み込み失敗時や `PlayerControlViewModel` 単体バインド時のみ正方形背面の `♫` を最終安全フォールバックとして残す。
 - **テキスト表示**: 横長では曲名（`14pt / Bold`）・アーティスト（`12pt`）が `MiniPlayerInfoArea` ホバー連動、正方形では曲名（`12.5pt / Bold`）・アルバム名（`11pt`, `AlbumDisplayFallbackConverter` 経由）が `SquareInfoDockGrid` ホバー連動の `MarqueeTextBlock` となる。
 - **正方形オーバーレイ層（`SquareOverlayControlsLayer`）**: `SquareArtAreaGrid.IsMouseOver == true` のときのみ `Visible`（通常時 `Collapsed`）。全オーバーレイボタンは `Focusable="False"` としフォーカス残留による表示固定を防止する。
 - **再生・一時停止ボタン（`BarPlayPauseButton` / `SquarePlayPauseButton`）**: 両モード共通で `PlayPauseButtonStyle` を適用し、`IsPlaying` に応じた `▶` / `⏸` ベクターアイコン切替、`IsPlaybackLoading` 連動の読み込み中スピナー・呼吸パルス、およびホバー拡大・押下縮小・再生開始リップルを提供する（横長モードは `NeonCyanBrush`、正方形ダークオーバーレイ上は `AlwaysNeonCyanBrush` を使用し、正方形モードは `Focusable="False"` とする）。
