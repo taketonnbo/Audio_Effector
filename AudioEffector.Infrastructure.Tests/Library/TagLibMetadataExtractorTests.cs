@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
@@ -59,6 +61,70 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
             bw.Write(0); // 0 bytes data
         }
         return filePath;
+    }
+
+    private string CreateDummyWavFileWithRiffInfo(
+        string fileName,
+        IReadOnlyDictionary<string, byte[]> infoTags,
+        int sampleRate = 44100,
+        short bitsPerSample = 16,
+        short channels = 2)
+    {
+        byte[] subchunks;
+        using (var subchunkStream = new MemoryStream())
+        using (var subchunkWriter = new BinaryWriter(subchunkStream))
+        {
+            foreach ((string tagId, byte[] rawValue) in infoTags)
+            {
+                subchunkWriter.Write(Encoding.ASCII.GetBytes(tagId));
+                subchunkWriter.Write(rawValue.Length);
+                subchunkWriter.Write(rawValue);
+                if (rawValue.Length % 2 == 1)
+                {
+                    subchunkWriter.Write((byte)0);
+                }
+            }
+
+            subchunks = subchunkStream.ToArray();
+        }
+
+        int listPayloadSize = 4 + subchunks.Length; // "INFO" + subchunks
+        int riffChunkSize = 36 + 8 + listPayloadSize;
+
+        string filePath = Path.Combine(_tempDirectory, fileName);
+        using (var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write))
+        using (var bw = new BinaryWriter(fs))
+        {
+            bw.Write("RIFF"u8.ToArray());
+            bw.Write(riffChunkSize);
+            bw.Write("WAVE"u8.ToArray());
+            bw.Write("fmt "u8.ToArray());
+            bw.Write(16); // PCM subchunk size
+            bw.Write((short)1); // AudioFormat PCM
+            bw.Write(channels);
+            bw.Write(sampleRate);
+            int byteRate = sampleRate * channels * (bitsPerSample / 8);
+            bw.Write(byteRate);
+            short blockAlign = (short)(channels * (bitsPerSample / 8));
+            bw.Write(blockAlign);
+            bw.Write(bitsPerSample);
+            bw.Write("data"u8.ToArray());
+            bw.Write(0); // 0 bytes data
+            bw.Write("LIST"u8.ToArray());
+            bw.Write(listPayloadSize);
+            bw.Write("INFO"u8.ToArray());
+            bw.Write(subchunks);
+        }
+
+        return filePath;
+    }
+
+    private static byte[] EncodeNullTerminated(string text, Encoding encoding)
+    {
+        byte[] encoded = encoding.GetBytes(text);
+        var result = new byte[encoded.Length + 1];
+        Array.Copy(encoded, result, encoded.Length);
+        return result;
     }
 
     /// <summary>
@@ -343,6 +409,221 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
         Assert.Contains(".opus", appExtensions);
         Assert.Contains(".dsf", appExtensions);
         Assert.Contains(".dff", appExtensions);
+    }
+
+    /// <summary>
+    /// RIFF LIST/INFO チャンクの IPRD に英字アルバム名を持つ WAV ファイルから、タイトル・アーティスト・アルバム名が正しく抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_RIFFInfoのIPRDを持つWAVファイル_英字アルバム名が抽出されること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "album_alpha.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["INAM"] = EncodeNullTerminated("Sine 440Hz", Encoding.UTF8),
+                ["IART"] = EncodeNullTerminated("System Test Artist", Encoding.UTF8),
+                ["IPRD"] = EncodeNullTerminated("Album Alpha", Encoding.UTF8)
+            });
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("Sine 440Hz", actual.Title);
+        Assert.Equal("System Test Artist", actual.Artist);
+        Assert.Equal("Album Alpha", actual.Album);
+    }
+
+    /// <summary>
+    /// RIFF LIST/INFO チャンクの IPRD に日本語アルバム名（UTF-8）を持つ WAV ファイルから、文字化けせず抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_RIFFInfoの日本語UTF8IPRDを持つWAVファイル_文字化けなくアルバム名が抽出されること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "album_beta_utf8.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["INAM"] = EncodeNullTerminated("桜と風 (Live & Acoustic)", Encoding.UTF8),
+                ["IART"] = EncodeNullTerminated("テスト演奏者", Encoding.UTF8),
+                ["IPRD"] = EncodeNullTerminated("Album Beta 日本語アルバム", Encoding.UTF8)
+            });
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("桜と風 (Live & Acoustic)", actual.Title);
+        Assert.Equal("テスト演奏者", actual.Artist);
+        Assert.Equal("Album Beta 日本語アルバム", actual.Album);
+    }
+
+    /// <summary>
+    /// RIFF LIST/INFO チャンクの IPRD に日本語アルバム名（Shift-JIS / CP932）を持つ WAV ファイルから、フォールバックデコードにより文字化けせず抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_RIFFInfoの日本語ShiftJISIPRDを持つWAVファイル_文字化けなくアルバム名が抽出されること()
+    {
+        // Arrange
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Encoding shiftJis = Encoding.GetEncoding(932);
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "album_beta_sjis.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["IPRD"] = EncodeNullTerminated("日本語アルバム", shiftJis)
+            });
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("日本語アルバム", actual.Album);
+    }
+
+    /// <summary>
+    /// RIFF LIST/INFO チャンクの IPRD が未設定（または空白のみ）で IALB が設定された WAV ファイルから、IALB がフォールバック抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_RIFFInfoのIPRDが空白でIALBを持つWAVファイル_IALBが抽出されること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "album_ialb.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["IPRD"] = EncodeNullTerminated("   ", Encoding.UTF8),
+                ["IALB"] = EncodeNullTerminated("Fallback IALB Album", Encoding.UTF8)
+            });
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("Fallback IALB Album", actual.Album);
+    }
+
+    /// <summary>
+    /// タグ情報を持たない WAV ファイルの場合、従来通り Unknown Album にフォールバックされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_タグなしWAVファイル_UnknownAlbumにフォールバックされること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFile("no_tags_track.wav");
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("no_tags_track", actual.Title);
+        Assert.Equal("Unknown Artist", actual.Artist);
+        Assert.Equal("Unknown Album", actual.Album);
+    }
+
+    /// <summary>
+    /// ID3v2 アルバムタグと RIFF LIST/INFO の IPRD が併存する WAV ファイルでは、ID3v2 側が優先されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_ID3v2とRIFFInfoのアルバムタグ併存WAV_ID3v2が優先されること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "id3_and_riff_both.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["INAM"] = EncodeNullTerminated("RIFF Title", Encoding.UTF8),
+                ["IPRD"] = EncodeNullTerminated("RIFF Album", Encoding.UTF8)
+            });
+
+        using (var tagFile = TagLib.File.Create(wavPath))
+        {
+            var id3v2Tag = tagFile.GetTag(TagLib.TagTypes.Id3v2, create: true);
+            id3v2Tag.Album = "ID3v2 Priority Album";
+            tagFile.Save();
+        }
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("ID3v2 Priority Album", actual.Album);
+    }
+
+    /// <summary>
+    /// ID3v2 タグ自体は存在するがアルバム名が空で、RIFF LIST/INFO の IPRD が存在する WAV ファイルでは、IPRD がフォールバック抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_ID3v2アルバム未設定かつRIFFInfoのIPRD併存WAV_IPRDがフォールバック抽出されること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFileWithRiffInfo(
+            "id3_empty_album_and_riff.wav",
+            new Dictionary<string, byte[]>
+            {
+                ["IPRD"] = EncodeNullTerminated("RIFF Fallback Album", Encoding.UTF8)
+            });
+
+        using (var tagFile = TagLib.File.Create(wavPath))
+        {
+            var id3v2Tag = tagFile.GetTag(TagLib.TagTypes.Id3v2, create: true);
+            id3v2Tag.Title = "ID3v2 Title Only";
+            tagFile.Save();
+        }
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("ID3v2 Title Only", actual.Title);
+        Assert.Equal("RIFF Fallback Album", actual.Album);
+    }
+
+    /// <summary>
+    /// ExtractDisplayTags へ TagLib.Riff.InfoTag を直接渡した際も IPRD / IALB フォールバックと既存の Album 優先が機能することを検証します。
+    /// </summary>
+    [Fact]
+    public void ExtractDisplayTags_RiffInfoTag直接指定_IPRDとIALBフォールバックおよびAlbum優先が機能すること()
+    {
+        // Arrange
+        var infoTagWithIprd = new TagLib.Riff.InfoTag();
+        infoTagWithIprd.SetValue("IPRD", "Direct IPRD Album");
+
+        var infoTagWithIalb = new TagLib.Riff.InfoTag();
+        infoTagWithIalb.SetValue("IALB", "Direct IALB Album");
+
+        var infoTagWithBothAlbumAndIprd = new TagLib.Riff.InfoTag
+        {
+            Album = "Explicit Tag Album"
+        };
+        infoTagWithBothAlbumAndIprd.SetValue("IPRD", "Secondary IPRD Album");
+
+        // Act
+        var (_, _, albumFromIprd, _) = TagLibMetadataExtractor.ExtractDisplayTags(infoTagWithIprd, "a.wav");
+        var (_, _, albumFromIalb, _) = TagLibMetadataExtractor.ExtractDisplayTags(infoTagWithIalb, "b.wav");
+        var (_, _, albumFromExplicit, _) = TagLibMetadataExtractor.ExtractDisplayTags(infoTagWithBothAlbumAndIprd, "c.wav");
+
+        // Assert
+        Assert.Equal("Direct IPRD Album", albumFromIprd);
+        Assert.Equal("Direct IALB Album", albumFromIalb);
+        Assert.Equal("Explicit Tag Album", albumFromExplicit);
     }
 
     private sealed class FakeAudioCodec : TagLib.IAudioCodec
