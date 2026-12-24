@@ -17,6 +17,11 @@ namespace AudioEffector.Application.ApplicationServices;
 public interface IAudioService : IDisposable
 {
     /// <summary>
+    /// 予約キュー（<see cref="UserQueue"/>）の公開スライディングウィンドウ上限件数
+    /// </summary>
+    const int UserQueueWindowSize = 100;
+
+    /// <summary>
     /// アルバム残り曲キュー（<see cref="AlbumQueue"/>）の公開スライディングウィンドウ上限件数
     /// </summary>
     const int AlbumQueueWindowSize = 100;
@@ -104,9 +109,14 @@ public interface IAudioService : IDisposable
     event Action<string>? QueueSourceNameChanged;
 
     /// <summary>
-    /// ユーザーが手動で追加した予約キュー
+    /// ユーザーが手動で追加した予約キュー（最大 <see cref="UserQueueWindowSize"/> 件のスライディングウィンドウ）
     /// </summary>
     IReadOnlyList<Track> UserQueue { get; }
+
+    /// <summary>
+    /// 予約キューの実際の残り総曲数（<see cref="UserQueue"/> の表示分と未補充の予定曲数の合算）
+    /// </summary>
+    int RemainingUserQueueCount => UserQueue.Count;
 
     /// <summary>
     /// アルバムから引き続いて再生される予定のキュー（最大 <see cref="AlbumQueueWindowSize"/> 件のスライディングウィンドウ）
