@@ -30,8 +30,8 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 +----------------------------------------------------------------------------------------------------------+
   ^ 左サイドバー (50px / 展開時 200px, ZIndex=10)        ※Row 1..2 右端に再生キューオーバーレイ (360px, ZIndex=30)
 
-【右側情報パネル開状態（IsRightPanelOpen=True）：最大化表示 vs コンパクト表示】
-┌─ 最大化表示モード（IsAlbumViewMaximized=True / 初期）────────┐ ┌─ コンパクト表示モード（IsAlbumViewMaximized=False）───────┐
+【右側情報パネル開状態（IsRightPanelOpen=True）：最大化表示（通常幅 / 狭幅） vs コンパクト表示】
+┌─ 最大化・通常幅（右ペイン幅 ≧ 580px復帰 / 初期 2 列）─────────┐ ┌─ コンパクト表示モード（IsAlbumViewMaximized=False）───────┐
 │                                                      [🗗]     │ │ [Art 50] Title / Artist  [Hi-Res] FLAC 96kHz/24bit  [🗖] │
 │ +-------------------------+ +-------------------------------+ │ │ [🔀][|<][▶][>|][🔁][≡] 01:23 ===O=== 04:03      [+][★]  │
 │ | [Art 260/330px ベゼル]  | | Playlist: Album    14 Tracks  | │ +---------------------------------------------------------+
@@ -43,6 +43,21 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 │ | | ======O====== 01/04 | | |                               | │ |                                                         |
 │ | +---------------------+ | +-------------------------------+ │ |                                                         |
 └───────────────────────────┴───────────────────────────────────┘ └─────────────────────────────────────────────────────────┘
+┌─ 最大化・狭幅（右ペイン幅 < 560px 遷移 / 縦 1 列自動切替）────┐
+│                                                      [🗗]     │
+│ [Art 80] Album Title / Artist / [Hi-Res] FLAC 96kHz/24bit     │
+│ +-----------------------------------------------------------+ │
+│ | Track Title                                  [≡][+][★]    | │
+│ |             [🔀] [|<] [ ▶ 34px ] [>|] [🔁]                | │
+│ | ==================O==================  01:23 / 04:03      | │
+│ +-----------------------------------------------------------+ │
+│ +-----------------------------------------------------------+ │
+│ | Playlist: Album                                14 Tracks  | │
+│ |-----------------------------------------------------------| │
+│ | 01. Track 01                                        03:45 | │
+│ | ▶   Current Track                                   04:03 | │
+│ +-----------------------------------------------------------+ │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 ## 3. 画面配置とペインレイアウト
@@ -62,7 +77,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `Column 0 (1*, MinWidth="200")`: 左ワークスペース `LeftPaneGrid`（`Row 0` パンくずリスト `BreadcrumbBarView` 高 `28px`、`Row 2` `CachedViewHost`、`Row 0..2` 読込中オーバーレイ）。
   - `Column 1 (Auto)`: 右パネル閉時は幅 `0px`、開時は `1px` 縦区切り線（`MainContentSeparatorBorder`）のみの幅 `1px` とし、`LeftPaneGrid`（パンくずリスト・ワークスペース）が画面右端／中央境界線まで隙間なく密着する構成とする。開閉ノッチタブ `RightPanelToggleButton`（高さ `68px`・通常幅 `18px` → ホバー時 `24px`、外枠コンテナ幅 `24px`, `Panel.ZIndex="10"`）は列幅を占有しないオーバーレイ配置（閉時 `HorizontalAlignment="Right"`, `Margin="-24,0,0,0"` で右端から左側へ飛び出し / 開時 `HorizontalAlignment="Left"`, `Margin="1,0,-24,0"` で中央セパレーターから右側へ飛び出し）とし、開閉アニメーション中およびホバー拡幅時も列幅変化やクリッピング崩れなく境界位置へ追従する（`GridSplitter` による手動リサイズは非採用）。
   - `Column 2 (1* / 0*)`: 右側情報パネル `RightPaneGrid`（初期状態 `IsRightPanelOpen = false` の閉状態）。内部は 2 行構成で、最大化時（`IsAlbumViewMaximized = true`、初期）は `Row 0: 1*` / `Row 1: 0*`、コンパクト時（`IsAlbumViewMaximized = false`）は `Row 0: Auto` / `Row 1: 1*` とする。
-  - **右側最大化時の 2 カラム**: 左カラム幅は `SpectrumAnalyzer.IsSpectrumVisible == true` 時に `340px`（アート `260×260px`）、非表示時に `380px`（アート `330×330px`）へ伸縮し、右カラム（`*`）に収録曲リストコンテナを配置する。
+  - **右側最大化時のレスポンシブ 2 カラム／縦 1 列切替**: 通常幅では左カラム幅が `SpectrumAnalyzer.IsSpectrumVisible == true` 時に `340px`（アート `260×260px`）、非表示時に `380px`（アート `330×330px`）へ伸縮し、右カラム（`*`）に収録曲リストコンテナを配置する。右ペイン実幅が `560px` 未満の狭幅状態（既定 `1000×650` 表示時を含む）では自動で縦 1 列レイアウトへ切り替わり（上段: フル幅のコンパクトアートサムネイル `80×80px`＋アルバム情報＋コンパクト Player Pod、下段: フル幅の収録曲リストコンテナ）、`580px` 以上へ広がると従来の横 2 列レイアウトへ復帰する（`20px` ヒステリシス）。
 
 ## 4. 適用するデザインシステム要素
 
@@ -96,8 +111,9 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **右側パネル開閉ノッチタブ（`RightPanelToggleButton`）**: `IsRightPanelOpen` に双方向バインドし、`Panel.ZIndex="10"` でレイアウト幅を消費しないオーバーレイ配置とする（`SurfacePanelBrush` 背景・`SurfacePanelBorderBrush` 1px 枠線、高さ `68px`・通常幅 `18px` → ホバー時 `24px` 拡幅、`SnapsToDevicePixels="True"` / `UseLayoutRounding="True"`、非ホバー余白部は `Background="{x:Null}"` によりヒットテスト透過）。閉状態（`False`）は縦区切り線 `Collapsed`（`Column 1` 幅 `0px`）かつウィンドウ右端から左側へ飛び出すノッチ型（左向きシェブロン `<`＋上下 `2×10px` グリップライン、外枠 `CornerRadius="12,0,0,12"`・`BorderThickness="1,1,0,1"`、内部 `StateOverlay` 角丸 `11,0,0,11`）、開状態（`True`）は縦区切り線 `Visible`（`Column 1` 幅 `1px`）かつ中央セパレーター右端から右側へ飛び出すノッチ型（右向きシェブロン `>`＋上下グリップライン、外枠 `CornerRadius="0,12,12,0"`・`BorderThickness="0,1,1,1"`、内部 `StateOverlay` 角丸 `0,11,11,0"`）へ切り替わる。通常時のシェブロンは `SecondaryTextForegroundBrush`・グリップラインは `MutedTextForegroundBrush`（`Opacity="0.55"`）、ホバー時は `HandleBorder` を飛び出し方向へ `18px → 24px` へ拡幅しつつ `StateOverlay`（`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` を重ね、枠線・シェブロン・グリップライン（`Opacity="0.75"`）を `NeonCyanBrush` へ強調する。押下時は `StatePressedOverlayBrush`、キーボードフォーカス時は枠線を `NeonCyanBrush` へ変化させる。
 - **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `32×32px`）**: 右上余白 `Margin="0,5,15,0"` に配置し、最大化ビュー（上余白 `42px`）のプレイリストカード上辺との間に `5px` のクリアランスを確保した拡大／縮小の単一サーフェスボタン（`ToggleAlbumViewSizeModeCommand`、`CornerRadius="8"`、`SurfacePanelBrush` 背景、`SurfacePanelBorderBrush` 1px 枠線、内部 `StateOverlay` 角丸 `7px`・`IsHitTestVisible="False"`）。`16×16px` 整数グリッド完全対称の対角 2 方向矢印（`SnapsToDevicePixels="True"` / `UseLayoutRounding="True"`）を表示し、最大化時は内向き縮小アイコン、コンパクト時は外向き拡大アイコンへ切り替える。通常時のアイコン色は `TextForegroundBrush`、ホバー時は `StateOverlay` へ `StateHoverOverlayBrush` を重ねつつ枠線とアイコンを `NeonCyanBrush`、押下時は `StatePressedOverlayBrush`、キーボードフォーカス時は枠線を `NeonCyanBrush` へ変化させる。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
-  - 左カラム: 7px メタリックベゼル付き大判アルバムアート（`ExpandedAlbumArtFrameBorder`：非ホバー時および未再生時はアートワークのみ表示しオーバーレイ `ExpandedAlbumArtOverlayGrid` は `Collapsed`。`HasCurrentTrack == true` でのホバー時は暗幕＋中央 `56×56px` `PlayPauseButtonStyle`＋下部 3 ボタン `歌詞` / `統計` / `タグ` のクイックアクションドックを表示し、右クリックで 9 項目コンテキストメニュー `ExpandedAlbumArtContextMenu` を開く。未再生時は全項目を非活性ガード）、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
-  - 右カラム: ヘッダー（`Playlist: {PlaybackListName}` と `{TotalPlaybackListCount} Tracks`、0 件時は件数非表示）および収録曲リスト `PlaybackListBox`（`PlaybackListTrackItems`：最大 100 曲のスライディングウィンドウ表示・再生進行や削除に連動して自動補充、0 件時は空状態「プレイリストは空です」を表示）。各行は左端に表示連番 `PlaybackListNumber`（`TrackItemViewModel.IsPlaying` かつ `IsAudioPlaying == true` で `▶`、`IsPlaying` かつ `IsAudioPlaying == false` で `⏸` を親 `Window` 参照なしに直接バインド表示）、中央に曲名（`MarqueeTextBlock`）、右端に再生時間を配置し、奇数行ゼブラ（`IsPlaybackListOddRow`）・ホバー時 `AccentHoverBackgroundBrush`・再生中 `AccentSelectedBackgroundBrush` ＋曲名 `NeonCyanBrush` を適用する。
+  - 通常幅（横 2 列）左カラム: 7px メタリックベゼル付き大判アルバムアート（`ExpandedAlbumArtFrameBorder`：非ホバー時および未再生時はアートワークのみ表示しオーバーレイ `ExpandedAlbumArtOverlayGrid` は `Collapsed`。`HasCurrentTrack == true` でのホバー時は暗幕＋中央 `56×56px` `PlayPauseButtonStyle`＋下部 3 ボタン `歌詞` / `統計` / `タグ` のクイックアクションドックを表示し、右クリックで 9 項目コンテキストメニュー `ExpandedAlbumArtContextMenu` を開く。未再生時は全項目を非活性ガード）、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
+  - 通常幅（横 2 列）右カラム: ヘッダー（`Playlist: {PlaybackListName}` と `{TotalPlaybackListCount} Tracks`、0 件時は件数非表示）および収録曲リスト `PlaybackListBox`（`PlaybackListTrackItems`：最大 100 曲のスライディングウィンドウ表示・再生進行や削除に連動して自動補充、0 件時は空状態「プレイリストは空です」を表示）。各行は左端に表示連番 `PlaybackListNumber`（`TrackItemViewModel.IsPlaying` かつ `IsAudioPlaying == true` で `▶`、`IsPlaying` かつ `IsAudioPlaying == false` で `⏸` を親 `Window` 参照なしに直接バインド表示）、中央に曲名（`MarqueeTextBlock`）、右端に再生時間を配置し、奇数行ゼブラ（`IsPlaybackListOddRow`）・ホバー時 `AccentHoverBackgroundBrush`・再生中 `AccentSelectedBackgroundBrush` ＋曲名 `NeonCyanBrush` を適用する。
+  - 狭幅（縦 1 列、右ペイン幅 `< 560px` 遷移・`>= 580px` 復帰）: 上段に `80×80px` のコンパクトアートサムネイル（`Padding="4"`, `CornerRadius="8"`、ホバー時中央再生／一時停止ボタンを `36×36px` へ縮小し下部クイックアクションドックは `Collapsed`）とアルバム情報（`Header2` / `Caption` スケール）、その直下に曲名（`Body` スケール）と右寄せクイック操作を同一行にまとめたコンパクト Player Pod（中央再生／一時停止ボタン `34×34px`）を配置し、下段にフル幅の `Playlist:` カード（トラック数右端余白を除去し、空状態余白を縮小）を配置する。
 - **右側パネル（コンパクト表示 `IsAlbumViewMaximized = False`）**:
   - 上部プレイヤー行: `50×50px` サムネイル、曲名・アーティスト（`MarqueeTextBlock`、右上ボタン回避の右余白 `38px`）、音質バッジ、再生制御 6 ボタン、中央 `CompactSeekSlider`、右端にプレイリスト追加・お気に入り星ボタン。
   - 下部拡張領域（`RightExtensionAreaGrid`）: `UnderlineTabButtonStyle` による 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）の下に `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`・`SmartTagsView` を排他表示する。
@@ -108,6 +124,6 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 ## 6. インタラクション
 
 - **右側パネル開閉**: 開閉ハンドル・タイトルバーボタン・メニューから `IsRightPanelOpen` を切り替えると、右側パネルと連動して上部コンパクトプレイヤーの表示状態が切り替わる。共通タブ背景は親 `Grid` に配置されているため、開閉中も縮尺変化や途切れを生じない。
-- **右側パネルサイズ切替・大判アルバムアート操作・収録曲操作**: 右上サイズ切替ボタンで最大化／コンパクトを排他切替する（スペクトラム開閉時は左カラム幅・アート寸法が連動追従）。大判アルバムアート上では、ホバー時の中央ボタンまたはジャケット余白左クリックで再生／一時停止（Player Pod と即時同期）、下部 3 ボタン（`歌詞` / `統計` / `タグ`）で対応する右側拡張タブへ 1 クリック遷移（背景ボタンと兄弟配置のため再生/一時停止を誤発火しない）、右クリックメニューから再生/一時停止（`IsPlaying` 連動文言）・歌詞表示・ダッシュボード表示・タグ表示・LRC エディタ・お気に入り追加/解除（`CurrentTrackItem.IsFavorite` 連動文言）・プレイリスト追加・プロパティ・ファイルの場所を開くを現在再生中楽曲に対して実行できる。右側収録曲行のクリックで再生／一時停止を切り替え、右クリックメニューから再生・キュー追加・お気に入り・プレイリスト追加・ダッシュボード／タグ／LRC エディタ直接遷移・プロパティ・ファイルの場所を開く・削除を実行できる。
+- **右側パネルサイズ切替・レスポンシブ自動切替・大判アルバムアート操作・収録曲操作**: 右上サイズ切替ボタンで最大化／コンパクトを排他切替する（通常幅でのスペクトラム開閉時は左カラム幅・アート寸法が連動追従）。ウィンドウリサイズやペイン開閉で右ペイン実幅が `560px` 未満になると縦 1 列レイアウトへ、`580px` 以上へ戻ると横 2 列レイアウトへ自動で切り替わる。大判アルバムアート上では、ホバー時の中央ボタンまたはジャケット余白左クリックで再生／一時停止（Player Pod と即時同期）、通常幅では下部 3 ボタン（`歌詞` / `統計` / `タグ`）で対応する右側拡張タブへ 1 クリック遷移（背景ボタンと兄弟配置のため再生/一時停止を誤発火しない）、右クリックメニューから再生/一時停止（`IsPlaying` 連動文言）・歌詞表示・ダッシュボード表示・タグ表示・LRC エディタ・お気に入り追加/解除（`CurrentTrackItem.IsFavorite` 連動文言）・プレイリスト追加・プロパティ・ファイルの場所を開くを現在再生中楽曲に対して実行できる。右側収録曲行のクリックで再生／一時停止を切り替え、右クリックメニューから再生・キュー追加・お気に入り・プレイリスト追加・ダッシュボード／タグ／LRC エディタ直接遷移・プロパティ・ファイルの場所を開く・削除を実行できる。
 - **フォーカスモード・レイアウトプリセット**: 上部メニューまたはコマンドパレットからフォーカスモード（Zen Mode）およびレイアウトプリセット（`Listening` / `Editing` / `Default`）を適用可能。Zen Mode 中は解除フロートボタンまたは `Esc` で開始前レイアウトへ復帰する。
 - **ウィンドウ状態・ショートカット・外部イベント**: `Ctrl+K` / `Ctrl+Shift+P` によるコマンドパレット起動（`cmd:show-about` / `cmd:show-shortcuts` により `AboutDialog` / `ShortcutListDialog` を起動可能。`cmd:nav-device-sync` は機器接続時 `IsDeviceConnected == true` のみ表示・実行可）、`F5` による手動画面リフレッシュ（文字入力中・IME 変換中・パレット開時・オーバーレイ表示中は抑止）、カスタムショートカット・ハードウェアメディアキーおよびグローバルホットキー（`WM_HOTKEY` / `IGlobalHotkeyManager`、終了時解放およびアクティブ時二重発火抑止付き）処理、USB/MTP デバイス着脱通知（`WM_DEVICECHANGE`）、最小化時のミニプレイヤー遷移、処理中・未保存時の終了確認ガードを統合制御する。
