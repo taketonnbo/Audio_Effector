@@ -730,7 +730,7 @@
         </Grid>
 
         <!-- Right Column: Player & Tab Area -->
-        <Grid x:Name="RightPaneGrid" Grid.Column="2" Background="Transparent" ClipToBounds="True">
+        <Grid x:Name="RightPaneGrid" Grid.Column="2" Background="Transparent" ClipToBounds="True" SizeChanged="RightPaneGrid_SizeChanged">
             <Grid.RowDefinitions>
                 <!-- Row 0: Player Area (Maximized: 1*, Minimized: Auto) -->
                 <RowDefinition>
@@ -863,7 +863,7 @@
             <!-- Row 0: Player Section -->
             <Grid Grid.Row="0">
                 <!-- 1. MAXIMIZED VIEW (IsAlbumViewMaximized = True) -->
-                <Grid Margin="20,42,20,15">
+                <Grid x:Name="ExpandedRightPanelGrid" Margin="20,42,20,15">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Setter Property="Visibility" Value="Visible"/>
@@ -875,48 +875,25 @@
                         </Style>
                     </Grid.Style>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/> <!-- Left: Large Cover Art, Details & Player Card Pod (Animated) -->
-                        <ColumnDefinition Width="*"/>   <!-- Right: Full-Height Tracklist in Rounded Rectangle Container -->
+                        <ColumnDefinition x:Name="ExpandedLeftColumn" Width="Auto"/> <!-- Left: Large Cover Art, Details & Player Card Pod (Animated) -->
+                        <ColumnDefinition x:Name="ExpandedRightColumn" Width="*"/>   <!-- Right: Full-Height Tracklist in Rounded Rectangle Container -->
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="ExpandedTopRow" Height="*"/>
+                        <RowDefinition x:Name="ExpandedBottomRow" Height="0"/>
+                    </Grid.RowDefinitions>
 
                     <!-- Left Column: Album Art + Meta + Player Pod Card -->
-                    <Grid Grid.Column="0" Margin="0,0,20,0">
-                        <Grid.Style>
-                            <Style TargetType="Grid">
-                                <Setter Property="Width" Value="340"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False">
-                                        <DataTrigger.EnterActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="Width" To="380" Duration="0:0:0.3">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <CubicEase EasingMode="EaseInOut"/>
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </DataTrigger.EnterActions>
-                                        <DataTrigger.ExitActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="Width" To="340" Duration="0:0:0.3">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <CubicEase EasingMode="EaseInOut"/>
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </DataTrigger.ExitActions>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Grid.Style>
+                    <Grid x:Name="ExpandedPlayerSectionGrid" Grid.Row="0" Grid.Column="0" Width="340" Margin="0,0,20,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ExpandedPlayerArtColumn" Width="*"/>
+                            <ColumnDefinition x:Name="ExpandedPlayerMetaColumn" Width="0"/>
+                        </Grid.ColumnDefinitions>
 
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/> <!-- Large Album Art -->
-                            <RowDefinition Height="Auto"/> <!-- Album Name & Artist & Quality -->
-                            <RowDefinition Height="*"/>    <!-- Player Pod Card (Occupies remaining height) -->
+                            <RowDefinition x:Name="ExpandedPlayerRow0" Height="Auto"/> <!-- Large Album Art (Narrow: Art + Meta) -->
+                            <RowDefinition x:Name="ExpandedPlayerRow1" Height="Auto"/> <!-- Album Name & Artist & Quality (Narrow: Player Pod) -->
+                            <RowDefinition x:Name="ExpandedPlayerRow2" Height="*"/>    <!-- Player Pod Card (Occupies remaining height) -->
                         </Grid.RowDefinitions>
 
                         <!-- Large Cover Art (Heavy Metallic Frame: Outer White Edge + 7px Metallic Bezel + Inner White Edge + Shadow) -->
@@ -1189,12 +1166,12 @@
                         </Border>
 
                         <!-- Album Info (Font Size ~1.5x) -->
-                        <StackPanel Grid.Row="1" Margin="4,4,4,12">
-                            <controls:MarqueeTextBlock Text="{Binding PlaybackListName, FallbackValue='No Album Selected'}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextForegroundBrush}" FontFamily="Segoe UI"/>
-                            <controls:MarqueeTextBlock Text="{Binding PlaybackListSubtitle, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource SecondaryTextForegroundBrush}" Margin="0,4,0,0"/>
+                        <StackPanel x:Name="ExpandedAlbumInfoPanel" Grid.Row="1" Grid.Column="0" Margin="4,4,4,12">
+                            <controls:MarqueeTextBlock x:Name="ExpandedAlbumTitleText" Text="{Binding PlaybackListName, FallbackValue='No Album Selected'}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextForegroundBrush}" FontFamily="Segoe UI"/>
+                            <controls:MarqueeTextBlock x:Name="ExpandedAlbumSubtitleText" Text="{Binding PlaybackListSubtitle, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource SecondaryTextForegroundBrush}" Margin="0,4,0,0"/>
                             
                             <!-- Quality Info (Hi-Res Text Badge without extra icons) -->
-                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <StackPanel x:Name="ExpandedAlbumQualityPanel" Orientation="Horizontal" Margin="0,6,0,0">
                                 <Border Style="{DynamicResource FormatBadgeBorderStyle}"
                                         Tag="{Binding CurrentTrackItem.QualityLabel, TargetNullValue='', FallbackValue=''}"
                                         BorderThickness="0"
@@ -1207,9 +1184,13 @@
                         </StackPanel>
 
                         <!-- Player Pod Card (Metallic Gradient Container with Top-Left Light and Bottom-Right Dark: Enlarged) -->
-                        <Border Grid.Row="2" Background="{DynamicResource MetallicCardBackgroundBrush}" BorderBrush="{DynamicResource MetallicCardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="18,16" VerticalAlignment="Top"
+                        <Border x:Name="ExpandedPlayerPodCard" Grid.Row="2" Grid.Column="0" Background="{DynamicResource MetallicCardBackgroundBrush}" BorderBrush="{DynamicResource MetallicCardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="18,16" VerticalAlignment="Top"
                                 Effect="{DynamicResource CardDropShadowEffect}">
-                            <Grid>
+                            <Grid x:Name="ExpandedPlayerPodInnerGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/> <!-- Row 0: Current Track Title (Large ~1.2x: 16pt) -->
                                     <RowDefinition Height="Auto"/> <!-- Row 1: Quick Actions (Queue, Add to Playlist, Favorite - Right Aligned) -->
@@ -1219,12 +1200,12 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- Row 0: Current Track Title (1.2x Font: 16pt, Full Width with Ellipsis) -->
-                                <controls:MarqueeTextBlock Grid.Row="0" Text="{Binding CurrentTrack.Title, FallbackValue='No Track Selected'}" 
+                                <controls:MarqueeTextBlock x:Name="ExpandedCurrentTrackTitle" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding CurrentTrack.Title, FallbackValue='No Track Selected'}" 
                                                            FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource NeonCyanBrush}" 
                                                            VerticalAlignment="Center" Margin="0,0,0,8"/>
 
                                 <!-- Row 1: Quick Actions (Queue, Add to Playlist, Favorite - Right Aligned below Track Title with 1.5x spacing) -->
-                                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,14">
+                                <StackPanel x:Name="ExpandedQuickActionsPanel" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,14">
                                     <!-- Play Queue -->
                                     <Button Command="{Binding TogglePlayQueuePanelCommand}" Margin="0,0,10,0" ToolTip="Play Queue" AutomationProperties.Name="再生キュー" Background="Transparent" BorderThickness="0" Width="18" Height="18">
                                         <Path Data="{DynamicResource IconFormatListBulleted}" Fill="{DynamicResource MutedTextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
@@ -1253,7 +1234,7 @@
                                 </StackPanel>
 
                                 <!-- Row 2: Playback Controls (Shuffle, Prev, Enhanced Big Play/Pause, Next, Repeat) -->
-                                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,16">
+                                <StackPanel x:Name="ExpandedPlaybackControlsPanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,16">
                                     <!-- Shuffle -->
                                     <ToggleButton IsChecked="{Binding IsShuffleEnabled}" Width="22" Height="22" Margin="0,0,16,0" Background="Transparent" BorderThickness="0" ToolTip="Shuffle" AutomationProperties.Name="シャッフル">
                                         <ToggleButton.Template>
@@ -1321,7 +1302,7 @@
                                 </StackPanel>
 
                                 <!-- Row 3: Extended Full-Width Seekbar -->
-                                <Slider x:Name="NowPlayingSeekSlider" Grid.Row="3" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
+                                <Slider x:Name="NowPlayingSeekSlider" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
                                         IsMoveToPointEnabled="True"
                                         Thumb.DragStarted="Slider_DragStarted"
                                         Thumb.DragCompleted="Slider_DragCompleted"
@@ -1331,7 +1312,7 @@
                                         Margin="0,0,0,6"/>
 
                                 <!-- Row 4: Timestamps below seekbar (Left: CurrentTime, Right: TotalTime) -->
-                                <Grid Grid.Row="4">
+                                <Grid x:Name="ExpandedTimestampsGrid" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2">
                                     <TextBlock HorizontalAlignment="Left" Text="{Binding CurrentTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" FontFamily="Consolas"/>
                                     <TextBlock HorizontalAlignment="Right" Text="{Binding TotalTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" FontFamily="Consolas"/>
                                 </Grid>
@@ -1340,7 +1321,7 @@
                     </Grid>
 
                     <!-- Right Column: Tracklist Container (Metallic Gradient Container with Top-Left Light and Bottom-Right Dark) -->
-                    <Border Grid.Column="1" Background="{DynamicResource MetallicCardBackgroundBrush}" BorderBrush="{DynamicResource MetallicCardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14"
+                    <Border x:Name="ExpandedPlaylistCardBorder" Grid.Row="0" Grid.Column="1" Background="{DynamicResource MetallicCardBackgroundBrush}" BorderBrush="{DynamicResource MetallicCardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14"
                             Effect="{DynamicResource CardDropShadowEffect}">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -1349,7 +1330,7 @@
                             </Grid.RowDefinitions>
 
                             <!-- Playlist Header (Playlist: <AlbumName> with Ellipsis & Track Count on the right) -->
-                            <Grid Grid.Row="0" Margin="0,0,0,14">
+                            <Grid x:Name="ExpandedPlaylistHeaderGrid" Grid.Row="0" Margin="0,0,0,14">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -1362,7 +1343,7 @@
                                 </TextBlock>
 
                                 <!-- Right: Track Count (e.g. "14 Tracks") -->
-                                <TextBlock Grid.Column="1" Text="{Binding TotalPlaybackListCount, StringFormat='{}{0} Tracks'}" 
+                                <TextBlock x:Name="ExpandedPlaylistTrackCountText" Grid.Column="1" Text="{Binding TotalPlaybackListCount, StringFormat='{}{0} Tracks'}" 
                                            FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextForegroundBrush}" 
                                            VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,28,0">
                                     <TextBlock.Style>
@@ -1380,7 +1361,7 @@
 
                             <Grid Grid.Row="1">
                                 <!-- Empty State: TotalPlaybackListCount == 0 -->
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,40">
+                                <StackPanel x:Name="ExpandedPlaylistEmptyStatePanel" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,40">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
