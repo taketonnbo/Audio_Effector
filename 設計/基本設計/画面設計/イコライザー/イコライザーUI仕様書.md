@@ -62,7 +62,7 @@
 
 ## 5. 構成要素と状態表現
 
-- **EQ バイパス連動**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態とプリセット名はタイトルバー右上の EQ 状態チップともリアルタイム同期する。
+- **EQ バイパス連動**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態と現在の表示プリセット名はタイトルバー右上の EQ 状態チップ（ツールチップ）・下部ステータスバー・パンくずリストとリアルタイム同期する。保存済みプリセット（組み込み・カスタム問わず）が選択され未保存編集がないとき（`HasUnsavedChanges == false`）はプリセット名（例: `EQ: ST_Custom_EQ`）、未選択またはスライダー手動変更等による未保存編集時（`HasUnsavedChanges == true`）は `Custom`（パンくずリストでは「カスタム」）を表示する。
 - **出力ピークメーターと CLIP 警告**: `IsClipping == false` のときはメーターが `DarkNeonCyanBrush`、`CLIP` バッジが `ControlBackgroundBrush`（`Opacity="0.45"`, 文字 `MutedTextForegroundBrush`）。`IsClipping == true` でメーターとバッジ背景が `DangerBrush`（バッジ `Opacity="1.0"`, 文字 `OverlayForegroundBrush`）へ切り替わる。
 - **SAVE / RENAME / DELETE ボタンの無効状態**: 組み込みプリセット選択時は `SavePresetCommand`・`RenamePresetCommand`・`DeletePresetCommand` がいずれも無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`SavePresetToolTip` / `RenamePresetToolTip` / `DeletePresetToolTip`）を表示する。
 - **AutoEQ 取込ダイアログの状態**: 解析成功時のみ `取り込んで適用` ボタンを有効化し、プレビュー領域に検出形式・項目数・Preamp・10 バンド変換値を表示する。ファイルサイズ超過や読込・解析エラー時は `ErrorBannerBorder` を `Visible` 化してインライン表示し、プリセット名またはプロファイルテキストの再編集時に自動クリアする。
