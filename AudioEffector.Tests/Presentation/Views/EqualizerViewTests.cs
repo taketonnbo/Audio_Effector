@@ -4,7 +4,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -334,5 +337,118 @@ public sealed class EqualizerViewTests
                 yield return descendant;
             }
         }
+    }
+
+    /// <summary>
+    /// EqualizerView のバイパス・A/B比較・自動切替・プリアンプ・ピークメーター・タブ・音量・プリセット操作の各コントロールに
+    /// 期待する AutomationProperties.Name および UIA Peer 名が露出することを検証します。
+    /// </summary>
+    [Fact]
+    public void EqualizerView_主要操作コントロール_AutomationPropertiesNameとUIA名が露出すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string?)null);
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+
+            var eqAppService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepoMock.Object, eventBus, legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(audioEngineMock.Object, trackRepoMock.Object, eventBus, playbackOrderStrategy: null, legacyAudioService: legacyAudioMock.Object);
+            using var vm = new EqualizerViewModel(eqAppService, audioAppService, eventBus, settingsMock.Object, legacyAudioMock.Object);
+
+            Window? hostWindow = null;
+            try
+            {
+                var sut = new EqualizerView { DataContext = vm };
+                sut.Resources.MergedDictionaries.Add(themeDict);
+                sut.Resources.MergedDictionaries.Add(commonStylesDict);
+
+                hostWindow = new Window
+                {
+                    Width = 950,
+                    Height = 700,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var allControls = FindVisualDescendants<FrameworkElement>(sut).ToList();
+
+                // Assert: ボタン・トグルボタン・チェックボックス・スライダー・プログレスバー・コンボボックスの UIA 名
+                var expectedButtonNames = new[]
+                {
+                    "比較スロット A へ切り替え",
+                    "比較スロット B へ切り替え",
+                    "スロット A の設定をスロット B へコピー",
+                    "スロット B の設定をスロット A へコピー",
+                    "自動切替ルール設定",
+                    "スライダー",
+                    "カーブ",
+                    "音量を上げる",
+                    "音量を下げる",
+                    "プリセットを保存",
+                    "新規プリセットとして保存",
+                    "プリセット名を変更",
+                    "プリセットをリセット",
+                    "プリセットを削除",
+                    "プリセットを取り込む",
+                    "プリセットを書き出す",
+                    "AutoEQ プロファイルを取り込む"
+                };
+
+                foreach (string expectedName in expectedButtonNames)
+                {
+                    var button = Assert.Single(allControls.OfType<Button>(), b => string.Equals(AutomationProperties.GetName(b), expectedName, StringComparison.Ordinal));
+                    Assert.Equal(expectedName, new ButtonAutomationPeer(button).GetName());
+                }
+
+                var bypassToggle = Assert.Single(allControls.OfType<ToggleButton>(), t => t is not CheckBox && string.Equals(AutomationProperties.GetName(t), "イコライザーの有効／バイパス", StringComparison.Ordinal));
+                Assert.Equal("イコライザーの有効／バイパス", AutomationProperties.GetName(bypassToggle));
+                Assert.Equal("イコライザーの有効／バイパス", new ToggleButtonAutomationPeer(bypassToggle).GetName());
+
+                var expectedCheckBoxNames = new[] { "自動切替", "Auto Gain", "Limiter", "スペクトラム重ね合わせ" };
+                foreach (string expectedName in expectedCheckBoxNames)
+                {
+                    var checkBox = Assert.Single(allControls.OfType<CheckBox>(), cb => string.Equals(AutomationProperties.GetName(cb), expectedName, StringComparison.Ordinal));
+                    Assert.Equal(expectedName, new CheckBoxAutomationPeer(checkBox).GetName());
+                }
+
+                var preampSlider = Assert.Single(allControls.OfType<Slider>(), s => string.Equals(AutomationProperties.GetName(s), "プリアンプゲイン", StringComparison.Ordinal));
+                Assert.Equal("プリアンプゲイン", new SliderAutomationPeer(preampSlider).GetName());
+
+                var volumeSlider = Assert.Single(allControls.OfType<Slider>(), s => string.Equals(AutomationProperties.GetName(s), "音量", StringComparison.Ordinal));
+                Assert.Equal("音量", new SliderAutomationPeer(volumeSlider).GetName());
+
+                var peakProgressBar = Assert.Single(allControls.OfType<ProgressBar>());
+                Assert.Equal("イコライザー出力ピークレベル", AutomationProperties.GetName(peakProgressBar));
+                Assert.Equal("イコライザー出力ピークレベル", new ProgressBarAutomationPeer(peakProgressBar).GetName());
+
+                var presetComboBox = Assert.Single(allControls.OfType<ComboBox>());
+                Assert.Equal("プリセット選択", AutomationProperties.GetName(presetComboBox));
+                Assert.Equal("プリセット選択", new ComboBoxAutomationPeer(presetComboBox).GetName());
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
     }
 }
