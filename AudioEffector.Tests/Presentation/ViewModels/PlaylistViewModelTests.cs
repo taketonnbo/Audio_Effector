@@ -1637,4 +1637,44 @@ public sealed class PlaylistViewModelTests
         var remaining = Assert.Single(sut.PlaylistTracks);
         Assert.Equal(availableTrack.Id, remaining.Id);
     }
+
+    /// <summary>
+    /// 選択中プレイリストの合計再生時間の境界値（0 秒・1 分未満・1 分以上・1 時間以上）に応じたサマリー文字列が生成されることを検証します（#1201）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(0, "0 分")]
+    [InlineData(1, "1分未満")]
+    [InlineData(11, "1分未満")]
+    [InlineData(59, "1分未満")]
+    [InlineData(60, "1 分")]
+    [InlineData(3600, "1.0 時間")]
+    [InlineData(5400, "1.5 時間")]
+    public async Task SelectedPlaylistSummaryText_合計再生時間の境界値_期待どおりの表記を含むこと(int seconds, string expectedDuration)
+    {
+        // Arrange
+        var track = new Track
+        {
+            Title = "Boundary Track",
+            Artist = "Artist",
+            Album = "Album",
+            Duration = TimeSpan.FromSeconds(seconds),
+            FilePath = @"C:\Music\pl_boundary.flac",
+        };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Boundary PL", [track.Id]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track]);
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([playlist]);
+        _playlistRepoMock.Setup(r => r.GetByIdAsync(playlist.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(playlist);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act
+        await sut.SelectPlaylistAsync(playlist);
+
+        // Assert
+        Assert.Contains($"1 曲 • {expectedDuration} • 更新:", sut.SelectedPlaylistSummaryText);
+    }
 }

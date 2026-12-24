@@ -1185,9 +1185,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         string durationText = usePlaylistMetadataFallback && PlaylistTracks.Count == 0 && trackCount > 0
             ? "読込中..."
-            : totalDuration.TotalHours >= 1.0
-                ? string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours)
-                : string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
+            : TrackDisplayFormatter.FormatTotalDuration(totalDuration);
 
         string updatedText = _selectedPlaylist.UpdatedAt != default
             ? _selectedPlaylist.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
