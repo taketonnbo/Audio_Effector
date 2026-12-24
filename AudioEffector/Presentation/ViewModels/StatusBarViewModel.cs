@@ -536,7 +536,8 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
 
         if (e.PropertyName is nameof(EqualizerViewModel.IsEqualizerEnabled)
             or nameof(EqualizerViewModel.SelectedPreset)
-            or nameof(EqualizerViewModel.IsCustom))
+            or nameof(EqualizerViewModel.IsCustom)
+            or nameof(EqualizerViewModel.HasUnsavedChanges))
         {
             UpdateEqualizerStatus();
         }
@@ -616,20 +617,13 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
         }
 
         bool enabled = _equalizer.IsEqualizerEnabled;
-        string? presetName = _equalizer.SelectedPreset?.Name;
-        string displayPreset = _equalizer.IsCustom
-            ? "Custom"
-            : (!string.IsNullOrWhiteSpace(presetName) ? presetName : "ON");
+        string displayPreset = _equalizer.ResolveDisplayPresetName(emptyFallback: "Custom");
 
         IsEqualizerEnabled = enabled;
         EqualizerStatusText = enabled ? $"EQ: {displayPreset}" : "EQ: OFF";
-
-        string tooltipPreset = _equalizer.IsCustom
-            ? "Custom"
-            : (!string.IsNullOrWhiteSpace(presetName) ? presetName : "未選択");
         EqualizerStatusToolTip = enabled
-            ? $"イコライザー: ON（プリセット: {tooltipPreset}）\nクリックでバイパス切替 / 右クリックでイコライザー画面へ移動"
-            : $"イコライザー: OFF（プリセット: {tooltipPreset}）\nクリックで有効化 / 右クリックでイコライザー画面へ移動";
+            ? $"イコライザー: ON（プリセット: {displayPreset}）\nクリックでバイパス切替 / 右クリックでイコライザー画面へ移動"
+            : $"イコライザー: OFF（プリセット: {displayPreset}）\nクリックで有効化 / 右クリックでイコライザー画面へ移動";
     }
 
     private void UpdateAudioFormat()

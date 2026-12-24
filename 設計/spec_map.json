@@ -34,7 +34,8 @@
         "AudioEffector/Presentation/**/*MainViewModel*",
         "AudioEffector/Presentation/**/*ViewType*",
         "AudioEffector/Presentation/**/*RightExtensionPanel*",
-        "AudioEffector/Presentation/**/*Breadcrumb*"
+        "AudioEffector/Presentation/**/*Breadcrumb*",
+        "AudioEffector/Presentation/**/*StatusBar*"
       ],
       "primary_specs": [
         "設計/基本設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",

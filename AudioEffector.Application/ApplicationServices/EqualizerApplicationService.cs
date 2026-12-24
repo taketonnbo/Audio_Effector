@@ -185,14 +185,28 @@ public class EqualizerApplicationService
     /// <returns>非同期タスク</returns>
     public async Task UpdateBandGainAsync(int bandIndex, Gain gain, CancellationToken cancellationToken = default)
     {
+        EqualizerPreset updatedPreset;
         lock (_lock)
         {
-            _currentPreset.UpdateBandGain(bandIndex, gain);
+            // 適用元の保存済み・組み込みプリセットインスタンスのバンドゲインを破壊しないよう、更新時は複製する
+            var updatedBands = _currentPreset.Bands.ToArray();
+            if (bandIndex < 0 || bandIndex >= updatedBands.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(bandIndex), $"バンドインデックスは 0 から {updatedBands.Length - 1} の範囲である必要があります");
+            }
+
+            updatedBands[bandIndex] = updatedBands[bandIndex].WithGain(gain);
+            updatedPreset = new EqualizerPreset(
+                _currentPreset.Id,
+                _currentPreset.Name,
+                updatedBands,
+                _currentPreset.IsCustom);
+            _currentPreset = updatedPreset;
         }
 
         await _audioEngine.SetEqualizerBandGainAsync(bandIndex, gain.Value, cancellationToken);
         _legacyAudioService?.SetGain(bandIndex, gain.Value);
-        await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(_currentPreset), cancellationToken);
+        await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(updatedPreset), cancellationToken);
     }
 
     /// <summary>
