@@ -796,6 +796,93 @@ public sealed class TitleBarViewTests
         });
     }
 
+    /// <summary>
+    /// ツールメニューの「機器転送画面へ移動」（ToolsDeviceSyncMenuItem）が機器接続状態（IsDeviceConnected）に応じて
+    /// 非活性（薄文字・Opacity=0.45）・活性へ即時連動し、Dark / Light 両テーマでバインディングエラー 0 件かつ
+    /// 非活性項目にホバー背景トリガーが適用されないことを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_ツールメニューの機器転送項目_機器接続状態と活性非活性および薄文字スタイルが両テーマで連動すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var titleBarDict = WpfStaTestHelper.CreateThemeDictionary("TitleBarResources.xaml");
+            var subItemTemplate = Assert.IsType<ControlTemplate>(titleBarDict["TitleBarSubmenuItemTemplate"]);
+            var subHeaderTemplate = Assert.IsType<ControlTemplate>(titleBarDict["TitleBarSubmenuHeaderTemplate"]);
+
+            foreach (var template in new[] { subItemTemplate, subHeaderTemplate })
+            {
+                bool hasGuardedHoverTrigger = template.Triggers
+                    .OfType<MultiTrigger>()
+                    .Any(mt =>
+                        mt.Conditions.Any(c => c.Property == MenuItem.IsHighlightedProperty && Equals(c.Value, true))
+                        && mt.Conditions.Any(c => c.Property == UIElement.IsEnabledProperty && Equals(c.Value, true)));
+                Assert.True(hasGuardedHoverTrigger, "非活性項目を除外する IsHighlighted + IsEnabled MultiTrigger が定義されていません");
+            }
+
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 1100,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var toolsMenu = Assert.IsType<MenuItem>(sut.FindName("ToolsMenuItem"));
+                var deviceSyncItem = Assert.IsType<MenuItem>(sut.FindName("ToolsDeviceSyncMenuItem"));
+
+                toolsMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+
+                // Assert: 初期（未接続・Dark）は非活性かつ薄文字（Opacity 0.45）
+                Assert.Equal("機器転送画面へ移動", deviceSyncItem.Header);
+                Assert.Same(vm.SwitchToDeviceSyncCommand, deviceSyncItem.Command);
+                Assert.False(deviceSyncItem.IsEnabled);
+                Assert.Equal(0.45, deviceSyncItem.Opacity, precision: 2);
+
+                WpfStaTestHelper.InvokeMenuItemCommandAndFlush(deviceSyncItem);
+                Assert.Equal(0, vm.DeviceSyncExecutionCount);
+
+                // Act 1: 機器接続（IsDeviceConnected=true）で追加操作なしに即時活性化
+                vm.IsDeviceConnected = true;
+                hostWindow.UpdateLayout();
+
+                Assert.True(deviceSyncItem.IsEnabled);
+                Assert.Equal(1.0, deviceSyncItem.Opacity, precision: 2);
+
+                WpfStaTestHelper.InvokeMenuItemCommandAndFlush(deviceSyncItem);
+                Assert.Equal(1, vm.DeviceSyncExecutionCount);
+
+                // Act 2: Light テーマへ切替＋機器切断（IsDeviceConnected=false）で非活性・薄文字へ復帰
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+                vm.IsDeviceConnected = false;
+                hostWindow.UpdateLayout();
+
+                Assert.False(deviceSyncItem.IsEnabled);
+                Assert.Equal(0.45, deviceSyncItem.Opacity, precision: 2);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
     private static void InvokeToggleButton(ToggleButton button)
     {
         MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -848,7 +935,9 @@ public sealed class TitleBarViewTests
         private bool _isTagsViewVisible;
         private bool _isLrcGeneratorViewVisible;
         private bool _isRefreshing;
+        private bool _isDeviceConnected;
         private readonly RelayCommand _refreshWorkspaceCommand;
+        private readonly RelayCommand _switchToDeviceSyncCommand;
         private FakeEqualizerState? _equalizer = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -900,7 +989,8 @@ public sealed class TitleBarViewTests
             OpenRightExtensionTabCommand = new RelayCommand(_ => { });
             SwitchToMiniPlayerCommand = new RelayCommand(_ => { });
             ResetLayoutCommand = new RelayCommand(_ => { });
-            SwitchToDeviceSyncCommand = new RelayCommand(_ => { });
+            _switchToDeviceSyncCommand = new RelayCommand(_ => DeviceSyncExecutionCount++, _ => IsDeviceConnected);
+            SwitchToDeviceSyncCommand = _switchToDeviceSyncCommand;
             SwitchViewCommand = new RelayCommand(_ => { });
             ShowMcpServerStatusCommand = new RelayCommand(_ => { });
             ShowShortcutListCommand = new RelayCommand(_ => { });
@@ -1165,6 +1255,22 @@ public sealed class TitleBarViewTests
         public ICommand ResetLayoutCommand { get; }
 
         public ICommand SwitchToDeviceSyncCommand { get; }
+
+        public int DeviceSyncExecutionCount { get; private set; }
+
+        public bool IsDeviceConnected
+        {
+            get => _isDeviceConnected;
+            set
+            {
+                if (_isDeviceConnected != value)
+                {
+                    _isDeviceConnected = value;
+                    OnPropertyChanged();
+                    _switchToDeviceSyncCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
 
         public ICommand SwitchViewCommand { get; }
 

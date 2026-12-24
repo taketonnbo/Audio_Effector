@@ -51,7 +51,7 @@
   - `再生(_P)`: 再生 / 一時停止、前の曲、次の曲、イコライザー有効化（チェック連動）、EQ プリセットサブメニュー（動的バインド）、シャッフル・リピート（チェック連動）。
   - `表示(_V)`: コマンドパレットを開く（`Ctrl+K`）、表示を最新の状態に更新（`ViewRefreshMenuItem`, `InputGestureText="F5"`, `RefreshWorkspaceCommand`）、パンくずリスト表示、下部ステータスバー表示、左サイドバーの表示サブメニュー（自動展開／常時展開／常時閉）、右側情報パネル、右側下部拡張タブサブメニュー（歌詞／ダッシュボード／タグ／LRC エディタ）、再生キュースライドパネル、下部スペクトラムアナライザ、ダークテーマ切替。
   - `ウィンドウ(_W)`: ミニプレイヤーへ切替、常に手前に表示（チェック連動＋`AlwaysOnTopPinIndicator` 連動）、フォーカスモード (Zen Mode)、レイアウトプリセット（鑑賞モード／歌詞・タグ編集モード／初期状態にリセット）、レイアウトを初期状態にリセット。
-  - `ツール(_T)`: LRC 自動生成エディタを開く、機器転送画面へ移動、リスニング統計へ移動、MCP サーバー状態表示。
+  - `ツール(_T)`: LRC 自動生成エディタを開く、機器転送画面へ移動（`ToolsDeviceSyncMenuItem`、`SwitchToDeviceSyncCommand`：機器未接続時 `IsDeviceConnected == false` は非活性・薄文字表示 `Opacity="0.45"` かつホバー背景抑止）、リスニング統計へ移動、MCP サーバー状態表示。
   - `ヘルプ(_H)`: キーボードショートカット一覧（`HelpShortcutListMenuItem`, `ShowShortcutListCommand` → `ShortcutListDialog`）、Audio Effector について（バージョン・ライセンス）（`HelpAboutMenuItem`, `ShowAboutDialogCommand` → `AboutDialog`）。
 - **コマンドセンタートリガー＆オーバーレイ**:
   - トリガーは虫眼鏡アイコン、`AudioEffector を検索...`、`Ctrl+K` バッジを表示。
