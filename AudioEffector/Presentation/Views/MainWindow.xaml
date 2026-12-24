@@ -426,7 +426,8 @@
                   Grid.Row="1"
                   Panel.ZIndex="1"
                   Background="Transparent"
-                  ClipToBounds="True">
+                  ClipToBounds="True"
+                  SizeChanged="MainContentPaneGrid_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1*">
                         <ColumnDefinition.Style>
@@ -730,7 +731,7 @@
         </Grid>
 
         <!-- Right Column: Player & Tab Area -->
-        <Grid x:Name="RightPaneGrid" Grid.Column="2" Background="Transparent" ClipToBounds="True" SizeChanged="RightPaneGrid_SizeChanged">
+        <Grid x:Name="RightPaneGrid" Grid.Column="2" Background="Transparent" ClipToBounds="True">
             <Grid.RowDefinitions>
                 <!-- Row 0: Player Area (Maximized: 1*, Minimized: Auto) -->
                 <RowDefinition>

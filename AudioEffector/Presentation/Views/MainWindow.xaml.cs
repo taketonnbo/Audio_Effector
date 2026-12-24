@@ -52,6 +52,8 @@ public partial class MainWindow : Window
     /// <summary>右側情報パネルを横 2 列通常レイアウトへ復帰する幅しきい値（px 以上、ヒステリシス 20px）</summary>
     internal const double RightPanelNarrowExitWidthThreshold = 580.0;
 
+    private const double MainContentSeparatorWidth = 1.0;
+    private const double LeftPaneMinWidth = 200.0;
     private const double ExpandedLeftColumnWidthWithSpectrum = 340.0;
     private const double ExpandedLeftColumnWidthWithoutSpectrum = 380.0;
     private const double NarrowAlbumArtThumbnailSize = 80.0;
@@ -138,9 +140,9 @@ public partial class MainWindow : Window
 
         EnsureViewModelSubscriptions();
         UpdateShortcuts(_uiSettingsService.LoadSettings());
-        if (RightPaneGrid != null && RightPaneGrid.ActualWidth > 0)
+        if (MainContentPaneGrid != null && MainContentPaneGrid.ActualWidth > 0)
         {
-            UpdateRightPanelResponsiveLayout(RightPaneGrid.ActualWidth);
+            UpdateRightPanelResponsiveLayoutForContentWidth(MainContentPaneGrid.ActualWidth);
         }
         else
         {
@@ -198,9 +200,36 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RightPaneGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void MainContentPaneGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        UpdateRightPanelResponsiveLayout(e.NewSize.Width);
+        UpdateRightPanelResponsiveLayoutForContentWidth(e.NewSize.Width);
+    }
+
+    /// <summary>
+    /// メインコンテンツ領域の利用可能幅から、右側情報パネル開時（<c>1* : 1px : 1*</c>）の目標幅を算出します
+    /// </summary>
+    /// <param name="mainContentPaneWidth"><c>MainContentPaneGrid</c> の幅（px）</param>
+    /// <returns>右ペイン開時の目標幅（px）。非正値・<see cref="double.NaN"/>・無限大の場合は <c>0</c></returns>
+    internal static double CalculateRightPanelTargetWidth(double mainContentPaneWidth)
+    {
+        if (mainContentPaneWidth <= 0 || double.IsNaN(mainContentPaneWidth) || double.IsInfinity(mainContentPaneWidth))
+        {
+            return 0.0;
+        }
+
+        double availableAfterSeparator = Math.Max(0.0, mainContentPaneWidth - MainContentSeparatorWidth);
+        double equalSplitWidth = availableAfterSeparator / 2.0;
+        double maxWidthAfterLeftMin = Math.Max(0.0, availableAfterSeparator - LeftPaneMinWidth);
+        return Math.Min(equalSplitWidth, maxWidthAfterLeftMin);
+    }
+
+    /// <summary>
+    /// メインコンテンツ領域幅から算出した右ペイン目標幅に基づき、開閉アニメーション中の実幅変動へ影響されずレイアウトを切り替えます
+    /// </summary>
+    /// <param name="mainContentPaneWidth"><c>MainContentPaneGrid</c> の幅（px）</param>
+    internal void UpdateRightPanelResponsiveLayoutForContentWidth(double mainContentPaneWidth)
+    {
+        UpdateRightPanelResponsiveLayout(CalculateRightPanelTargetWidth(mainContentPaneWidth));
     }
 
     /// <summary>
@@ -249,8 +278,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        ApplyRightPanelResponsiveLayout(ExpandedRightPanelGrid, isNarrow);
-        ApplyExpandedPlayerSectionWidth(animate: false);
+        bool isSpectrumVisible = (DataContext as MainViewModel)?.SpectrumAnalyzer?.IsSpectrumVisible ?? true;
+        ApplyRightPanelResponsiveLayout(ExpandedRightPanelGrid, isNarrow, isSpectrumVisible);
     }
 
     /// <summary>
@@ -258,7 +287,11 @@ public partial class MainWindow : Window
     /// </summary>
     /// <param name="expandedRightPanelGrid">最大化右パネルのルート <see cref="Grid"/></param>
     /// <param name="isNarrow">狭幅（縦 1 列）レイアウトを適用する場合は <c>true</c></param>
-    internal static void ApplyRightPanelResponsiveLayout(Grid expandedRightPanelGrid, bool isNarrow)
+    /// <param name="isSpectrumVisible">通常幅時の左カラム幅決定に使用するスペクトラム表示状態（既定: <c>true</c>）</param>
+    internal static void ApplyRightPanelResponsiveLayout(
+        Grid expandedRightPanelGrid,
+        bool isNarrow,
+        bool isSpectrumVisible = true)
     {
         if (expandedRightPanelGrid.ColumnDefinitions.Count < 2
             || expandedRightPanelGrid.RowDefinitions.Count < 2
@@ -369,7 +402,9 @@ public partial class MainWindow : Window
             bottomRow.Height = new GridLength(0);
 
             playerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, null);
-            playerSectionGrid.Width = ExpandedLeftColumnWidthWithSpectrum;
+            playerSectionGrid.Width = isSpectrumVisible
+                ? ExpandedLeftColumnWidthWithSpectrum
+                : ExpandedLeftColumnWidthWithoutSpectrum;
             playerSectionGrid.Margin = new Thickness(0, 0, 20, 0);
             playerArtColumn.Width = new GridLength(1, GridUnitType.Star);
             playerMetaColumn.Width = new GridLength(0);
