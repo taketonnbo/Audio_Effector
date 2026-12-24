@@ -22,7 +22,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/` 配下の複数トラック（`Sine 440Hz`, `Sine 880Hz`, `Long Sine 660Hz 8s`, `桜と風 (Live & Acoustic)`）。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/` 配下の複数トラック（`Sine 440Hz`, `Sine 880Hz`, `Long Sine 660Hz 30s`, `桜と風 (Live & Acoustic)`）。
 - **初期画面状態**: 左サイドバー「すべての曲」表示中、再生キューパネルは閉じた状態。
 
 ---
@@ -34,7 +34,7 @@
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
-| 1 | 「すべての曲」で `Long Sine 660Hz 8s` を再生し、トップバーの再生キューボタン（ToolTip `Play Queue`）または「表示(_V)」→「再生キュースライドパネル」をクリックする | 右側から「再生キュー」スライドパネル（`PlayQueueSidePanel`）が開き、現在の再生リストが表示される | `ST-PQ-001_01_queue_panel_open.png` |
+| 1 | 「すべての曲」で `Long Sine 660Hz 30s` を再生し、トップバーの再生キューボタン（ToolTip `Play Queue`）または「表示(_V)」→「再生キュースライドパネル」をクリックする | 右側から「再生キュー」スライドパネル（`PlayQueueSidePanel`）が開き、現在の再生リストが表示される | `ST-PQ-001_01_queue_panel_open.png` |
 | 2 | 「すべての曲」で `桜と風 (Live & Acoustic)` を右クリック →「次に再生」をクリックする | 再生キューパネルの上部（優先キュー／次に再生領域）に `桜と風 (Live & Acoustic)` が割り込み追加される | `ST-PQ-001_02_play_next_added.png` |
 | 3 | 「すべての曲」で `Minimal MP3 Frame` を右クリック →「最後に再生（キューに追加）」をクリックする | 再生キュー末尾に `Minimal MP3 Frame` が追加される | `ST-PQ-001_03_enqueue_last_added.png` |
 | 4 | トップバーの「次曲」ボタンをクリックする | 優先キュー先頭の `桜と風 (Live & Acoustic)` が優先して再生される | `ST-PQ-001_04_priority_track_played.png` |

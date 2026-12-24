@@ -21,7 +21,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Beta_日本語アルバム/01_桜と風 (Live & Acoustic) [Test].wav` および `Album_Alpha/03_Long_Sine_660Hz_8s.wav`。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Beta_日本語アルバム/01_桜と風 (Live & Acoustic) [Test].wav` および `Album_Alpha/03_Long_Sine_660Hz_30s.wav`。
 - **初期画面状態**: 左サイドバー「すべての曲」表示中。
 
 ---

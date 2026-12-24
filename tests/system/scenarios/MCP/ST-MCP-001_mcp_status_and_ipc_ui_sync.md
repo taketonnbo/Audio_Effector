@@ -21,7 +21,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ Named Pipe IPC サーバーが待機状態であること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_8s.wav`（IPC 再生・一時停止同期を確認する場合）。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_30s.wav`（IPC 再生・一時停止同期を確認する場合）。
 - **初期画面状態**: メインウィンドウ表示中、下部ステータスバー表示中。
 
 ---

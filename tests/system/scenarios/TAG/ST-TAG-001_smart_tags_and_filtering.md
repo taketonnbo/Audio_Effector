@@ -21,7 +21,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/` の 2 曲以上（`Sine 440Hz`, `Long Sine 660Hz 8s`）。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/` の 2 曲以上（`Sine 440Hz`, `Long Sine 660Hz 30s`）。
 - **初期画面状態**: 左サイドバー「すべての曲」表示中、タグ未付与状態。
 
 ---
@@ -33,7 +33,7 @@
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
-| 1 | `Long Sine 660Hz 8s` を再生開始（または一時停止して `CurrentTrack` を設定）した状態で、タイトルバー「表示(_V)」→「右側下部拡張タブ」→「タグ」（`ViewRightExtensionTagsMenuItem`）をクリックする（※アルバム詳細画面から対象曲を右クリック →「タグを表示」でも可） | 右側拡張パネルに `SmartTagsView` が開き、`TargetTrackTitleText` に `Long Sine 660Hz 8s`、スコープ「この曲」（`TrackScopeRadioButton`）が表示される | `ST-TAG-001_01_tags_panel_open.png` |
+| 1 | `Long Sine 660Hz 30s` を再生開始（または一時停止して `CurrentTrack` を設定）した状態で、タイトルバー「表示(_V)」→「右側下部拡張タブ」→「タグ」（`ViewRightExtensionTagsMenuItem`）をクリックする（※アルバム詳細画面から対象曲を右クリック →「タグを表示」でも可） | 右側拡張パネルに `SmartTagsView` が開き、`TargetTrackTitleText` に `Long Sine 660Hz 30s`、スコープ「この曲」（`TrackScopeRadioButton`）が表示される | `ST-TAG-001_01_tags_panel_open.png` |
 | 2 | タグ入力欄（`TagInputTextBox`）へ `  Chill  `（前後空白付き）と `Ambient` を順に入力し「追加」（`AddTagButton`）をクリックする | 前後空白が正規化されて `#chill` / `#ambient`（小文字正規化済み）のタグチップが `TargetTrackTagsItemsControl` に追加される | `ST-TAG-001_02_tags_added_normalized.png` |
 | 3 | 別トラック `Sine 440Hz` を再生開始（またはアルバム詳細右クリック →「タグを表示」）して対象曲を切り替え、タグ `Chill` のみを追加する | タグクラウド（`TagCloudItemsControl`）に `#chill`（2 曲）および `#ambient`（1 曲）が集計表示される | `ST-TAG-001_03_tag_cloud_counts.png` |
 | 4 | タグクラウドで `#chill` と `#ambient` の両方を選択し、`MatchModeAndButton`（「AND」）と `MatchModeOrButton`（「OR」）を切り替える | `AND` 時は `MatchedTrackCountText` に 1 曲一致・`PreviewSmartMixNameText` に AND プレビュー、`OR` 時は 2 曲一致・OR プレビューが表示される | `ST-TAG-001_04_and_or_filtering.png` |
