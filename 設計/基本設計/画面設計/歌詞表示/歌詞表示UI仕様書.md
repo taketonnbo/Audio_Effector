@@ -7,6 +7,7 @@
 
 現在再生中楽曲（`Track`）の同期歌詞（外部 `.lrc` / 埋め込みタイムタグ付き歌詞）および非同期（プレーン）歌詞（`LyricsDocument` / `LyricLine`）を表示し、アクティブ行のハイライト追従・自動中央寄せスクロール・歌詞行クリックシークを提供する再利用可能 `UserControl` です。
 `DataContext` には `MainViewModel.Lyrics`（`LyricsViewModel`）を使用し、依存関係プロパティ `IsCompactMode` によりメインウィンドウ右側パネル下部向けの通常モード（`False`）とコンパクト組み込み向けのコンパクトモード（`True`）を切り替えます。
+`IsCompactMode` を参照する各 `DataTrigger`（仮想化 `LyricsListBox` の行テンプレート内を含む）は、`UserControl.Resources` に配置した `BindingProxy`（`LyricsViewProxy`、`Data` に `LyricsView` 自身を設定）経由で `Data.IsCompactMode` を参照し、仮想化コンテナの着脱・リサイクル時の親探索失敗による XAML `BindingError` を防止します。
 
 ## 2. 画面イメージ（ASCII モックアップ）
 
