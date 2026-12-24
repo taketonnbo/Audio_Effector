@@ -56,7 +56,7 @@
   - 検索ボックス（`PlaylistSearchKeyword` バインド、空文字時はプレースホルダー表示かつクリア `✕` 非表示）。
   - ソート基準 `ComboBox`（更新日順／名前順／曲数順）および昇降順トグルボタン（`▲` / `▼`）。
 - **プレイリスト一覧（`PlaylistsListBox`）**:
-  - 各行は左端 `3px` 選択バー（選択時のみ `Opacity="1"`）、`40×40px` 角丸 `4px` の 2×2 分割サムネイル（背景にフォールバック `♪`、`Thumbnail1`〜`Thumbnail4` を左上→右上→右下→左下へ配置）、プレイリスト名（省略表示）、曲数（`{TrackCount} 曲`）で構成する。
+  - 各行は左端 `3px` 選択バー（選択時のみ `Opacity="1"`）、`40×40px` 角丸 `4px` の 2×2 分割サムネイル（背景にフォールバック `♪`、`Thumbnail1`〜`Thumbnail4` を左上→右上→右下→左下へ配置）、プレイリスト名（省略表示）、曲数（`{TrackCount} 曲`）で構成する（合計再生時間は右ペインの Hero ヘッダーのみに表示し、左ペイン一覧行では非表示。表記規則は「プレイリスト内楽曲 UI仕様書」を参照）。
 - **空状態・フッター**:
   - `IsPlaylistListEmpty == true` 時は `PlaylistListEmptyTitle` / `PlaylistListEmptySubtitle` を中央表示する。
   - 最下部フッターに上部 `1px` 境界線（`BorderBrush`）と総数サマリー（`PlaylistCountSummaryText`）を表示する。

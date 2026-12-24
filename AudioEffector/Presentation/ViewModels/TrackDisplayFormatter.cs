@@ -25,6 +25,31 @@ public static class TrackDisplayFormatter
     }
 
     /// <summary>
+    /// 楽曲一覧ヘッダ用の合計再生時間を表示用文字列（例: <c>0 分</c>、<c>1分未満</c>、<c>12 分</c>、<c>2.5 時間</c>）へフォーマットします
+    /// </summary>
+    /// <param name="totalDuration">合計再生時間</param>
+    /// <returns>フォーマット済みの合計再生時間文字列</returns>
+    public static string FormatTotalDuration(TimeSpan totalDuration)
+    {
+        if (totalDuration <= TimeSpan.Zero)
+        {
+            return "0 分";
+        }
+
+        if (totalDuration < TimeSpan.FromMinutes(1))
+        {
+            return "1分未満";
+        }
+
+        if (totalDuration.TotalHours >= 1.0)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours);
+        }
+
+        return string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
+    }
+
+    /// <summary>
     /// 楽曲エンティティの音質情報を表示用文字列（例: <c>24bit/96.0kHz FLAC</c>、<c>320kbps/44.1kHz MP3</c>、<c>1bit/2.8MHz DSF (DSD64)</c>）へフォーマットします
     /// </summary>
     /// <param name="track">対象楽曲エンティティ</param>
