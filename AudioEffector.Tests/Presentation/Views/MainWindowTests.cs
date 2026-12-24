@@ -3160,4 +3160,78 @@ public sealed class MainWindowTests
 
         return null;
     }
+
+    /// <summary>
+    /// 上部コンパクトプレイヤーバーおよび右側パネル（最大化／コンパクト）の主要操作ボタンすべてに
+    /// 期待する AutomationProperties.Name（および上部バーの ToolTip）が設定されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindow_プレイヤーバーおよび右側パネル主要ボタン_AutomationPropertiesNameが設定されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var doc = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        var expectedByCommand = new Dictionary<string, (int ExpectedCount, string ExpectedName)>
+        {
+            ["{Binding PreviousCommand}"] = (3, "前の曲"),
+            ["{Binding TogglePlayPauseCommand}"] = (5, "再生 / 一時停止"),
+            ["{Binding NextCommand}"] = (3, "次の曲"),
+            ["{Binding ToggleRepeatCommand}"] = (3, "リピート"),
+            ["{Binding TogglePlayQueuePanelCommand}"] = (3, "再生キュー"),
+            ["{Binding ToggleMuteCommand}"] = (1, "ミュート切り替え"),
+            ["{Binding Playlist.ShowAddToPlaylistDialogCommand}"] = (2, "プレイリストに追加"),
+            ["{Binding ToggleFavoriteCommand}"] = (2, "お気に入り切り替え")
+        };
+
+        var allInteractiveButtons = doc.Descendants()
+            .Where(el => el.Name == wpfn + "Button" || el.Name == wpfn + "ToggleButton")
+            .ToList();
+
+        // Assert: コマンド別の全ボタンの AutomationProperties.Name を検証
+        foreach (var (commandBinding, (expectedCount, expectedName)) in expectedByCommand)
+        {
+            var buttons = allInteractiveButtons
+                .Where(el => string.Equals((string?)el.Attribute("Command"), commandBinding, StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(expectedCount, buttons.Count);
+
+            foreach (var button in buttons)
+            {
+                string? elementName = (string?)button.Attribute(xNs + "Name");
+                if (string.Equals(elementName, "ExpandedAlbumArtBackdropPlayButton", StringComparison.Ordinal))
+                {
+                    Assert.Equal("アルバムアートクリックで再生または一時停止", (string?)button.Attribute("AutomationProperties.Name"));
+                    continue;
+                }
+
+                Assert.Equal(expectedName, (string?)button.Attribute("AutomationProperties.Name"));
+            }
+        }
+
+        // Assert: シャッフルトグルボタン 3 箇所（上部バー・右側最大化・右側コンパクト）
+        var shuffleButtons = allInteractiveButtons
+            .Where(el => el.Name == wpfn + "ToggleButton" &&
+                         string.Equals((string?)el.Attribute("IsChecked"), "{Binding IsShuffleEnabled}", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(3, shuffleButtons.Count);
+        Assert.All(shuffleButtons, button =>
+            Assert.Equal("シャッフル", (string?)button.Attribute("AutomationProperties.Name")));
+
+        // Assert: 上部コンパクトプレイヤーの欠落していた ToolTip（前の曲・次の曲・ミュート切り替え）が補完されていること
+        var topBarPrev = allInteractiveButtons.First(el =>
+            string.Equals((string?)el.Attribute("Command"), "{Binding PreviousCommand}", StringComparison.Ordinal));
+        var topBarNext = allInteractiveButtons.First(el =>
+            string.Equals((string?)el.Attribute("Command"), "{Binding NextCommand}", StringComparison.Ordinal));
+        var topBarMute = Assert.Single(allInteractiveButtons, el =>
+            string.Equals((string?)el.Attribute("Command"), "{Binding ToggleMuteCommand}", StringComparison.Ordinal));
+
+        Assert.Equal("前の曲", (string?)topBarPrev.Attribute("ToolTip"));
+        Assert.Equal("次の曲", (string?)topBarNext.Attribute("ToolTip"));
+        Assert.Equal("ミュート切り替え", (string?)topBarMute.Attribute("ToolTip"));
+    }
 }

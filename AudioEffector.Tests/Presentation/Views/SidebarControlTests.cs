@@ -1,6 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -141,5 +146,93 @@ public sealed class SidebarControlTests
             unloadedRootBorder.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
             Assert.Equal(SidebarControl.CollapsedWidth, unloadedRootBorder.Width);
         });
+    }
+
+    /// <summary>
+    /// すべてのナビゲーション RadioButton と設定ボタンに一定の日本語 AutomationProperties.Name および UIA Peer 名が設定され、
+    /// 折りたたみ時（PinnedCollapsed）および展開時（PinnedExpanded）のいずれでも取得できることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(SidebarDisplayMode.PinnedCollapsed)]
+    [InlineData(SidebarDisplayMode.PinnedExpanded)]
+    public void SidebarControl_全ナビゲーション項目と設定ボタン_表示モードに関わらずAutomationPropertiesNameとUIA名が露出すること(SidebarDisplayMode displayMode)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var _ = WpfStaTestHelper.EnsureAppConverterResources();
+            var sut = new SidebarControl
+            {
+                DisplayMode = displayMode
+            };
+
+            var hostWindow = new Window
+            {
+                Width = 300,
+                Height = 600,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+
+            var expectedNavNames = new[]
+            {
+                "すべての曲",
+                "アルバム",
+                "アーティスト",
+                "フォルダ",
+                "お気に入り",
+                "プレイリスト",
+                "最近再生した曲",
+                "リスニング統計",
+                "イコライザー",
+                "機器転送"
+            };
+
+            try
+            {
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var radioButtons = new List<RadioButton>();
+                CollectVisualChildren(sut, radioButtons);
+                var settingsButton = Assert.IsType<Button>(sut.FindName("SettingsSidebarButton"));
+
+                // Assert: ナビゲーション 10 項目すべての AutomationProperties.Name / Peer 名が一致
+                Assert.Equal(expectedNavNames.Length, radioButtons.Count);
+                for (int i = 0; i < expectedNavNames.Length; i++)
+                {
+                    Assert.Equal(expectedNavNames[i], AutomationProperties.GetName(radioButtons[i]));
+                    Assert.Equal(expectedNavNames[i], new RadioButtonAutomationPeer(radioButtons[i]).GetName());
+                }
+
+                // Assert: 下部設定ボタンの AutomationProperties.Name / Peer 名が一致
+                Assert.Equal("設定", AutomationProperties.GetName(settingsButton));
+                Assert.Equal("設定", new ButtonAutomationPeer(settingsButton).GetName());
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    private static void CollectVisualChildren<T>(DependencyObject root, List<T> results)
+        where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed)
+            {
+                results.Add(typed);
+            }
+
+            CollectVisualChildren(child, results);
+        }
     }
 }

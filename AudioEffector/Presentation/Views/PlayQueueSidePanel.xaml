@@ -124,6 +124,7 @@
                             CommandParameter="{Binding}"
                             Style="{DynamicResource IconButtonStyle}"
                             ToolTip="キューから削除"
+                            AutomationProperties.Name="キューから削除"
                             Width="20" Height="22"
                             VerticalAlignment="Center">
                         <Path Data="{DynamicResource IconClose}"
@@ -166,8 +167,10 @@
                 <!-- Actions: Clear & Close Buttons -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Clear Button (Queue or History depending on active tab) -->
-                    <Button Command="{Binding ClearCurrentTabCommand}"
+                    <Button x:Name="ClearQueueOrHistoryButton"
+                            Command="{Binding ClearCurrentTabCommand}"
                             Style="{DynamicResource IconButtonStyle}"
+                            AutomationProperties.Name="再生キューをすべてクリア"
                             Width="28" Height="28" Margin="0,0,4,0">
                         <Button.ToolTip>
                             <ToolTip>
@@ -194,6 +197,7 @@
                     <Button Command="{Binding ClosePlayQueuePanelCommand}"
                             Style="{DynamicResource IconButtonStyle}"
                             ToolTip="再生キューを閉じる"
+                            AutomationProperties.Name="再生キューを閉じる"
                             Width="28" Height="28">
                         <Path Data="{DynamicResource IconClose}"
                               Fill="{DynamicResource TextForegroundBrush}"
@@ -570,6 +574,7 @@
                                             CommandParameter="{Binding}"
                                             Style="{DynamicResource IconButtonStyle}"
                                             ToolTip="履歴から削除"
+                                            AutomationProperties.Name="履歴から削除"
                                             Width="20" Height="22"
                                             VerticalAlignment="Center">
                                         <Path Data="{DynamicResource IconClose}"
