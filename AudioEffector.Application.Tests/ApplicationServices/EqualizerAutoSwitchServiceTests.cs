@@ -324,6 +324,65 @@ public sealed class EqualizerAutoSwitchServiceTests
     }
 
     /// <summary>
+    /// タグ別プリセットマッピングおよび SettingsFileDocument 往復保存が、タグ名の大文字・小文字を区別して独立評価・保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAndApplyAsync_タグマッピング大小文字区別_別プリセット適用および不一致時フォールバックすること()
+    {
+        // Arrange
+        var engineMock = new Mock<IAudioEngine>();
+        var eqService = new EqualizerApplicationService(engineMock.Object, Mock.Of<ISettingsRepository>(), new InMemoryEventBus());
+
+        var initialSettings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithTagPresetMappings(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Chill"] = "Jazz",
+                ["chill"] = "Rock"
+            })
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Pop"] = "Pop" }));
+
+        // SettingsFileDocument 往復シリアライズでも大小別キーが共存保持されること
+        var saveDoc = new SettingsFileDocument();
+        saveDoc.ApplyDomainSettings(initialSettings);
+        string json = System.Text.Json.JsonSerializer.Serialize(saveDoc, SettingsFileDocument.SerializerOptions);
+        var roundTripped = SettingsFileDocument.Parse(json).ToDomainSettings();
+        Assert.Equal(2, roundTripped.Equalizer.TagPresetMappings.Count);
+        Assert.Equal("Jazz", roundTripped.Equalizer.TagPresetMappings["Chill"]);
+        Assert.Equal("Rock", roundTripped.Equalizer.TagPresetMappings["chill"]);
+
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(roundTripped);
+
+        var trackUpper = CreateTrack(@"C:\Music\upper.flac", "Pop");
+        var trackLower = CreateTrack(@"C:\Music\lower.flac", "Pop");
+        var trackMismatch = CreateTrack(@"C:\Music\mismatch.flac", "Pop");
+
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(trackUpper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([TagName.From("Chill")]);
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(trackLower.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([TagName.From("chill")]);
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(trackMismatch.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([TagName.From("CHILL")]);
+
+        using var sut = new EqualizerAutoSwitchService(eqService, settingsServiceMock.Object, tagRepoMock.Object);
+
+        // Act
+        var upperStatus = await sut.EvaluateAndApplyAsync(trackUpper);
+        var lowerStatus = await sut.EvaluateAndApplyAsync(trackLower);
+        var mismatchStatus = await sut.EvaluateAndApplyAsync(trackMismatch);
+
+        // Assert
+        Assert.Equal(EqualizerAutoSwitchReason.SmartTag, upperStatus.Reason);
+        Assert.Equal("Jazz", upperStatus.AppliedPresetName);
+        Assert.Equal(EqualizerAutoSwitchReason.SmartTag, lowerStatus.Reason);
+        Assert.Equal("Rock", lowerStatus.AppliedPresetName);
+        Assert.Equal(EqualizerAutoSwitchReason.Genre, mismatchStatus.Reason);
+        Assert.Equal("Pop", mismatchStatus.AppliedPresetName);
+    }
+
+    /// <summary>
     /// 自動切替で適用中のカスタムプリセットを上書き編集・名称変更した際、曲切替やデバイス変更を待たずに
     /// 即座に再評価され最新のゲイン設定および新名称が反映されることを検証します（CN-EQ-INV-005）。
     /// </summary>
