@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
@@ -19,7 +20,16 @@ namespace AudioEffector.Infrastructure.Library;
 public class TagLibMetadataExtractor : IMetadataExtractor
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+    private static readonly UTF8Encoding StrictUtf8Encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly Encoding ShiftJisEncoding;
+    private static readonly string[] RiffInfoAlbumTagIds = ["IPRD", "IALB"];
     private readonly IAudioContentHashCalculator _contentHashCalculator;
+
+    static TagLibMetadataExtractor()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        ShiftJisEncoding = Encoding.GetEncoding(932);
+    }
 
     /// <summary>
     /// TagLibMetadataExtractor を初期化します
@@ -30,7 +40,8 @@ public class TagLibMetadataExtractor : IMetadataExtractor
         _contentHashCalculator = contentHashCalculator ?? FastAudioContentHashCalculator.Instance;
     }
     /// <summary>
-    /// TagLibのタグ情報から表示・識別用の基本メタデータ（タイトル・アーティスト・アルバム・ジャンル）を統一ルールで抽出します
+    /// TagLibのタグ情報から表示・識別用の基本メタデータ（タイトル・アーティスト・アルバム・ジャンル）を統一ルールで抽出します。
+    /// アルバム名が未設定の場合は、WAV の RIFF LIST/INFO チャンク（IPRD / IALB）からのフォールバック抽出を試みます。
     /// </summary>
     /// <param name="tag">TagLibのタグオブジェクト</param>
     /// <param name="filePath">音声ファイルパス（タイトル未設定時のフォールバックに使用）</param>
@@ -53,13 +64,94 @@ public class TagLibMetadataExtractor : IMetadataExtractor
 
         string album = !string.IsNullOrWhiteSpace(tag?.Album)
             ? tag.Album.Trim()
-            : "Unknown Album";
+            : (ExtractRiffInfoAlbum(tag) ?? "Unknown Album");
 
         string genre = !string.IsNullOrWhiteSpace(tag?.FirstGenre)
             ? tag.FirstGenre.Trim()
             : string.Empty;
 
         return (title, artist, album, genre);
+    }
+
+    private static string? ExtractRiffInfoAlbum(TagLib.Tag? tag)
+    {
+        if (tag == null)
+        {
+            return null;
+        }
+
+        if (tag is TagLib.CombinedTag combinedTag)
+        {
+            foreach (TagLib.Tag? childTag in combinedTag.Tags)
+            {
+                string? album = ExtractRiffInfoAlbum(childTag);
+                if (!string.IsNullOrWhiteSpace(album))
+                {
+                    return album;
+                }
+            }
+
+            return null;
+        }
+
+        if (tag is not TagLib.Riff.InfoTag infoTag)
+        {
+            return null;
+        }
+
+        foreach (string tagId in RiffInfoAlbumTagIds)
+        {
+            TagLib.ByteVector key = TagLib.ByteVector.FromString(tagId, TagLib.StringType.Latin1);
+            TagLib.ByteVectorCollection values = infoTag.GetValues(key);
+            if (values == null)
+            {
+                continue;
+            }
+
+            foreach (TagLib.ByteVector? rawValue in values)
+            {
+                string? decoded = DecodeRiffInfoString(rawValue);
+                if (!string.IsNullOrWhiteSpace(decoded))
+                {
+                    return decoded;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? DecodeRiffInfoString(TagLib.ByteVector? rawValue)
+    {
+        if (rawValue == null || rawValue.Count == 0)
+        {
+            return null;
+        }
+
+        byte[] bytes = rawValue.Data;
+        int length = bytes.Length;
+        while (length > 0 && bytes[length - 1] == 0)
+        {
+            length--;
+        }
+
+        if (length == 0)
+        {
+            return null;
+        }
+
+        string text;
+        try
+        {
+            text = StrictUtf8Encoding.GetString(bytes, 0, length);
+        }
+        catch (DecoderFallbackException)
+        {
+            text = ShiftJisEncoding.GetString(bytes, 0, length);
+        }
+
+        string trimmed = text.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
     /// <summary>
