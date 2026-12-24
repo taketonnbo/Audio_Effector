@@ -91,7 +91,7 @@ flowchart TD
 2. **操作実行と状態確認**:
    - シナリオ手順（[scenario_template.md](../../../tests/system/templates/scenario_template.md)）に従い、`Click` / `Type` / `Shortcut` / `Scroll` 等で 1 ステップずつ操作し、都度 `Snapshot` で期待する UI 変化・フリーズ有無・レイアウト崩れ有無を確認する。
    - 音源読み込みが必要なシナリオでは、必ず `.agent_logs/system_tests/fixtures/` 配下の固定フィクスチャのみを使用する。
-   - **再生系シナリオ実行時の注意点（曲終了の回避）**: 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_8s.wav`）は再生時間 **8 秒** であり、AI エージェントのターン往復時間（5〜10 秒）で曲終了することがある。スペクトラム・ミニプレイヤー・EQ・歌詞追従など再生中状態の検証では、**最初にリピート ON にする** か、**再生開始〜撮影〜停止を同一バッチで行う** こと。
+   - **再生系シナリオ実行時の注意点（曲終了の回避）**: 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_30s.wav`）は再生時間 **30 秒** のため、通常のターン往復時間内であれば曲終了を回避しやすい。ただしスペクトラム・ミニプレイヤー・EQ・歌詞追従など複数ターンにまたがる再生中状態の検証では、必要に応じて **リピート ON** を併用するか、**再生開始〜撮影〜停止を同一バッチで行う** こと。
 3. **原寸 PNG エビデンスの取得・保存**:
    - 各シナリオの撮影ポイントで `Screenshot(display=[<index>], use_annotation=False)` 等を用いてクリーンな画面を撮影し、`.agent_logs/system_tests/<RunId>/evidence/` 配下へ原寸 PNG として保存する。
    - ファイル名規則: `ST-<AREA>-NNN_<2桁連番>_<簡潔な説明>.png`（例: `ST-PL-001_01_created.png`）。

@@ -29,7 +29,7 @@
    - 正常終了・異常中断を問わず、終了時は必ず `-Action Teardown`（または異常復旧用 `-Action Restore`）を実行してユーザーデータを 1 バイトの欠損・汚染もなく復元する（`CN-APP-INV-004`）。
 3. **ローカル音声ファイルの非破壊**:
    - ユーザーの既存音楽フォルダをテスト対象とせず、テスト専用に自動生成した固定フィクスチャ（`.agent_logs/system_tests/fixtures/`）のみを使用する（`CN-APP-INV-001`）。
-   - 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_8s.wav`）は 8 秒のため、AI エージェントが再生中状態（スペクトラム・ミニプレイヤー・EQ・歌詞追従等）を検証する際は、最初にリピート ON にするか、再生開始〜撮影〜停止を同一バッチで実行する（詳細手順: [run-system-test](../../.agents/skills/run-system-test/SKILL.md)）。
+   - 最長フィクスチャ（`Album_Alpha/03_Long_Sine_660Hz_30s.wav`）は 30 秒のため、通常の GUI 操作でも再生中状態（スペクトラム・ミニプレイヤー・EQ・歌詞追従等）を安定して検証できる。長時間の連続確認が必要な場合のみリピート ON や同一バッチ実行を併用する（詳細手順: [run-system-test](../../.agents/skills/run-system-test/SKILL.md)）。
 
 ---
 
