@@ -424,9 +424,13 @@
             <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
             </Trigger>
-            <Trigger Property="IsHighlighted" Value="True">
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsHighlighted" Value="True"/>
+                    <Condition Property="IsEnabled" Value="True"/>
+                </MultiTrigger.Conditions>
                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
-            </Trigger>
+            </MultiTrigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
             </Trigger>
@@ -486,9 +490,13 @@
             </Grid>
         </Border>
         <ControlTemplate.Triggers>
-            <Trigger Property="IsHighlighted" Value="True">
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsHighlighted" Value="True"/>
+                    <Condition Property="IsEnabled" Value="True"/>
+                </MultiTrigger.Conditions>
                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
-            </Trigger>
+            </MultiTrigger>
             <Trigger Property="IsSubmenuOpen" Value="True">
                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
             </Trigger>
