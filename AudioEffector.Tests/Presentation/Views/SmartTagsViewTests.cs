@@ -329,6 +329,88 @@ public sealed class SmartTagsViewTests
         Assert.Equal("{Binding IsOrMatchMode}", (string?)orButton.Attribute("Tag"));
     }
 
+    /// <summary>
+    /// Dark / Light 両テーマおよび通常幅／狭幅パネルで SmartTagsView を描画した際、
+    /// 「スマートミックスを再生」と「プレイリスト保存」ボタンが横 2 列に重なりやはみ出しなく並置され、
+    /// バインディングエラー 0 件かつタグ選択に応じて両ボタンの活性状態が即時遷移することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml", 420)]
+    [InlineData("LightTheme.xaml", 420)]
+    [InlineData("DarkTheme.xaml", 320)]
+    [InlineData("LightTheme.xaml", 320)]
+    public void SmartTagsView_テーマ適用および狭幅パネル描画_プレイリスト保存ボタン並置とバインディングエラー0件であること(string themeFileName, double panelWidth)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            Track track = CreateTrack("Midnight Song", @"C:\Music\midnight_save.flac");
+            var audioService = new Mock<IAudioService>();
+            audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+            var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+            tagService.AddTagToTracks([track.Id], "Chill");
+
+            var dispatcherStub = new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            using var vm = new SmartTagsViewModel(tagService, audioService.Object, dispatcherStub);
+            vm.IsActiveView = true;
+
+            using var bindingListener = new BindingErrorTraceListener();
+            var sut = new SmartTagsView { DataContext = vm };
+            var host = new Window
+            {
+                Width = panelWidth,
+                Height = 460,
+                Left = -20000,
+                Top = -20000,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Content = sut,
+            };
+            AttachThemeResources(host.Resources, themeFileName);
+
+            try
+            {
+                // Act: 初期描画（未選択時は再生・保存の両ボタン非活性）
+                host.Show();
+                host.UpdateLayout();
+
+                var generateButton = Assert.IsType<Button>(sut.FindName("GenerateSmartMixButton"));
+                var saveButton = Assert.IsType<Button>(sut.FindName("SaveSmartMixAsPlaylistButton"));
+                bool generateEnabledBefore = generateButton.IsEnabled;
+                bool saveEnabledBefore = saveButton.IsEnabled;
+
+                // Act: タグを選択 -> 一致 1 曲となり両方活性化
+                vm.ToggleTagSelectionCommand.Execute("Chill");
+                host.UpdateLayout();
+
+                Point generatePos = generateButton.TranslatePoint(new Point(0, 0), sut);
+                Point savePos = saveButton.TranslatePoint(new Point(0, 0), sut);
+
+                // Assert
+                Assert.False(generateEnabledBefore);
+                Assert.False(saveEnabledBefore);
+                Assert.True(generateButton.IsEnabled);
+                Assert.True(saveButton.IsEnabled);
+                Assert.Equal(
+                    "スマートミックスをプレイリストとして保存",
+                    System.Windows.Automation.AutomationProperties.GetName(saveButton));
+
+                // 横 2 列に重なりなく並置され、パネル幅からはみ出さないこと
+                Assert.True(Math.Abs(generatePos.Y - savePos.Y) < 1.0);
+                Assert.True(savePos.X >= generatePos.X + generateButton.ActualWidth);
+                Assert.True(generateButton.ActualWidth > 0);
+                Assert.True(saveButton.ActualWidth > 0);
+                Assert.True(savePos.X + saveButton.ActualWidth <= sut.ActualWidth + 1.0);
+                Assert.Empty(bindingListener.Errors);
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);

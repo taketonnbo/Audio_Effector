@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -145,6 +147,93 @@ public sealed class SmartTagsViewModelTests
 
             return tag;
         }
+    }
+
+    private sealed class InMemoryPlaylistRepository : IPlaylistRepository
+    {
+        private readonly List<UserPlaylist> _playlists = new();
+        public int SaveCallCount { get; private set; }
+        public Func<UserPlaylist, CancellationToken, Task>? OnSaveAsync { get; set; }
+
+        public void Seed(params UserPlaylist[] playlists) => _playlists.AddRange(playlists);
+
+        public Task<IReadOnlyList<UserPlaylist>> GetAllAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<UserPlaylist>>(_playlists.ToList());
+
+        public Task<UserPlaylist?> GetByIdAsync(PlaylistId id, CancellationToken cancellationToken = default)
+            => Task.FromResult(_playlists.FirstOrDefault(p => p.Id == id));
+
+        public async Task SaveAsync(UserPlaylist playlist, CancellationToken cancellationToken = default)
+        {
+            SaveCallCount++;
+            if (OnSaveAsync != null)
+            {
+                await OnSaveAsync(playlist, cancellationToken);
+            }
+
+            _playlists.RemoveAll(p => p.Id == playlist.Id);
+            _playlists.Add(playlist);
+        }
+
+        public Task ReplaceAllAsync(IReadOnlyList<UserPlaylist> playlists, CancellationToken cancellationToken = default)
+        {
+            _playlists.Clear();
+            _playlists.AddRange(playlists);
+            return Task.CompletedTask;
+        }
+
+        public Task<UserPlaylist?> UpdateAsync(PlaylistId id, Func<UserPlaylist, bool> updateAction, CancellationToken cancellationToken = default)
+        {
+            UserPlaylist? existing = _playlists.FirstOrDefault(p => p.Id == id);
+            if (existing == null)
+            {
+                return Task.FromResult<UserPlaylist?>(null);
+            }
+
+            updateAction(existing);
+            return Task.FromResult<UserPlaylist?>(existing);
+        }
+
+        public Task DeleteAsync(PlaylistId id, CancellationToken cancellationToken = default)
+        {
+            _playlists.RemoveAll(p => p.Id == id);
+            return Task.CompletedTask;
+        }
+
+        public Task<UserPlaylist?> DeleteAndReturnAsync(PlaylistId id, CancellationToken cancellationToken = default)
+        {
+            UserPlaylist? existing = _playlists.FirstOrDefault(p => p.Id == id);
+            if (existing != null)
+            {
+                _playlists.Remove(existing);
+            }
+
+            return Task.FromResult(existing);
+        }
+    }
+
+    private static (PlaylistApplicationService PlaylistService, PlaylistViewModel PlaylistVm, InMemoryPlaylistRepository Repo)
+        CreatePlaylistContext(IAudioService audioService, IUiDispatcher dispatcher, params Track[] tracks)
+    {
+        var playlistRepo = new InMemoryPlaylistRepository();
+        var trackRepo = new Mock<ITrackRepository>();
+        trackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(tracks);
+        var favoriteRepo = new Mock<IFavoriteRepository>();
+        var metadataExtractor = new Mock<IMetadataExtractor>();
+        var eventBus = new InMemoryEventBus();
+
+        var playlistService = new PlaylistApplicationService(playlistRepo, trackRepo.Object, eventBus);
+        var libraryService = new LibraryApplicationService(trackRepo.Object, favoriteRepo.Object, metadataExtractor.Object, eventBus);
+        var dialogService = new Mock<IDialogService>();
+        var playlistVm = new PlaylistViewModel(
+            playlistService,
+            libraryService,
+            audioService,
+            eventBus,
+            dialogService.Object,
+            uiDispatcher: dispatcher);
+
+        return (playlistService, playlistVm, playlistRepo);
     }
 
     private static Track CreateTrack(string title, string filePath, string album = "Album A", AlbumId? albumId = null)
@@ -698,5 +787,271 @@ public sealed class SmartTagsViewModelTests
         Assert.Equal(0, sut.MatchedTrackCount);
         sut.SetMatchModeCommand.Execute(TagMatchMode.Or);
         Assert.Equal(2, sut.MatchedTrackCount);
+    }
+
+    /// <summary>
+    /// タグ未選択時および一致曲数 0 件時に SaveSmartMixAsPlaylistCommand.CanExecute が false になり、
+    /// 条件一致 1 曲以上で true に遷移することを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void SaveSmartMixAsPlaylistCommand_タグ未選択および一致曲0件時_CanExecuteがfalseであること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\save_can1.flac", "Alb", albumId);
+        Track track2 = CreateTrack("T2", @"C:\Music\save_can2.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1, track2], albumId);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        tagService.AddTagToTracks([track1.Id], "Chill");
+        tagService.AddTagToTracks([track2.Id], "Night");
+
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
+        sut.IsActiveView = true;
+
+        // Assert 1: タグ未選択時は非活性
+        Assert.False(sut.CanSaveSmartMixAsPlaylist);
+        Assert.False(sut.SaveSmartMixAsPlaylistCommand.CanExecute(null));
+
+        // Act 2: Chill & Night (AND -> 0 曲一致)
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+        sut.ToggleTagSelectionCommand.Execute("Night");
+
+        // Assert 2: 一致 0 曲時は非活性
+        Assert.Equal(0, sut.MatchedTrackCount);
+        Assert.False(sut.CanSaveSmartMixAsPlaylist);
+        Assert.False(sut.SaveSmartMixAsPlaylistCommand.CanExecute(null));
+
+        // Act 3: OR へ切替 (2 曲一致)
+        sut.SetMatchModeCommand.Execute(TagMatchMode.Or);
+
+        // Assert 3: 一致 1 曲以上で活性
+        Assert.Equal(2, sut.MatchedTrackCount);
+        Assert.True(sut.CanSaveSmartMixAsPlaylist);
+        Assert.True(sut.SaveSmartMixAsPlaylistCommand.CanExecute(null));
+    }
+
+    /// <summary>
+    /// スマートミックス保存成功時に、一致楽曲を含む通常プレイリストが作成され、
+    /// 成功トースト通知およびプレイリスト一覧最新化が行われることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task SaveSmartMixAsPlaylistAsync_保存成功時_プレイリスト永続化とトースト通知と一覧最新化が行われること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\save_ok1.flac", "Alb", albumId);
+        Track track2 = CreateTrack("T2", @"C:\Music\save_ok2.flac", "Alb", albumId);
+        Track track3 = CreateTrack("T3", @"C:\Music\save_ok3.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1, track2, track3], albumId);
+
+        var dispatcher = new ImmediateUiDispatcherStub();
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var (playlistService, playlistVm, playlistRepo) = CreatePlaylistContext(audioService.Object, dispatcher, track1, track2, track3);
+        using var _ = playlistVm;
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), playlistService, _ => 0);
+        tagService.AddTagToTracks([track1.Id, track2.Id], "Chill");
+        tagService.AddTagToTracks([track3.Id], "Drive");
+        using var toastService = new FakeToastService();
+
+        using var sut = new SmartTagsViewModel(
+            tagService,
+            audioService.Object,
+            dispatcher,
+            libraryVm,
+            toastService,
+            playlistVm);
+        sut.IsActiveView = true;
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+
+        // Act
+        UserPlaylist? saved = await sut.SaveSmartMixAsPlaylistAsync();
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Equal("Smart Mix: #Chill", saved!.Name);
+        Assert.Equal(2, saved.TrackIds.Count);
+        Assert.Equal(
+            new[] { track1.Id, track2.Id }.OrderBy(x => x.Value),
+            saved.TrackIds.OrderBy(x => x.Value));
+        Assert.Equal(1, playlistRepo.SaveCallCount);
+        Assert.Contains(playlistVm.UserPlaylists, p => p.Id == saved.Id && p.Name == "Smart Mix: #Chill");
+        Assert.Contains(playlistVm.FilteredPlaylists, p => p.Model.Id == saved.Id);
+        Assert.False(sut.IsSavingSmartMix);
+        Assert.True(sut.CanSaveSmartMixAsPlaylist);
+
+        Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
+        Assert.Equal("プレイリスト「Smart Mix: #Chill」（2 曲）を保存しました", toastService.Calls[0].Message);
+    }
+
+    /// <summary>
+    /// 同名プレイリストが既に存在する場合（大文字・小文字違いを含む）は重複保存せず、
+    /// Warning トースト通知で安全にスキップすることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task SaveSmartMixAsPlaylistAsync_同名プレイリストが既に存在する場合_重複保存せずWarningトーストを発行すること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\save_dup1.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1], albumId);
+
+        var dispatcher = new ImmediateUiDispatcherStub();
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var (playlistService, playlistVm, playlistRepo) = CreatePlaylistContext(audioService.Object, dispatcher, track1);
+        using var _ = playlistVm;
+        playlistRepo.Seed(new UserPlaylist(PlaylistId.New(), "smart mix: #chill", [track1.Id]));
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), playlistService);
+        tagService.AddTagToTracks([track1.Id], "Chill");
+        using var toastService = new FakeToastService();
+
+        using var sut = new SmartTagsViewModel(
+            tagService,
+            audioService.Object,
+            dispatcher,
+            libraryVm,
+            toastService,
+            playlistVm);
+        sut.IsActiveView = true;
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+
+        // Act
+        UserPlaylist? saved = await sut.SaveSmartMixAsPlaylistAsync();
+
+        // Assert
+        Assert.Null(saved);
+        Assert.Equal(0, playlistRepo.SaveCallCount);
+        Assert.False(sut.IsSavingSmartMix);
+        Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Warning, toastService.Calls[0].Type);
+        Assert.Contains("既に存在します", toastService.Calls[0].Message);
+    }
+
+    /// <summary>
+    /// プレイリスト保存処理で例外が発生した際、例外を外部へ漏らさず Error トーストを発行し、
+    /// 保存中フラグが確実に解除されることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task SaveSmartMixAsPlaylistAsync_保存処理で例外発生時_Errorトーストを発行し保存中状態が解除されること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\save_err1.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1], albumId);
+
+        var dispatcher = new ImmediateUiDispatcherStub();
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var (playlistService, playlistVm, playlistRepo) = CreatePlaylistContext(audioService.Object, dispatcher, track1);
+        using var _ = playlistVm;
+        playlistRepo.OnSaveAsync = (_, _) => throw new IOException("disk full");
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), playlistService);
+        tagService.AddTagToTracks([track1.Id], "Chill");
+        using var toastService = new FakeToastService();
+
+        using var sut = new SmartTagsViewModel(
+            tagService,
+            audioService.Object,
+            dispatcher,
+            libraryVm,
+            toastService,
+            playlistVm);
+        sut.IsActiveView = true;
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+
+        // Act
+        UserPlaylist? saved = await sut.SaveSmartMixAsPlaylistAsync();
+
+        // Assert
+        Assert.Null(saved);
+        Assert.False(sut.IsSavingSmartMix);
+        Assert.True(sut.CanSaveSmartMixAsPlaylist);
+        Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Error, toastService.Calls[0].Type);
+        Assert.False(string.IsNullOrWhiteSpace(toastService.Calls[0].Message));
+    }
+
+    /// <summary>
+    /// プレイリスト保存実行中は二重実行が防止され（IsSavingSmartMix == true / CanExecute == false）、
+    /// 完了後に再び実行可能状態へ戻ることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task SaveSmartMixAsPlaylistAsync_保存実行中_二重実行が防止され完了後に復帰すること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\save_reentry1.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1], albumId);
+
+        var dispatcher = new ImmediateUiDispatcherStub();
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var saveStartedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSaveTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var (playlistService, playlistVm, playlistRepo) = CreatePlaylistContext(audioService.Object, dispatcher, track1);
+        using var _ = playlistVm;
+        playlistRepo.OnSaveAsync = async (_, _) =>
+        {
+            saveStartedTcs.TrySetResult(true);
+            await releaseSaveTcs.Task;
+        };
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), playlistService);
+        tagService.AddTagToTracks([track1.Id], "Chill");
+        using var toastService = new FakeToastService();
+
+        using var sut = new SmartTagsViewModel(
+            tagService,
+            audioService.Object,
+            dispatcher,
+            libraryVm,
+            toastService,
+            playlistVm);
+        sut.IsActiveView = true;
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+
+        // Act 1: 1 回目を開始して保存処理中で待機
+        Task<UserPlaylist?> firstTask = sut.SaveSmartMixAsPlaylistAsync();
+        await saveStartedTcs.Task;
+
+        bool isSavingDuringFlight = sut.IsSavingSmartMix;
+        bool canExecuteDuringFlight = sut.SaveSmartMixAsPlaylistCommand.CanExecute(null);
+        UserPlaylist? secondResult = await sut.SaveSmartMixAsPlaylistAsync();
+
+        // Act 2: 保存完了を開放
+        releaseSaveTcs.TrySetResult(true);
+        UserPlaylist? firstResult = await firstTask;
+
+        // Assert
+        Assert.True(isSavingDuringFlight);
+        Assert.False(canExecuteDuringFlight);
+        Assert.Null(secondResult);
+        Assert.NotNull(firstResult);
+        Assert.Equal(1, playlistRepo.SaveCallCount);
+        Assert.False(sut.IsSavingSmartMix);
+        Assert.True(sut.CanSaveSmartMixAsPlaylist);
     }
 }

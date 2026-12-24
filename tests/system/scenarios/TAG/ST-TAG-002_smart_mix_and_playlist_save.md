@@ -13,8 +13,8 @@
 
 ## 1. 検証目的
 
-- `SmartTagsView` のタグクラウドで選択したタグ条件に基づき、一致曲数（`MatchedTrackCountText`）とミックス名プレビュー（`PreviewSmartMixNameText`）が更新され、「スマートミックスを再生」（`GenerateSmartMixButton`）で直接再生および再生キュー投入ができることを検証する（`CN-TAG-006`）。
-- スマートミックスのプレイリスト保存（`CN-TAG-007`）について、現行の実装経路（MCP ツール `generate_smart_mix(saveAsPlaylist: true)` 経由）で新規プレイリストとして保存した場合に、左サイドバー「プレイリスト」（`PlaylistSelectorView`）から閲覧・再生できることを検証する（※UI 単体実行時は `SmartTagsView` 上に保存ボタンがないため手順 3 は MCP 併用環境でのみ実施し、未併用時は備考へ記録する）。
+- `SmartTagsView` のタグクラウドで選択したタグ条件に基づき、一致曲数（`MatchedTrackCountText`）とミックス名プレビュー（`PreviewSmartMixNameText`）が更新され、「▶ スマートミックスを再生」（`GenerateSmartMixButton`）で直接再生および再生キュー投入ができることを検証する（`CN-TAG-006`）。
+- 「＋ プレイリスト保存」（`SaveSmartMixAsPlaylistButton`）ボタン押下により、スマートミックスが通常のユーザープレイリスト（`Smart Mix: #...`）として保存され、完了トースト通知および左サイドバー「プレイリスト」（`PlaylistSelectorView`）への即時反映・閲覧・再生ができることを検証する（`CN-TAG-007`）。
 
 ---
 
@@ -33,17 +33,17 @@
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
-| 1 | `SmartTagsView` のタグクラウド（`TagCloudItemsControl`）で `MixTest` タグを選択する | 一致件数表示（`MatchedTrackCountText`）に 2 曲以上の一致件数、プレビュー表示（`PreviewSmartMixNameText`）にミックス名が表示され、「スマートミックスを再生」（`GenerateSmartMixButton`）が活性化する | `ST-TAG-002_01_smart_mix_filtered.png` |
-| 2 | 「スマートミックスを再生」（`GenerateSmartMixButton`）をクリックする | 対象タグの楽曲群でスマートミックス再生が開始され、トップバーの曲情報・再生状態および再生キュー内容が更新される | `ST-TAG-002_02_smart_mix_playing.png` |
-| 3 | （MCP 併用環境）MCP ツール `generate_smart_mix` を `saveAsPlaylist: true`（例: プレイリスト名 `ST_SmartMix_Playlist`）で実行し、左サイドバー「プレイリスト」（`PlaylistSelectorView`）を開く（※GUI 単体実行時は本手順をスキップし備考へ記録） | 一覧に `ST_SmartMix_Playlist` が作成され、スマートミックスで抽出された楽曲がすべて収録されている | `ST-TAG-002_03_verified_in_playlists.png` |
+| 1 | `SmartTagsView` のタグクラウド（`TagCloudItemsControl`）で `MixTest` タグを選択する | 一致件数表示（`MatchedTrackCountText`）に 2 曲以上の一致件数、プレビュー表示（`PreviewSmartMixNameText`）にミックス名が表示され、「▶ スマートミックスを再生」（`GenerateSmartMixButton`）および「＋ プレイリスト保存」（`SaveSmartMixAsPlaylistButton`）が活性化する | `ST-TAG-002_01_smart_mix_filtered.png` |
+| 2 | 「▶ スマートミックスを再生」（`GenerateSmartMixButton`）をクリックする | 対象タグの楽曲群でスマートミックス再生が開始され、トップバーの曲情報・再生状態および再生キュー内容が更新される | `ST-TAG-002_02_smart_mix_playing.png` |
+| 3 | 「＋ プレイリスト保存」（`SaveSmartMixAsPlaylistButton`）をクリックし、完了トースト表示後に左サイドバー「プレイリスト」（`PlaylistSelectorView`）を開く | 完了トースト（`プレイリスト「Smart Mix: #MixTest」（N 曲）を保存しました`）が表示され、一覧に `Smart Mix: #MixTest` が作成され、スマートミックスで抽出された楽曲がすべて収録されている | `ST-TAG-002_03_verified_in_playlists.png` |
 
 ---
 
 ## 4. 合否判定基準
 
 ### PASS 条件（すべて満たすこと）
-- [ ] タグ選択に応じて `MatchedTrackCountText` と `PreviewSmartMixNameText` が更新され、「スマートミックスを再生」（`GenerateSmartMixButton`）から直接再生・キュー投入ができること（`CN-TAG-006`）。
-- [ ] （MCP 併用環境）`generate_smart_mix(saveAsPlaylist: true)` で保存したプレイリストが `PlaylistSelectorView` に正確に反映されること（`CN-TAG-007`）。
+- [ ] タグ選択に応じて `MatchedTrackCountText` と `PreviewSmartMixNameText` が更新され、「▶ スマートミックスを再生」（`GenerateSmartMixButton`）から直接再生・キュー投入ができること（`CN-TAG-006`）。
+- [ ] 「＋ プレイリスト保存」（`SaveSmartMixAsPlaylistButton`）から保存したプレイリスト（`Smart Mix: #...`）が完了トースト通知とともに `PlaylistSelectorView` に即座に反映され、中身が一致楽曲と一致していること（`CN-TAG-007`）。
 - [ ] 実行中の NLog `ERROR` および XAML `BindingError` が 0 件であること。
 
 ### FAIL / BLOCKED 判定基準
