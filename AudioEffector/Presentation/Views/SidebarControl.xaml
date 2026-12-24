@@ -123,6 +123,7 @@
                 <!-- All Songs (Music Note) -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="すべての曲"
+                             AutomationProperties.Name="すべての曲"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.AllSongs}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.AllSongs}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -134,6 +135,7 @@
                 <!-- Albums (Disc) -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="アルバム"
+                             AutomationProperties.Name="アルバム"
                              IsChecked="{Binding IsAlbumsSectionActive, Mode=OneWay}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Albums}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -145,6 +147,7 @@
                 <!-- Artists (Microphone) -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="アーティスト"
+                             AutomationProperties.Name="アーティスト"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Artists}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Artists}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -156,6 +159,7 @@
                 <!-- Folders -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="フォルダ"
+                             AutomationProperties.Name="フォルダ"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Folders}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Folders}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -167,6 +171,7 @@
                 <!-- Favorites -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="お気に入り"
+                             AutomationProperties.Name="お気に入り"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Favorites}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Favorites}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -178,6 +183,7 @@
                 <!-- Playlists -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="プレイリスト"
+                             AutomationProperties.Name="プレイリスト"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Playlists}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Playlists}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -189,6 +195,7 @@
                 <!-- Recent -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="最近再生した曲"
+                             AutomationProperties.Name="最近再生した曲"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Recent}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Recent}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -201,6 +208,7 @@
                 <RadioButton x:Name="ListeningStatsSidebarRadioButton"
                              Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="リスニング統計"
+                             AutomationProperties.Name="リスニング統計"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.ListeningStats}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.ListeningStats}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -212,6 +220,7 @@
                 <!-- Equalizer -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="イコライザー"
+                             AutomationProperties.Name="イコライザー"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Equalizer}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Equalizer}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -223,6 +232,7 @@
                 <!-- Device Sync -->
                 <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
                              ToolTip="機器転送"
+                             AutomationProperties.Name="機器転送"
                              IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.DeviceSync}}"
                              Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.DeviceSync}" Visibility="{Binding IsDeviceConnected, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal" Width="180">
@@ -237,6 +247,7 @@
                 <Button x:Name="SettingsSidebarButton"
                         Style="{StaticResource SidebarButtonStyle}"
                         ToolTip="設定"
+                        AutomationProperties.Name="設定"
                         Command="{Binding ShowSettingsCommand}">
                     <StackPanel Orientation="Horizontal" Width="180">
                         <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSettings}" />

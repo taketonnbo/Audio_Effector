@@ -95,7 +95,8 @@
                                   Content="{Binding BypassStatusText}"
                                   MinWidth="84"
                                   Height="28"
-                                  ToolTip="イコライザーの有効／バイパスを切り替えます"/>
+                                  ToolTip="イコライザーの有効／バイパスを切り替えます"
+                                  AutomationProperties.Name="イコライザーの有効／バイパス"/>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -114,7 +115,8 @@
                             Command="{Binding SelectSlotCommand}"
                             CommandParameter="A"
                             Margin="0,0,4,0"
-                            ToolTip="比較スロット A へ切り替え"/>
+                            ToolTip="比較スロット A へ切り替え"
+                            AutomationProperties.Name="比較スロット A へ切り替え"/>
                     <Button Content="B"
                             Style="{DynamicResource SegmentToggleButtonStyle}"
                             Tag="{Binding IsSlotBActive}"
@@ -125,7 +127,8 @@
                             Command="{Binding SelectSlotCommand}"
                             CommandParameter="B"
                             Margin="0,0,10,0"
-                            ToolTip="比較スロット B へ切り替え"/>
+                            ToolTip="比較スロット B へ切り替え"
+                            AutomationProperties.Name="比較スロット B へ切り替え"/>
                     <Button Content="A→B"
                             Style="{DynamicResource SecondaryButtonStyle}"
                             Padding="8,4"
@@ -134,7 +137,8 @@
                             Command="{Binding CopySlotCommand}"
                             CommandParameter="AtoB"
                             Margin="0,0,4,0"
-                            ToolTip="スロット A の設定をスロット B へコピー"/>
+                            ToolTip="スロット A の設定をスロット B へコピー"
+                            AutomationProperties.Name="スロット A の設定をスロット B へコピー"/>
                     <Button Content="B→A"
                             Style="{DynamicResource SecondaryButtonStyle}"
                             Padding="8,4"
@@ -142,7 +146,8 @@
                             FontSize="11"
                             Command="{Binding CopySlotCommand}"
                             CommandParameter="BtoA"
-                            ToolTip="スロット B の設定をスロット A へコピー"/>
+                            ToolTip="スロット B の設定をスロット A へコピー"
+                            AutomationProperties.Name="スロット B の設定をスロット A へコピー"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -163,7 +168,8 @@
                           FontWeight="SemiBold"
                           VerticalAlignment="Center"
                           Margin="0,0,12,0"
-                          ToolTip="出力デバイス・スマートタグ・ジャンルに応じてプリセットを自動切替します"/>
+                          ToolTip="出力デバイス・スマートタグ・ジャンルに応じてプリセットを自動切替します"
+                          AutomationProperties.Name="自動切替"/>
 
                 <Button DockPanel.Dock="Right"
                         Content="自動切替ルール設定"
@@ -173,7 +179,8 @@
                             FontSize="11"
                         Command="{Binding OpenAutoSwitchSettingsCommand}"
                         Margin="10,0,0,0"
-                        ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"/>
+                        ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"
+                        AutomationProperties.Name="自動切替ルール設定"/>
 
                 <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
                     <TextBlock Text="出力: "
@@ -255,7 +262,8 @@
                                 Value="{Binding PreampDb, Mode=TwoWay}"
                                 MinHeight="200"
                                 Margin="0,0,10,0"
-                                ToolTip="プリアンプゲイン（-12dB〜+12dB）"/>
+                                ToolTip="プリアンプゲイン（-12dB〜+12dB）"
+                                AutomationProperties.Name="プリアンプゲイン"/>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
                             <ProgressBar Orientation="Vertical"
@@ -267,7 +275,8 @@
                                          Background="{DynamicResource ControlBackgroundBrush}"
                                          BorderBrush="{DynamicResource BorderBrush}"
                                          BorderThickness="1"
-                                         ToolTip="イコライザー出力ピークレベル">
+                                         ToolTip="イコライザー出力ピークレベル"
+                                         AutomationProperties.Name="イコライザー出力ピークレベル">
                                 <ProgressBar.Style>
                                     <Style TargetType="ProgressBar">
                                         <Setter Property="Foreground" Value="{DynamicResource DarkNeonCyanBrush}"/>
@@ -319,14 +328,16 @@
                               Foreground="{DynamicResource TextForegroundBrush}"
                               FontSize="11"
                               Margin="0,2,0,4"
-                              ToolTip="最大ブースト量に応じてプリアンプを自動減衰します"/>
+                              ToolTip="最大ブースト量に応じてプリアンプを自動減衰します"
+                              AutomationProperties.Name="Auto Gain"/>
 
                     <CheckBox Grid.Row="4"
                               Content="Limiter"
                               IsChecked="{Binding IsLimiterEnabled, Mode=TwoWay}"
                               Foreground="{DynamicResource TextForegroundBrush}"
                               FontSize="11"
-                              ToolTip="出力振幅の超過時にソフトリミッターで音割れを抑制します"/>
+                              ToolTip="出力振幅の超過時にソフトリミッターで音割れを抑制します"
+                              AutomationProperties.Name="Limiter"/>
                 </Grid>
             </Border>
 
@@ -348,7 +359,8 @@
                                 Command="{Binding SelectTabCommand}"
                                 CommandParameter="Sliders"
                                 Margin="0,0,6,0"
-                                ToolTip="10バンド縦スライダー表示へ切り替え"/>
+                                ToolTip="10バンド縦スライダー表示へ切り替え"
+                                AutomationProperties.Name="スライダー"/>
                         <Button Content="カーブ"
                                 Style="{DynamicResource SegmentToggleButtonStyle}"
                                 Tag="{Binding IsCurveTabSelected}"
@@ -356,7 +368,8 @@
                                 Height="28"
                                 Command="{Binding SelectTabCommand}"
                                 CommandParameter="Curve"
-                                ToolTip="インタラクティブ周波数特性カーブ表示へ切り替え"/>
+                                ToolTip="インタラクティブ周波数特性カーブ表示へ切り替え"
+                                AutomationProperties.Name="カーブ"/>
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -381,7 +394,8 @@
                                   Foreground="{DynamicResource TextForegroundBrush}"
                                   FontSize="11"
                                   VerticalAlignment="Center"
-                                  ToolTip="再生中のリアルタイム64バンドスペクトラムを背景に重ね表示します"/>
+                                  ToolTip="再生中のリアルタイム64バンドスペクトラムを背景に重ね表示します"
+                                  AutomationProperties.Name="スペクトラム重ね合わせ"/>
                     </StackPanel>
                 </DockPanel>
 
@@ -576,13 +590,18 @@
                 <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
                     <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30"
                             Style="{DynamicResource IconButtonStyle}"
-                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
+                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"
+                            ToolTip="音量を上げる"
+                            AutomationProperties.Name="音量を上げる"/>
                     
-                    <Slider Style="{DynamicResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
+                    <Slider Style="{DynamicResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"
+                            AutomationProperties.Name="音量"/>
 
                     <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30"
                             Style="{DynamicResource IconButtonStyle}"
-                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
+                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"
+                            ToolTip="音量を下げる"
+                            AutomationProperties.Name="音量を下げる"/>
                 </StackPanel>
             </Grid>
         </Grid>
@@ -590,7 +609,8 @@
         <!-- Presets Control -->
         <WrapPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
             <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,2,10,2"
-                      Style="{DynamicResource NeonComboBoxStyle}">
+                      Style="{DynamicResource NeonComboBoxStyle}"
+                      AutomationProperties.Name="プリセット選択">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextForegroundBrush}"/>
@@ -602,6 +622,7 @@
                     Command="{Binding SavePresetCommand}"
                     Style="{DynamicResource SecondaryButtonStyle}"
                     ToolTip="{Binding SavePresetToolTip}"
+                    AutomationProperties.Name="プリセットを保存"
                     Width="64"
                     Height="30"
                     Padding="0"
@@ -611,6 +632,7 @@
                     Command="{Binding SaveAsNewPresetCommand}"
                     Style="{DynamicResource SecondaryButtonStyle}"
                     ToolTip="現在の設定を新しいカスタムプリセットとして保存します"
+                    AutomationProperties.Name="新規プリセットとして保存"
                     Width="84"
                     Height="30"
                     Padding="0"
@@ -620,23 +642,25 @@
                     Command="{Binding RenamePresetCommand}"
                     Style="{DynamicResource SecondaryButtonStyle}"
                     ToolTip="{Binding RenamePresetToolTip}"
+                    AutomationProperties.Name="プリセット名を変更"
                     Width="72"
                     Height="30"
                     Padding="0"
                     Margin="0,2,6,2"/>
-            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="64" Height="30" Padding="0" Margin="0,2,6,2"/>
+            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" AutomationProperties.Name="プリセットをリセット" Width="64" Height="30" Padding="0" Margin="0,2,6,2"/>
             <Button x:Name="DeletePresetButton"
                     Content="DELETE"
                     Command="{Binding DeletePresetCommand}"
                     Style="{DynamicResource DestructiveButtonStyle}"
                     ToolTip="{Binding DeletePresetToolTip}"
+                    AutomationProperties.Name="プリセットを削除"
                     Width="68"
                     Height="30"
                     Padding="0"
                     Margin="0,2,10,2"/>
-            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="JSON ファイルからプリセットを取り込みます"/>
-            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
-            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,2,0,2" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
+            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="JSON ファイルからプリセットを取り込みます" AutomationProperties.Name="プリセットを取り込む"/>
+            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="現在のプリセットを JSON ファイルへ書き出します" AutomationProperties.Name="プリセットを書き出す"/>
+            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,2,0,2" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます" AutomationProperties.Name="AutoEQ プロファイルを取り込む"/>
         </WrapPanel>
     </Grid>
 </UserControl>

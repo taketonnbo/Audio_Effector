@@ -60,6 +60,8 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly object _deviceDebounceLock = new();
         private readonly CancellationTokenSource _lifecycleCts = new();
         private readonly RelayCommand _refreshWorkspaceCommand;
+        private readonly RelayCommand _switchViewCommand;
+        private readonly RelayCommand _switchToDeviceSyncCommand;
         private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
         private SmartTagsApplicationService? _smartTagsService;
@@ -1817,20 +1819,26 @@ namespace AudioEffector.Presentation.ViewModels
 
             // ナビゲーション・表示切り替えコマンド
             ShowFavoritesCommand = new RelayCommand(o => ShowFavorites());
-            SwitchViewCommand = new RelayCommand(param =>
-            {
-                if (param is ViewType viewType)
+            _switchViewCommand = new RelayCommand(
+                param =>
                 {
-                    CurrentViewType = viewType;
-                }
-            });
+                    if (param is ViewType viewType && (viewType != ViewType.DeviceSync || IsDeviceConnected))
+                    {
+                        CurrentViewType = viewType;
+                    }
+                },
+                param => param is not ViewType viewType || viewType != ViewType.DeviceSync || IsDeviceConnected);
+            SwitchViewCommand = _switchViewCommand;
             ShowLibraryCommand = new RelayCommand(o => ShowLibrary());
             BackToAlbumsCommand = new RelayCommand(_ => CurrentViewType = ViewType.Albums);
             ShowFolderCommand = new RelayCommand(o => ShowFolder());
             ToggleSelectionModeCommand = new RelayCommand(o => IsSelectionMode = !IsSelectionMode);
 
             // Device Sync Command Initialization
-            SwitchToDeviceSyncCommand = new RelayCommand(o => CurrentViewType = ViewType.DeviceSync);
+            _switchToDeviceSyncCommand = new RelayCommand(
+                _ => CurrentViewType = ViewType.DeviceSync,
+                _ => IsDeviceConnected);
+            SwitchToDeviceSyncCommand = _switchToDeviceSyncCommand;
 
             var transcodeService = ResolveService<IAudioTranscodeService>();
             var deviceLrcParser = ResolveService<Domain.Services.ILrcParser>();
@@ -2709,6 +2717,8 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     _isDeviceConnected = value;
                     OnPropertyChanged();
+                    _switchToDeviceSyncCommand.RaiseCanExecuteChanged();
+                    _switchViewCommand.RaiseCanExecuteChanged();
                     if (_isDeviceConnected)
                     {
                         DeviceBrowser.RefreshDrives();
@@ -6096,7 +6106,14 @@ namespace AudioEffector.Presentation.ViewModels
                     Title = "画面移動: 機器転送",
                     Subtitle = "ナビゲーション • USB/MTP 機器転送画面を表示",
                     Keywords = "device sync mtp 機器 転送 同期 画面",
-                    Execute = () => SwitchViewCommand.Execute(ViewType.DeviceSync)
+                    CanExecute = () => IsDeviceConnected,
+                    Execute = () =>
+                    {
+                        if (SwitchToDeviceSyncCommand.CanExecute(null))
+                        {
+                            SwitchToDeviceSyncCommand.Execute(null);
+                        }
+                    }
                 },
                 new()
                 {

@@ -58,7 +58,7 @@
 
 ## 5. 構成要素と状態表現
 
-- **ヘッダー操作**: ゴミ箱ボタン（`ClearCurrentTabCommand`）および閉じるボタン（`ClosePlayQueuePanelCommand`）は共通 `IconButtonStyle` を適用する。ゴミ箱ボタンは `SelectedQueueTabIndex` に応じてツールチップを「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替える。
+- **ヘッダー操作**: ゴミ箱ボタン（`ClearQueueOrHistoryButton` / `ClearCurrentTabCommand`）および閉じるボタン（`ClosePlayQueuePanelCommand`）は共通 `IconButtonStyle` を適用する。ゴミ箱ボタンは `SelectedQueueTabIndex` に応じてツールチップおよび `AutomationProperties.Name` を「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替え、閉じるボタン（「再生キューを閉じる」）・キュー行削除ボタン（「キューから削除」）・履歴行削除ボタン（「履歴から削除」）にも `AutomationProperties.Name` を設定する。
 - **タブ 0「再生リスト」**:
   - **予約キュー（`HasUserQueue == true` 時）**: ヘッダー左に `予約キュー ({UserQueue.Count})`、右に「予約をクリア」（`ClearUserQueueCommand`）。
   - **アルバムの残り曲（`HasAlbumQueue == true` 時）**: ヘッダー左に `AlbumQueueTitle`（省略表示＋`ToolTip`）、右に `残り {RemainingAlbumQueueCount} 曲`（表示一覧は最大 100 件の自動補充スライディングウィンドウ、確率抽選シャッフル有効時は全曲リピート強制 ON により最大 20 曲の先読みキューを逐次補充、ヘッダーは未補充バックログを含む実残り総曲数を表示）。

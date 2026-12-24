@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -102,6 +103,7 @@ public partial class PlayQueueSidePanel : UserControl
             _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             // 初期状態の反映（アニメーションなし）
             UpdatePanelState(vm.IsPlayQueuePanelOpen, animate: false);
+            UpdateClearButtonAutomationName(vm.SelectedQueueTabIndex);
         }
     }
 
@@ -116,9 +118,34 @@ public partial class PlayQueueSidePanel : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.IsPlayQueuePanelOpen) && sender is MainViewModel vm)
+        if (sender is not MainViewModel vm)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsPlayQueuePanelOpen))
         {
             UpdatePanelState(vm.IsPlayQueuePanelOpen, animate: true);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.SelectedQueueTabIndex))
+        {
+            UpdateClearButtonAutomationName(vm.SelectedQueueTabIndex);
+        }
+    }
+
+    /// <summary>
+    /// 選択中タブ（0: 再生リスト / 1: 履歴）に対応するクリアボタンの UIA 名を返します
+    /// </summary>
+    /// <param name="selectedQueueTabIndex">選択中タブのインデックス</param>
+    /// <returns>クリアボタンへ設定する UIA 名</returns>
+    internal static string ResolveClearButtonAutomationName(int selectedQueueTabIndex) =>
+        selectedQueueTabIndex == 1 ? "再生履歴をすべてクリア" : "再生キューをすべてクリア";
+
+    private void UpdateClearButtonAutomationName(int selectedQueueTabIndex)
+    {
+        if (ClearQueueOrHistoryButton != null)
+        {
+            AutomationProperties.SetName(ClearQueueOrHistoryButton, ResolveClearButtonAutomationName(selectedQueueTabIndex));
         }
     }
 
