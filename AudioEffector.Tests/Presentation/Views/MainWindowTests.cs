@@ -3234,4 +3234,315 @@ public sealed class MainWindowTests
         Assert.Equal("次の曲", (string?)topBarNext.Attribute("ToolTip"));
         Assert.Equal("ミュート切り替え", (string?)topBarMute.Attribute("ToolTip"));
     }
+
+    /// <summary>
+    /// ResolveRightPanelNarrowLayout が幅しきい値（560px 未満で狭幅遷移・580px 以上で通常復帰）と
+    /// ヒステリシス区間（560px〜579.9px で直前状態維持）、および非正値／NaN 入力を正しく判定することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(460.0, false, true)]
+    [InlineData(559.9, false, true)]
+    [InlineData(560.0, false, false)]
+    [InlineData(570.0, false, false)]
+    [InlineData(700.0, false, false)]
+    [InlineData(460.0, true, true)]
+    [InlineData(570.0, true, true)]
+    [InlineData(579.9, true, true)]
+    [InlineData(580.0, true, false)]
+    [InlineData(700.0, true, false)]
+    [InlineData(0.0, false, false)]
+    [InlineData(0.0, true, true)]
+    [InlineData(-10.0, true, true)]
+    [InlineData(double.NaN, true, true)]
+    [InlineData(double.PositiveInfinity, false, false)]
+    public void ResolveRightPanelNarrowLayout_幅しきい値とヒステリシス境界_期待される狭幅状態を返す(
+        double availableWidth,
+        bool currentIsNarrow,
+        bool expectedIsNarrow)
+    {
+        // Arrange
+        // (静的判定関数へのパラメータ入力のみ)
+
+        // Act
+        bool actual = MainWindow.ResolveRightPanelNarrowLayout(availableWidth, currentIsNarrow);
+
+        // Assert
+        Assert.Equal(expectedIsNarrow, actual);
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマの WPF STA 環境で MainWindow.xaml の ExpandedRightPanelGrid 実ツリーを構築し、
+    /// 右ペイン幅 460px（狭幅）と 700px（通常幅）の双方で縦 1 列／横 2 列レイアウト・アートサムネイル・
+    /// Player Pod・Playlist カード幅・ヒステリシス・PlaybackListBox 仮想化が正しく動作し
+    /// BindingError が 0 件であることを検証します（Issue #1211）。
+    /// </summary>
+    [Theory]
+    [InlineData("AudioEffector/Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("AudioEffector/Presentation/Themes/LightTheme.xaml")]
+    public void UpdateRightPanelResponsiveLayout_幅460pxと700pxの切替_縦1列と横2列へ正しく切り替わりBindingError0件であること(string themeRelativePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var neonSliderStyleEl = Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "NeonSliderStyle", StringComparison.Ordinal));
+            var dockButtonStyleEl = Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "AlbumArtQuickActionButtonStyle", StringComparison.Ordinal));
+            var expandedGridEl = new XElement(Enumerable.Single(
+                doc.Descendants(wpfn + "Grid"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "ExpandedRightPanelGrid", StringComparison.Ordinal)));
+
+            // XamlReader.Parse 単体読込で解決できないコードビハインドイベントハンドラ属性を除去
+            foreach (var el in expandedGridEl.DescendantsAndSelf())
+            {
+                el.Attribute("Thumb.DragStarted")?.Remove();
+                el.Attribute("Thumb.DragCompleted")?.Remove();
+                el.Attribute("LostMouseCapture")?.Remove();
+                el.Attribute("MouseLeave")?.Remove();
+            }
+
+            string[] sharedDictionaries =
+            [
+                themeRelativePath,
+                "AudioEffector/Presentation/Themes/Icons.xaml",
+                "AudioEffector/Presentation/Themes/ScrollBarResources.xaml",
+                "AudioEffector/Presentation/Themes/TitleBarResources.xaml",
+                "AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml",
+                "AudioEffector/Presentation/Themes/CommonControlStyles.xaml",
+            ];
+
+            var hostWindow = new Window
+            {
+                Width = 800,
+                Height = 600,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+            };
+
+            foreach (string relPath in sharedDictionaries)
+            {
+                string fullPath = Path.Combine(repoRoot!, relPath.Replace('/', Path.DirectorySeparatorChar));
+                hostWindow.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(File.ReadAllText(fullPath)));
+            }
+
+            var sliderStyleXml = new XElement(neonSliderStyleEl);
+            var dockButtonStyleXml = new XElement(dockButtonStyleEl);
+
+            // XamlReader.Parse 単体読込でデフォルト xmlns が controls 名前空間へ乗っ取られないようプレフィックス付きで正規化
+            XNamespace oldControlsNs = "clr-namespace:AudioEffector.Presentation.Controls";
+            XNamespace newControlsNs = "clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector";
+            XNamespace oldVmNs = "clr-namespace:AudioEffector.Presentation.ViewModels";
+            XNamespace newVmNs = "clr-namespace:AudioEffector.Presentation.ViewModels;assembly=AudioEffector";
+            foreach (var el in expandedGridEl.DescendantsAndSelf())
+            {
+                if (el.Name.Namespace == oldControlsNs)
+                {
+                    el.Name = newControlsNs + el.Name.LocalName;
+                }
+                else if (el.Name.Namespace == oldVmNs)
+                {
+                    el.Name = newVmNs + el.Name.LocalName;
+                }
+            }
+
+            expandedGridEl.SetAttributeValue(XNamespace.Xmlns + "controls", newControlsNs.NamespaceName);
+            expandedGridEl.SetAttributeValue(XNamespace.Xmlns + "vm", newVmNs.NamespaceName);
+
+            // BuildExpandedAlbumArtHost と同様にラッパー Grid へ名前空間宣言・ローカルスタイルを集約してパース
+            string wrapperXaml =
+                "<Grid xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+                "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+                "xmlns:controls=\"clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector\" " +
+                "xmlns:vm=\"clr-namespace:AudioEffector.Presentation.ViewModels;assembly=AudioEffector\">" +
+                "<Grid.Resources>" +
+                sliderStyleXml.ToString(SaveOptions.DisableFormatting) +
+                dockButtonStyleXml.ToString(SaveOptions.DisableFormatting) +
+                "</Grid.Resources>" +
+                expandedGridEl.ToString(SaveOptions.DisableFormatting) +
+                "</Grid>";
+
+            wrapperXaml = wrapperXaml
+                .Replace("clr-namespace:AudioEffector.Presentation.ViewModels\"", "clr-namespace:AudioEffector.Presentation.ViewModels;assembly=AudioEffector\"", StringComparison.Ordinal)
+                .Replace("assembly=AudioEffector;assembly=AudioEffector", "assembly=AudioEffector", StringComparison.Ordinal);
+
+            var dataContext = new ResponsiveRightPanelTestViewModel();
+            hostWindow.DataContext = dataContext;
+
+            using var listener = new BindingErrorTraceListener();
+            try
+            {
+                var wrapperGrid = (Grid)XamlReader.Parse(wrapperXaml);
+                var expandedGrid = Assert.IsType<Grid>(wrapperGrid.FindName("ExpandedRightPanelGrid"));
+                hostWindow.Content = wrapperGrid;
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+
+                var playerSectionGrid = Assert.IsType<Grid>(expandedGrid.FindName("ExpandedPlayerSectionGrid"));
+                var artFrameBorder = Assert.IsType<Border>(expandedGrid.FindName("ExpandedAlbumArtFrameBorder"));
+                var artQuickDock = Assert.IsType<Border>(expandedGrid.FindName("ExpandedAlbumArtQuickActionDock"));
+                var albumInfoPanel = Assert.IsType<StackPanel>(expandedGrid.FindName("ExpandedAlbumInfoPanel"));
+                var playerPodCard = Assert.IsType<Border>(expandedGrid.FindName("ExpandedPlayerPodCard"));
+                var playlistCardBorder = Assert.IsType<Border>(expandedGrid.FindName("ExpandedPlaylistCardBorder"));
+                var playbackListBox = Assert.IsType<ListBox>(expandedGrid.FindName("PlaybackListBox"));
+                var leftColumn = expandedGrid.ColumnDefinitions[0];
+                var rightColumn = expandedGrid.ColumnDefinitions[1];
+
+                // Act 1: 狭幅（460px）へ切替
+                bool currentIsNarrow = false;
+                currentIsNarrow = MainWindow.ResolveRightPanelNarrowLayout(460.0, currentIsNarrow);
+                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow);
+                expandedGrid.Width = 460.0;
+                expandedGrid.Height = 560.0;
+                expandedGrid.Measure(new Size(460, 560));
+                expandedGrid.Arrange(new Rect(0, 0, 460, 560));
+                expandedGrid.UpdateLayout();
+
+                // Assert 1: 縦 1 列レイアウト（上段: サムネ＋情報＋操作、下段: フル幅 Playlist カード）
+                Assert.True(currentIsNarrow);
+                Assert.Equal(GridUnitType.Star, leftColumn.Width.GridUnitType);
+                Assert.Equal(0.0, rightColumn.Width.Value, precision: 3);
+                Assert.Equal(0, Grid.GetRow(albumInfoPanel));
+                Assert.Equal(1, Grid.GetColumn(albumInfoPanel));
+                Assert.Equal(1, Grid.GetRow(playerPodCard));
+                Assert.Equal(0, Grid.GetColumn(playerPodCard));
+                Assert.Equal(2, Grid.GetColumnSpan(playerPodCard));
+                Assert.Equal(1, Grid.GetRow(playlistCardBorder));
+                Assert.Equal(0, Grid.GetColumn(playlistCardBorder));
+                Assert.Equal(80.0, artFrameBorder.MaxWidth, precision: 3);
+                Assert.Equal(80.0, artFrameBorder.MaxHeight, precision: 3);
+                Assert.Equal(80.0, artFrameBorder.ActualWidth, precision: 3);
+                Assert.Equal(80.0, artFrameBorder.ActualHeight, precision: 3);
+                Assert.Equal(Visibility.Collapsed, artQuickDock.Visibility);
+                Assert.True(double.IsNaN(playerSectionGrid.Width));
+                Assert.True(playlistCardBorder.ActualWidth >= 400.0, $"狭幅時に Playlist カード幅が不足しています: {playlistCardBorder.ActualWidth}");
+                Assert.True(VirtualizingPanel.GetIsVirtualizing(playbackListBox));
+                Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(playbackListBox));
+                Assert.Equal(ScrollUnit.Pixel, VirtualizingPanel.GetScrollUnit(playbackListBox));
+                Assert.True(ScrollViewer.GetCanContentScroll(playbackListBox));
+
+                // Act 2: ヒステリシス区間（570px）では狭幅状態を維持
+                currentIsNarrow = MainWindow.ResolveRightPanelNarrowLayout(570.0, currentIsNarrow);
+
+                // Assert 2
+                Assert.True(currentIsNarrow);
+
+                // Act 3: 通常幅（700px）へ復帰
+                currentIsNarrow = MainWindow.ResolveRightPanelNarrowLayout(700.0, currentIsNarrow);
+                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow);
+                expandedGrid.Width = 700.0;
+                expandedGrid.Height = 560.0;
+                expandedGrid.Measure(new Size(700, 560));
+                expandedGrid.Arrange(new Rect(0, 0, 700, 560));
+                expandedGrid.UpdateLayout();
+
+                // Assert 3: 従来の横 2 列レイアウトへ復帰
+                Assert.False(currentIsNarrow);
+                Assert.True(leftColumn.Width.IsAuto);
+                Assert.Equal(GridUnitType.Star, rightColumn.Width.GridUnitType);
+                Assert.Equal(1, Grid.GetRow(albumInfoPanel));
+                Assert.Equal(0, Grid.GetColumn(albumInfoPanel));
+                Assert.Equal(2, Grid.GetRow(playerPodCard));
+                Assert.Equal(0, Grid.GetColumn(playerPodCard));
+                Assert.Equal(1, Grid.GetColumnSpan(playerPodCard));
+                Assert.Equal(0, Grid.GetRow(playlistCardBorder));
+                Assert.Equal(1, Grid.GetColumn(playlistCardBorder));
+                Assert.True(double.IsPositiveInfinity(artFrameBorder.MaxWidth));
+                Assert.True(double.IsPositiveInfinity(artFrameBorder.MaxHeight));
+                Assert.Equal(Visibility.Visible, artQuickDock.Visibility);
+                Assert.Equal(340.0, playerSectionGrid.Width, precision: 3);
+
+                // Assert 4: BindingError 0 件
+                Assert.False(listener.HasErrors, $"BindingError が検出されました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    private sealed class ResponsiveRightPanelTestViewModel
+    {
+        public Track CurrentTrack { get; } = new(TrackId.New(), AudioPath.Create(@"C:\music\test.flac"), "Test Song", "Test Artist", "Test Album", TimeSpan.FromMinutes(3));
+
+        public bool HasCurrentTrack => true;
+
+        public bool IsPlaying => false;
+
+        public bool IsPlaybackLoading => false;
+
+        public bool IsAlbumViewMaximized => true;
+
+        public bool IsShuffleEnabled { get; set; }
+
+        public bool IsAlbumRepeat => false;
+
+        public double Progress { get; set; } = 25.0;
+
+        public string CurrentTimeDisplay => "00:45";
+
+        public string TotalTimeDisplay => "03:00";
+
+        public string PlaybackListName { get; set; } = "Test Album";
+
+        public string PlaybackListSubtitle { get; set; } = "Test Artist";
+
+        public int TotalPlaybackListCount => 0;
+
+        public System.Collections.Generic.IReadOnlyList<object> PlaybackListTrackItems { get; } = Array.Empty<object>();
+
+        public System.Windows.Media.ImageSource? NowPlayingImage => null;
+
+        public ResponsiveTrackItemStub CurrentTrackItem { get; } = new();
+
+        public ExpandedAlbumArtSpectrumStub SpectrumAnalyzer { get; } = new();
+
+        public ExpandedAlbumArtPlaylistStub Playlist { get; } = new();
+
+        public ICommand TogglePlayPauseCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand PreviousCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand NextCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand ToggleRepeatCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand TogglePlayQueuePanelCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand ToggleFavoriteCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand OpenRightExtensionTabCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand OpenTrackDashboardCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand OpenTrackTagsCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand OpenLrcGeneratorCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand ShowTrackPropertiesCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand OpenFileLocationCommand { get; } = new RelayCommand(_ => { });
+
+        public ICommand PlayTrackCommand { get; } = new RelayCommand(_ => { });
+    }
+
+    private sealed class ResponsiveTrackItemStub
+    {
+        public bool IsFavorite => false;
+
+        public string QualityLabel => "Hi-Res";
+
+        public string QualityInfo => "FLAC 96kHz/24bit";
+    }
 }
