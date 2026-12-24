@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using AudioEffector.Presentation.ViewModels;
@@ -10,7 +11,36 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class EqualizerView : UserControl
 {
+    private const double MIN_BAND_SLIDER_HEIGHT = 100.0;
+    private const double MAX_BAND_SLIDER_HEIGHT = 240.0;
+    private const double MIN_PREAMP_SLIDER_HEIGHT = 100.0;
+    private const double MAX_PREAMP_SLIDER_HEIGHT = 240.0;
+    private const double MIN_VOLUME_SLIDER_HEIGHT = 100.0;
+    private const double MAX_VOLUME_SLIDER_HEIGHT = 250.0;
+    private const double BAND_LABEL_ROW_HEIGHT = 22.0;
+    private const double BAND_VALUE_ROW_HEIGHT = 20.0;
+    private const double PEAK_METER_CLIP_BADGE_RESERVE = 20.0;
+
+    /// <summary>
+    /// 10バンド各縦スライダーおよび dB 目盛り／0 dB ガイド線の共通高さの依存関係プロパティ
+    /// </summary>
+    public static readonly DependencyProperty BandSliderHeightProperty =
+        DependencyProperty.Register(
+            nameof(BandSliderHeight),
+            typeof(double),
+            typeof(EqualizerView),
+            new PropertyMetadata(230.0));
+
     private EqualizerViewModel? _subscribedViewModel;
+
+    /// <summary>
+    /// 10バンド各縦スライダーおよび dB 目盛り／0 dB ガイド線の共通高さを取得または設定します
+    /// </summary>
+    public double BandSliderHeight
+    {
+        get => (double)GetValue(BandSliderHeightProperty);
+        set => SetValue(BandSliderHeightProperty, value);
+    }
 
     /// <summary>
     /// インスタンスを初期化します
@@ -28,6 +58,7 @@ public partial class EqualizerView : UserControl
     {
         AttachViewModel(DataContext as EqualizerViewModel);
         UpdateViewActiveState();
+        UpdateVerticalLayout();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -43,6 +74,10 @@ public partial class EqualizerView : UserControl
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         UpdateViewActiveState();
+        if (IsVisible)
+        {
+            UpdateVerticalLayout();
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -94,6 +129,101 @@ public partial class EqualizerView : UserControl
     private void OnSpectrumUpdated(double[] bars)
     {
         CurveControl.UpdateSpectrum(bars);
+    }
+
+    private void OnLayoutElementSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateVerticalLayout();
+    }
+
+    private void OnBandSlidersScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (Math.Abs(e.ViewportWidthChange) > 0.5
+            || Math.Abs(e.ExtentWidthChange) > 0.5
+            || Math.Abs(e.ViewportHeightChange) > 0.5)
+        {
+            UpdateVerticalLayout();
+        }
+    }
+
+    private void UpdateVerticalLayout()
+    {
+        double viewportHeight = RootScrollViewer.ActualHeight > 0.0
+            ? RootScrollViewer.ActualHeight
+            : RootScrollViewer.ViewportHeight;
+        if (viewportHeight <= 0.0 || double.IsNaN(viewportHeight) || double.IsInfinity(viewportHeight))
+        {
+            return;
+        }
+
+        double chromeHeight = GetVerticalSpacing(RootContentBorder.Padding)
+            + GetOuterHeight(TopToolbarBorder)
+            + GetOuterHeight(AutoSwitchBarBorder)
+            + GetOuterHeight(PresetsWrapPanel);
+
+        double centerHeight = Math.Max(0.0, viewportHeight - chromeHeight);
+
+        double tabHeaderHeight = GetOuterHeight(TabHeaderDockPanel);
+        double horizontalScrollBarHeight = BandSlidersScrollViewer.ComputedHorizontalScrollBarVisibility == Visibility.Visible
+            ? Math.Max(0.0, BandSlidersScrollViewer.ActualHeight - BandSlidersScrollViewer.ViewportHeight)
+            : 0.0;
+
+        double targetBandHeight = Math.Clamp(
+            centerHeight - tabHeaderHeight - BAND_LABEL_ROW_HEIGHT - BAND_VALUE_ROW_HEIGHT - horizontalScrollBarHeight,
+            MIN_BAND_SLIDER_HEIGHT,
+            MAX_BAND_SLIDER_HEIGHT);
+
+        if (Math.Abs(BandSliderHeight - targetBandHeight) >= 0.5)
+        {
+            BandSliderHeight = targetBandHeight;
+        }
+
+        double preampFixedHeight = GetVerticalSpacing(PreampPanelBorder.Padding)
+            + GetVerticalSpacing(PreampPanelBorder.BorderThickness)
+            + GetOuterHeight(PreampTitleText)
+            + GetOuterHeight(PreampDbValueText)
+            + PreampSliderRowGrid.Margin.Top + PreampSliderRowGrid.Margin.Bottom
+            + GetOuterHeight(AutoGainCheckBox)
+            + GetOuterHeight(LimiterCheckBox);
+        double targetPreampHeight = Math.Clamp(
+            centerHeight - preampFixedHeight,
+            MIN_PREAMP_SLIDER_HEIGHT,
+            MAX_PREAMP_SLIDER_HEIGHT);
+
+        if (Math.Abs(PreampSlider.Height - targetPreampHeight) >= 0.5 || double.IsNaN(PreampSlider.Height))
+        {
+            PreampSlider.Height = targetPreampHeight;
+        }
+
+        double targetPeakMeterHeight = Math.Max(76.0, targetPreampHeight - PEAK_METER_CLIP_BADGE_RESERVE);
+        if (Math.Abs(OutputPeakProgressBar.Height - targetPeakMeterHeight) >= 0.5 || double.IsNaN(OutputPeakProgressBar.Height))
+        {
+            OutputPeakProgressBar.Height = targetPeakMeterHeight;
+        }
+
+        double volumeFixedHeight = GetOuterHeight(VolumeTitleText)
+            + GetOuterHeight(VolumeIncreaseButton)
+            + GetOuterHeight(VolumeDecreaseButton)
+            + VolumeSlider.Margin.Top + VolumeSlider.Margin.Bottom;
+        double targetVolumeHeight = Math.Clamp(
+            centerHeight - volumeFixedHeight,
+            MIN_VOLUME_SLIDER_HEIGHT,
+            MAX_VOLUME_SLIDER_HEIGHT);
+
+        if (Math.Abs(VolumeSlider.Height - targetVolumeHeight) >= 0.5 || double.IsNaN(VolumeSlider.Height))
+        {
+            VolumeSlider.Height = targetVolumeHeight;
+        }
+    }
+
+    private static double GetOuterHeight(FrameworkElement element)
+    {
+        return element.ActualHeight + element.Margin.Top + element.Margin.Bottom;
+    }
+
+    private static double GetVerticalSpacing(Thickness thickness)
+    {
+        return thickness.Top + thickness.Bottom;
     }
 
     private void OnBandSliderPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

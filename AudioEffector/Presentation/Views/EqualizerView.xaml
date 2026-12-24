@@ -73,21 +73,30 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid VerticalAlignment="Center" Margin="20,10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <ScrollViewer x:Name="RootScrollViewer"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto"
+                  SizeChanged="OnLayoutElementSizeChanged">
+        <Border x:Name="RootContentBorder"
+                Padding="20,4"
+                MinHeight="{Binding ViewportHeight, ElementName=RootScrollViewer}">
+            <Grid x:Name="RootContentGrid" VerticalAlignment="Stretch">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-        <!-- Top Toolbar: Bypass & A/B Comparison -->
-        <Border Grid.Row="0"
-                Style="{DynamicResource SurfacePanelBorderStyle}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,8"
-                Margin="0,0,0,12">
+                <!-- Top Toolbar: Bypass & A/B Comparison -->
+                <Border x:Name="TopToolbarBorder"
+                        Grid.Row="0"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,4"
+                        Margin="0,0,0,4"
+                        SizeChanged="OnLayoutElementSizeChanged">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <ToggleButton Style="{StaticResource EqBypassToggleButtonStyle}"
@@ -153,12 +162,14 @@
         </Border>
 
         <!-- Smart Auto-Switch Status Bar -->
-        <Border Grid.Row="1"
+        <Border x:Name="AutoSwitchBarBorder"
+                Grid.Row="1"
                 Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="1"
                 CornerRadius="8"
-                Padding="12,6"
-                Margin="0,0,0,12">
+                Padding="12,4"
+                Margin="0,0,0,4"
+                SizeChanged="OnLayoutElementSizeChanged">
             <DockPanel LastChildFill="True">
                 <CheckBox DockPanel.Dock="Left"
                           Content="自動切替"
@@ -217,11 +228,12 @@
             </Grid.ColumnDefinitions>
 
             <!-- Preamp, Peak Meter, Auto Gain & Limiter -->
-            <Border Grid.Column="0"
+            <Border x:Name="PreampPanelBorder"
+                    Grid.Column="0"
                     Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
-                    Padding="10,8"
+                    Padding="10,6"
                     Margin="0,0,16,0"
                     VerticalAlignment="Center">
                 <Grid>
@@ -233,42 +245,49 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0"
+                    <TextBlock x:Name="PreampTitleText"
+                               Grid.Row="0"
                                Text="PREAMP"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                FontSize="11"
                                FontWeight="SemiBold"/>
 
-                    <TextBlock Grid.Row="1"
+                    <TextBlock x:Name="PreampDbValueText"
+                               Grid.Row="1"
                                Text="{Binding PreampDbText}"
                                FontFamily="Consolas"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextForegroundBrush}"
                                FontSize="11"
-                               Margin="0,2,0,6"/>
+                               Margin="0,1,0,3"/>
 
-                    <Grid Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,8">
+                    <Grid x:Name="PreampSliderRowGrid" Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <Slider Grid.Column="0"
+                        <Slider x:Name="PreampSlider"
+                                Grid.Column="0"
                                 Style="{DynamicResource NeonVerticalSliderStyle}"
                                 Orientation="Vertical"
                                 Minimum="-12"
                                 Maximum="12"
                                 Value="{Binding PreampDb, Mode=TwoWay}"
-                                MinHeight="200"
+                                MinHeight="100"
+                                MaxHeight="240"
                                 Margin="0,0,10,0"
                                 ToolTip="プリアンプゲイン（-12dB〜+12dB）"
                                 AutomationProperties.Name="プリアンプゲイン"/>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <ProgressBar Orientation="Vertical"
+                            <ProgressBar x:Name="OutputPeakProgressBar"
+                                         Orientation="Vertical"
                                          Width="8"
                                          Height="180"
+                                         MinHeight="76"
+                                         MaxHeight="220"
                                          Minimum="0"
                                          Maximum="1"
                                          Value="{Binding OutputPeakLevel, Mode=OneWay}"
@@ -322,16 +341,18 @@
                         </StackPanel>
                     </Grid>
 
-                    <CheckBox Grid.Row="3"
+                    <CheckBox x:Name="AutoGainCheckBox"
+                              Grid.Row="3"
                               Content="Auto Gain"
                               IsChecked="{Binding IsAutoGainEnabled, Mode=TwoWay}"
                               Foreground="{DynamicResource TextForegroundBrush}"
                               FontSize="11"
-                              Margin="0,2,0,4"
+                              Margin="0,0,0,2"
                               ToolTip="最大ブースト量に応じてプリアンプを自動減衰します"
                               AutomationProperties.Name="Auto Gain"/>
 
-                    <CheckBox Grid.Row="4"
+                    <CheckBox x:Name="LimiterCheckBox"
+                              Grid.Row="4"
                               Content="Limiter"
                               IsChecked="{Binding IsLimiterEnabled, Mode=TwoWay}"
                               Foreground="{DynamicResource TextForegroundBrush}"
@@ -349,7 +370,11 @@
                 </Grid.RowDefinitions>
 
                 <!-- Tab Header & Curve Overlay Controls -->
-                <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
+                <DockPanel x:Name="TabHeaderDockPanel"
+                           Grid.Row="0"
+                           Margin="0,0,0,6"
+                           LastChildFill="False"
+                           SizeChanged="OnLayoutElementSizeChanged">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="スライダー"
                                 Style="{DynamicResource SegmentToggleButtonStyle}"
@@ -423,8 +448,8 @@
                     <!-- Left dB Scale (+10 / 0 / -10) -->
                     <Grid x:Name="BandScaleLabels"
                           Grid.Column="0"
-                          Height="230"
-                          Margin="0,26,8,22"
+                          Height="{Binding BandSliderHeight, RelativeSource={RelativeSource AncestorType=local:EqualizerView}}"
+                          Margin="0,22,8,0"
                           VerticalAlignment="Top"
                           IsHitTestVisible="False">
                         <TextBlock Text="+10"
@@ -449,9 +474,10 @@
                     </Grid>
 
                     <!-- 0 dB Horizontal Reference Guideline -->
-                    <Grid Grid.Column="1"
-                          Height="230"
-                          Margin="0,26,0,22"
+                    <Grid x:Name="ZeroDbGuideLineHost"
+                          Grid.Column="1"
+                          Height="{Binding BandSliderHeight, RelativeSource={RelativeSource AncestorType=local:EqualizerView}}"
+                          Margin="0,22,0,0"
                           VerticalAlignment="Top"
                           IsHitTestVisible="False">
                         <Border x:Name="ZeroDbGuideLine"
@@ -466,7 +492,8 @@
                                   Grid.Column="1"
                                   VerticalAlignment="Top"
                                   HorizontalScrollBarVisibility="Auto"
-                                  VerticalScrollBarVisibility="Disabled">
+                                  VerticalScrollBarVisibility="Disabled"
+                                  ScrollChanged="OnBandSlidersScrollChanged">
                         <ItemsControl x:Name="BandSlidersItemsControl"
                                       ItemsSource="{Binding Bands}"
                                       MinWidth="480">
@@ -482,9 +509,9 @@
                                           PreviewMouseLeftButtonDown="OnBandSliderPreviewMouseLeftButtonDown"
                                           ToolTip="ダブルクリックで 0.0 dB にリセット">
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="26"/>
-                                            <RowDefinition Height="230"/>
                                             <RowDefinition Height="22"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="20"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0"
                                                    Text="{Binding Label}"
@@ -492,22 +519,23 @@
                                                    VerticalAlignment="Top"
                                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                    FontSize="12"
-                                                   Margin="0,0,0,8"/>
+                                                   Margin="0,0,0,4"/>
                                         <Slider Grid.Row="1"
                                                 Style="{DynamicResource NeonVerticalSliderStyle}"
                                                 Orientation="Vertical"
                                                 Minimum="-10"
                                                 Maximum="10"
                                                 Value="{Binding Gain}"
-                                                Height="230"
-                                                MinHeight="230"/>
+                                                Height="{Binding BandSliderHeight, RelativeSource={RelativeSource AncestorType=local:EqualizerView}}"
+                                                MinHeight="100"
+                                                MaxHeight="240"/>
                                         <TextBlock Grid.Row="2"
                                                    Text="{Binding GainText}"
                                                    FontFamily="Consolas"
                                                    FontSize="11"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Bottom"
-                                                   Margin="0,6,0,0">
+                                                   Margin="0,4,0,0">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
@@ -537,11 +565,12 @@
                 </Grid>
 
                 <!-- Frequency Curve Tab Content -->
-                <Border Grid.Row="1"
+                <Border x:Name="CurveTabBorder"
+                        Grid.Row="1"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
-                        MinHeight="280">
+                        MinHeight="140">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -585,21 +614,49 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 
-                <TextBlock Grid.Row="0" Text="VOL" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
+                <TextBlock x:Name="VolumeTitleText"
+                           Grid.Row="0"
+                           Text="VOL"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                           FontSize="12"
+                           Margin="0,0,0,4"/>
 
                 <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
-                    <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30"
+                    <Button x:Name="VolumeIncreaseButton"
+                            Command="{Binding IncreaseVolumeCommand}"
+                            Content="+"
+                            Width="30"
+                            Height="30"
                             Style="{DynamicResource IconButtonStyle}"
-                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"
+                            Foreground="{DynamicResource DarkNeonCyanBrush}"
+                            FontSize="18"
+                            FontWeight="Bold"
+                            Margin="0,0,0,4"
                             ToolTip="音量を上げる"
                             AutomationProperties.Name="音量を上げる"/>
                     
-                    <Slider Style="{DynamicResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"
+                    <Slider x:Name="VolumeSlider"
+                            Style="{DynamicResource NeonVerticalSliderStyle}"
+                            Orientation="Vertical"
+                            Minimum="0"
+                            Maximum="1"
+                            Value="{Binding Volume}"
+                            MinHeight="100"
+                            MaxHeight="250"
+                            Margin="0,4"
                             AutomationProperties.Name="音量"/>
 
-                    <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30"
+                    <Button x:Name="VolumeDecreaseButton"
+                            Command="{Binding DecreaseVolumeCommand}"
+                            Content="-"
+                            Width="30"
+                            Height="30"
                             Style="{DynamicResource IconButtonStyle}"
-                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"
+                            Foreground="{DynamicResource DarkNeonCyanBrush}"
+                            FontSize="18"
+                            FontWeight="Bold"
+                            Margin="0,4,0,0"
                             ToolTip="音量を下げる"
                             AutomationProperties.Name="音量を下げる"/>
                 </StackPanel>
@@ -607,7 +664,12 @@
         </Grid>
 
         <!-- Presets Control -->
-        <WrapPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
+        <WrapPanel x:Name="PresetsWrapPanel"
+                   Grid.Row="3"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Center"
+                   Margin="0,4,0,2"
+                   SizeChanged="OnLayoutElementSizeChanged">
             <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,2,10,2"
                       Style="{DynamicResource NeonComboBoxStyle}"
                       AutomationProperties.Name="プリセット選択">
@@ -662,5 +724,7 @@
             <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="68" Height="30" Padding="0" Margin="0,2,6,2" ToolTip="現在のプリセットを JSON ファイルへ書き出します" AutomationProperties.Name="プリセットを書き出す"/>
             <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,2,0,2" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます" AutomationProperties.Name="AutoEQ プロファイルを取り込む"/>
         </WrapPanel>
-    </Grid>
+            </Grid>
+        </Border>
+    </ScrollViewer>
 </UserControl>

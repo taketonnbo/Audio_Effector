@@ -451,4 +451,252 @@ public sealed class EqualizerViewTests
             }
         });
     }
+
+    /// <summary>
+    /// ダーク／ライト両テーマで EqualizerView を 1000×650＋スペクトラム展開相当（950×336）、
+    /// スペクトラム収納相当（950×476）、および最大化相当（1600×860）で配置した際、
+    /// コンパクト高でも縦スクロール無しで主要コントロールが見切れず収まり、
+    /// 0 dB ガイド線・目盛り・10バンドスライダーが整列し、通常／最大化時にスライダーが自然に伸長・上限維持され、
+    /// カーブタブも含め BindingError が 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void EqualizerView_コンパクト高と通常高および最大化相当_見切れゼロと目盛り整列およびスライダー伸縮が成立すること(string themePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var scrollBarDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string?)null);
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+
+            var eqAppService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepoMock.Object, eventBus, legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(audioEngineMock.Object, trackRepoMock.Object, eventBus, playbackOrderStrategy: null, legacyAudioService: legacyAudioMock.Object);
+            using var vm = new EqualizerViewModel(eqAppService, audioAppService, eventBus, settingsMock.Object, legacyAudioMock.Object);
+            vm.SelectedTab = "Sliders";
+
+            Window? hostWindow = null;
+            try
+            {
+                var sut = new EqualizerView { DataContext = vm };
+                sut.Resources.MergedDictionaries.Add(themeDict);
+                sut.Resources.MergedDictionaries.Add(commonStylesDict);
+                sut.Resources.MergedDictionaries.Add(scrollBarDict);
+
+                hostWindow = new Window
+                {
+                    Width = 950,
+                    Height = 336,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                // Act 1: 1000×650 + スペクトラム展開相当の制約高さ
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                var rootScrollViewer = Assert.IsType<ScrollViewer>(sut.FindName("RootScrollViewer"));
+                var preampSlider = Assert.IsType<Slider>(sut.FindName("PreampSlider"));
+                var peakMeter = Assert.IsType<ProgressBar>(sut.FindName("OutputPeakProgressBar"));
+                var autoGainCheckBox = Assert.IsType<CheckBox>(sut.FindName("AutoGainCheckBox"));
+                var limiterCheckBox = Assert.IsType<CheckBox>(sut.FindName("LimiterCheckBox"));
+                var volumeSlider = Assert.IsType<Slider>(sut.FindName("VolumeSlider"));
+                var volumeIncButton = Assert.IsType<Button>(sut.FindName("VolumeIncreaseButton"));
+                var volumeDecButton = Assert.IsType<Button>(sut.FindName("VolumeDecreaseButton"));
+                var presetsWrapPanel = Assert.IsType<WrapPanel>(sut.FindName("PresetsWrapPanel"));
+                var slidersContainer = Assert.IsType<Grid>(sut.FindName("SlidersTabContainer"));
+                var scaleLabels = Assert.IsType<Grid>(sut.FindName("BandScaleLabels"));
+                var zeroGuideLine = Assert.IsType<Border>(sut.FindName("ZeroDbGuideLine"));
+                var itemsControl = Assert.IsType<ItemsControl>(sut.FindName("BandSlidersItemsControl"));
+                var curveTabBorder = Assert.IsType<Border>(sut.FindName("CurveTabBorder"));
+
+                // Assert 1: コンパクト高で縦スクロールバーが出ず、全主要コントロールが可視領域内に収まること
+                Assert.Equal(Visibility.Collapsed, rootScrollViewer.ComputedVerticalScrollBarVisibility);
+                AssertWithinViewport(rootScrollViewer, preampSlider, "PREAMP スライダー（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, peakMeter, "出力ピークメーター（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, autoGainCheckBox, "Auto Gain（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, limiterCheckBox, "Limiter（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, volumeIncButton, "VOL + ボタン（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, volumeSlider, "VOL スライダー（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, volumeDecButton, "VOL - ボタン（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, presetsWrapPanel, "プリセット操作行（コンパクト高）");
+                Assert.True(sut.BandSliderHeight >= 100.0, $"コンパクト高での BandSliderHeight ({sut.BandSliderHeight:F1}) が 100px 未満です。");
+                Assert.True(preampSlider.ActualHeight >= 100.0, $"コンパクト高での PREAMP スライダー高さ ({preampSlider.ActualHeight:F1}) が 100px 未満です。");
+                Assert.True(volumeSlider.ActualHeight >= 100.0, $"コンパクト高での VOL スライダー高さ ({volumeSlider.ActualHeight:F1}) が 100px 未満です。");
+
+                var expectedLabels = new[] { "31.25", "62.5", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };
+                AssertBandLabelsAndAlignment(slidersContainer, scaleLabels, zeroGuideLine, itemsControl, expectedLabels, requireMinBandWidth: false);
+                for (int i = 0; i < expectedLabels.Length; i++)
+                {
+                    var container = Assert.IsType<ContentPresenter>(itemsControl.ItemContainerGenerator.ContainerFromIndex(i));
+                    AssertWithinViewport(rootScrollViewer, container, $"バンド {expectedLabels[i]}（コンパクト高）");
+                }
+
+                double compactBandHeight = sut.BandSliderHeight;
+                double compactPreampHeight = preampSlider.ActualHeight;
+                double compactVolumeHeight = volumeSlider.ActualHeight;
+
+                // Act 2: カーブタブ切替（コンパクト高）
+                vm.SelectedTab = "Curve";
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 2: カーブタブでも縦スクロールバーが出ず MinHeight=140 以上で収まること
+                Assert.Equal(Visibility.Collapsed, rootScrollViewer.ComputedVerticalScrollBarVisibility);
+                Assert.True(curveTabBorder.ActualHeight >= 140.0, $"コンパクト高でのカーブ表示高さ ({curveTabBorder.ActualHeight:F1}) が 140px 未満です。");
+                AssertWithinViewport(rootScrollViewer, curveTabBorder, "カーブ表示（コンパクト高）");
+                AssertWithinViewport(rootScrollViewer, presetsWrapPanel, "プリセット操作行（カーブタブ・コンパクト高）");
+
+                // Act 3: スライダータブに戻し、1000×650 + スペクトラム収納相当の高さへ伸長
+                vm.SelectedTab = "Sliders";
+                hostWindow.Height = 476;
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 3: スライダーがコンパクト高より伸長し、整列が維持されること
+                Assert.Equal(Visibility.Collapsed, rootScrollViewer.ComputedVerticalScrollBarVisibility);
+                Assert.True(sut.BandSliderHeight > compactBandHeight + 40.0, $"通常高でバンドスライダーが伸長していません: compact={compactBandHeight:F1}, normal={sut.BandSliderHeight:F1}");
+                Assert.True(preampSlider.ActualHeight > compactPreampHeight + 40.0, $"通常高で PREAMP スライダーが伸長していません: compact={compactPreampHeight:F1}, normal={preampSlider.ActualHeight:F1}");
+                Assert.True(volumeSlider.ActualHeight > compactVolumeHeight + 40.0, $"通常高で VOL スライダーが伸長していません: compact={compactVolumeHeight:F1}, normal={volumeSlider.ActualHeight:F1}");
+                AssertBandLabelsAndAlignment(slidersContainer, scaleLabels, zeroGuideLine, itemsControl, expectedLabels, requireMinBandWidth: false);
+
+                // Act 4: 最大化相当サイズへ伸長
+                hostWindow.Width = 1600;
+                hostWindow.Height = 860;
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 4: 上限 MaxHeight に綺麗にキャップされ整列とエラーゼロが維持されること
+                Assert.Equal(Visibility.Collapsed, rootScrollViewer.ComputedVerticalScrollBarVisibility);
+                Assert.True(sut.BandSliderHeight <= 240.5, $"最大化時の BandSliderHeight ({sut.BandSliderHeight:F1}) が上限 240px を超えています。");
+                Assert.True(preampSlider.ActualHeight <= 240.5, $"最大化時の PREAMP スライダー高さ ({preampSlider.ActualHeight:F1}) が上限 240px を超えています。");
+                Assert.True(volumeSlider.ActualHeight <= 250.5, $"最大化時の VOL スライダー高さ ({volumeSlider.ActualHeight:F1}) が上限 250px を超えています。");
+                AssertBandLabelsAndAlignment(slidersContainer, scaleLabels, zeroGuideLine, itemsControl, expectedLabels, requireMinBandWidth: false);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// ダーク／ライト両テーマで EqualizerView を極小ウィンドウ高（950×220）で表示した際、
+    /// 外枠 ScrollViewer の縦スクロールバーが自動表示され、最下部へスクロールすることで
+    /// Auto Gain・Limiter・VOL - ボタン・プリセット操作行へ到達でき、BindingError が 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void EqualizerView_極小ウィンドウ高時_縦スクロールで下部コントロールへ到達できBindingErrorが0件であること(string themePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var scrollBarDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string?)null);
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+
+            var eqAppService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepoMock.Object, eventBus, legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(audioEngineMock.Object, trackRepoMock.Object, eventBus, playbackOrderStrategy: null, legacyAudioService: legacyAudioMock.Object);
+            using var vm = new EqualizerViewModel(eqAppService, audioAppService, eventBus, settingsMock.Object, legacyAudioMock.Object);
+
+            Window? hostWindow = null;
+            try
+            {
+                var sut = new EqualizerView { DataContext = vm };
+                sut.Resources.MergedDictionaries.Add(themeDict);
+                sut.Resources.MergedDictionaries.Add(commonStylesDict);
+                sut.Resources.MergedDictionaries.Add(scrollBarDict);
+
+                hostWindow = new Window
+                {
+                    Width = 950,
+                    Height = 220,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                var rootScrollViewer = Assert.IsType<ScrollViewer>(sut.FindName("RootScrollViewer"));
+                var autoGainCheckBox = Assert.IsType<CheckBox>(sut.FindName("AutoGainCheckBox"));
+                var limiterCheckBox = Assert.IsType<CheckBox>(sut.FindName("LimiterCheckBox"));
+                var volumeDecButton = Assert.IsType<Button>(sut.FindName("VolumeDecreaseButton"));
+                var presetsWrapPanel = Assert.IsType<WrapPanel>(sut.FindName("PresetsWrapPanel"));
+
+                // Assert 1: 縦スクロールバー表示・スクロール可能
+                Assert.Equal(Visibility.Visible, rootScrollViewer.ComputedVerticalScrollBarVisibility);
+                Assert.True(rootScrollViewer.ScrollableHeight > 0.0, $"ScrollableHeight ({rootScrollViewer.ScrollableHeight:F1}) が正の値ではありません。");
+
+                // Act 2: 最下部へスクロール
+                rootScrollViewer.ScrollToBottom();
+                hostWindow.UpdateLayout();
+
+                // Assert 2: 下部主要コントロールがビューポート内へ到達すること
+                AssertWithinViewport(rootScrollViewer, autoGainCheckBox, "Auto Gain（極小高スクロール後）");
+                AssertWithinViewport(rootScrollViewer, limiterCheckBox, "Limiter（極小高スクロール後）");
+                AssertWithinViewport(rootScrollViewer, volumeDecButton, "VOL - ボタン（極小高スクロール後）");
+                AssertWithinViewport(rootScrollViewer, presetsWrapPanel, "プリセット操作行（極小高スクロール後）");
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
+    }
+
+    private static void AssertWithinViewport(ScrollViewer scrollViewer, FrameworkElement element, string label)
+    {
+        var bounds = element.TransformToAncestor(scrollViewer)
+            .TransformBounds(new Rect(new Point(0, 0), new Size(element.ActualWidth, element.ActualHeight)));
+
+        Assert.True(
+            bounds.Top >= -0.5 && bounds.Bottom <= scrollViewer.ViewportHeight + 0.5,
+            $"{label} がビューポート外にはみ出しています: Top={bounds.Top:F1}, Bottom={bounds.Bottom:F1}, ViewportHeight={scrollViewer.ViewportHeight:F1}");
+    }
 }
