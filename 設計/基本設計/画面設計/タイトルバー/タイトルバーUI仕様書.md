@@ -15,7 +15,7 @@
 | [♪] ファイル 再生 表示 ウィンドウ ツール ヘルプ [📌] [ 🔍 AudioEffector を検索... Ctrl+K ] [● EQ ON] [↻] | [◧][⬓][◨][☰] [_][口][X] |
 +------------------------------------------------------------------------------------------------------------------------+
   ^ 左ゾーン (Auto)                             ^ 中央ゾーン (*)                       ^ 右ゾーン (Auto)
-    アプリアイコン(18x18)+メニューバー+ピン表示   コマンドセンタートリガー(220-360px)   EQチップ+更新+レイアウトトグル4種+ウィンドウ操作(46x36px)
+    アプリアイコン(18x18)+メニューバー+ピン表示   コマンドセンタートリガー(140-360px)   EQチップ+更新+レイアウトトグル4種+ウィンドウ操作(46x36px)
 ```
 
 ## 3. 画面配置とペインレイアウト
@@ -23,7 +23,7 @@
 - **配置位置**: `MainWindow` ルート `Grid` の `Row 0`（高さ `36px`、`WindowChrome.CaptionHeight="36"`, `ResizeBorderThickness="6"`、下部 `1px` 境界線）。
 - **3 ゾーン構成（`Auto` / `*` / `Auto`）**:
   - **左ゾーン（`Column 0`, `Auto`）**: 左余白 `10px` に `18×18px` アプリアイコン（`IsHitTestVisible="False"`）、右隣に上部メニューバー `HeaderMenuBar`（6 トップレベルメニュー）および `IsAlwaysOnTop == true` 時のみ表示される最前面ピン解除ボタン（`AlwaysOnTopPinIndicator`, `24×24px`）。
-  - **中央ゾーン（`Column 1`, `*`）**: 左右マージン `12px` の `CommandCenterHost` 中央に検索トリガーボタン `CommandCenterTriggerButton`（高さ `24px`、幅 `220〜360px` のレスポンシブ伸縮）を配置。周囲の空き領域はウィンドウドラッグ領域として維持する。
+  - **中央ゾーン（`Column 1`, `*`）**: 左右マージン `8px` の `CommandCenterHost` 中央に検索トリガーボタン `CommandCenterTriggerButton`（高さ `24px`、幅 `140〜360px` のレスポンシブ伸縮、内側パディング `8,0`）を配置。周囲の空き領域はウィンドウドラッグ領域として維持する。
   - **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション領域 `TitleBarExtensionArea`（右余白 `8px`：EQ 状態チップ、手動画面リフレッシュボタン `RefreshWorkspaceButton`、`1×14px` 縦セパレータ、クイックレイアウトトグル 4 種）および最小化・最大化／復元・閉じるの 3 ウィンドウ制御ボタン（各 `46×36px`）。
 - **ウィンドウ外枠**: `MainWindow` 通常時は枠線 `1px`（`TitleBarBorderBrush`）、最大化時は DWM はみ出し防止のため枠線 `0px`・`Margin="7"` に切り替える。
 - **コマンドパレットオーバーレイ（`CommandPaletteOverlayView`）**: `MainWindow` ルート `Grid` 全域（`Row 0..2`, `Panel.ZIndex="100"`）の上部中央へモーダル風に重ねて表示する（閉鎖時は `Visibility="Collapsed"`）。
@@ -54,7 +54,8 @@
   - `ツール(_T)`: LRC 自動生成エディタを開く、機器転送画面へ移動（`ToolsDeviceSyncMenuItem`、`SwitchToDeviceSyncCommand`：機器未接続時 `IsDeviceConnected == false` は非活性・薄文字表示 `Opacity="0.45"` かつホバー背景抑止）、リスニング統計へ移動、MCP サーバー状態表示。
   - `ヘルプ(_H)`: キーボードショートカット一覧（`HelpShortcutListMenuItem`, `ShowShortcutListCommand` → `ShortcutListDialog`）、Audio Effector について（バージョン・ライセンス）（`HelpAboutMenuItem`, `ShowAboutDialogCommand` → `AboutDialog`）。
 - **コマンドセンタートリガー＆オーバーレイ**:
-  - トリガーは虫眼鏡アイコン、`AudioEffector を検索...`、`Ctrl+K` バッジを表示。
+  - トリガーは虫眼鏡アイコン（左 `Auto`）、中央テキスト（`*`）、`Ctrl+K` バッジ（右 `Auto`、`CommandCenterShortcutBadge`）を表示する。
+  - ボタン実幅が `230px` 以上の通常幅では `FullSearchPromptPanel`（`AudioEffector を検索...`、後半テキストは `TextTrimming="CharacterEllipsis"`）を表示し、`230px` 未満の狭幅（1000×650 既定起動幅および最前面ピン表示時を含む）では `CompactSearchPromptTextBlock`（`検索...`、`TextTrimming="CharacterEllipsis"`）へ自動切替してアイコンと `Ctrl+K` バッジの完全表示を確保する。ウィンドウ拡大時はフル表示へ自動復帰し、ツールチップ「グローバル検索・コマンドパレット (Ctrl+K / Ctrl+Shift+P)」および `AutomationProperties.Name` は常時維持する。
   - オーバーレイは先頭プレフィックスに応じて通常横断検索（楽曲・アルバム・アーティスト・プレイリスト）、`>` / `＞`（アプリコマンド実行）、`#` / `＃`（スマートタグ検索・スマートミックス即時起動）の 3 モードを切り替え、上位 50 件の候補を提示する。
 - **EQ 状態チップ（`EqualizerStatusChipButton`）**: `Equalizer.IsEqualizerEnabled` に応じて `EQ ON` / `EQ OFF` と現在プリセット名を含む `ToolTip` を表示。ON 時は `TitleBarActiveIndicatorBrush` 背景＋`NeonCyanBrush` 前景・枠線で強調。`Equalizer == null` 時は無効化。
 - **手動画面リフレッシュボタン（`RefreshWorkspaceButton`）**: `TitleBarIconButtonStyle`（`28×26px`）を適用したリフレッシュアイコンボタン。`RefreshWorkspaceCommand` にバインドし、`ToolTip="画面を最新の状態に更新 (F5)"`（`ToolTipService.ShowOnDisabled="True"`）および `AutomationProperties.Name="画面を最新の状態に更新"` を設定する。リフレッシュ実行中（`IsRefreshing == true`）はコマンド非活性に連動して無効状態（`Opacity="0.45"`）へ遷移し多重実行を防ぐ。

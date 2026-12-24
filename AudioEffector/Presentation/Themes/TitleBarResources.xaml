@@ -303,11 +303,11 @@
     <Style x:Key="TitleBarCommandCenterTriggerStyle" TargetType="Button">
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
         <Setter Property="Height" Value="24"/>
-        <Setter Property="MinWidth" Value="220"/>
+        <Setter Property="MinWidth" Value="140"/>
         <Setter Property="MaxWidth" Value="360"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Padding" Value="8,0"/>
         <Setter Property="Background" Value="{DynamicResource TitleBarSurfaceBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource TitleBarBorderBrush}"/>
