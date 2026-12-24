@@ -642,9 +642,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
             totalDuration += track.Duration;
         }
 
-        string durationText = totalDuration.TotalHours >= 1.0
-            ? string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours)
-            : string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
+        string durationText = TrackDisplayFormatter.FormatTotalDuration(totalDuration);
 
         SummaryText = string.Format(CultureInfo.InvariantCulture, "全 {0:N0} 曲 ({1})", tracks.Count, durationText);
     }
