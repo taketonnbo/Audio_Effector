@@ -3,9 +3,11 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -44,6 +46,22 @@ public partial class MainWindow : Window
     private const int SIZE_RESTORED = 0;
     private const int SIZE_MAXIMIZED = 2;
 
+    /// <summary>右側情報パネルを縦 1 列レスポンシブレイアウトへ切り替える幅しきい値（px 未満）</summary>
+    internal const double RightPanelNarrowEnterWidthThreshold = 560.0;
+
+    /// <summary>右側情報パネルを横 2 列通常レイアウトへ復帰する幅しきい値（px 以上、ヒステリシス 20px）</summary>
+    internal const double RightPanelNarrowExitWidthThreshold = 580.0;
+
+    private const double MainContentSeparatorWidth = 1.0;
+    private const double LeftPaneMinWidth = 200.0;
+    private const double ExpandedLeftColumnWidthWithSpectrum = 340.0;
+    private const double ExpandedLeftColumnWidthWithoutSpectrum = 380.0;
+    private const double NarrowAlbumArtThumbnailSize = 80.0;
+    private const double ExpandedOverlayPlayButtonSize = 56.0;
+    private const double NarrowOverlayPlayButtonSize = 36.0;
+    private const double ExpandedPodPlayButtonSize = 48.0;
+    private const double NarrowPodPlayButtonSize = 34.0;
+
     private readonly ISettingsService _settingsService;
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IDialogService _dialogService;
@@ -51,13 +69,20 @@ public partial class MainWindow : Window
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private readonly SeekSliderInteractionController _seekSliderController = new();
     private MainViewModel? _subscribedViewModel;
+    private SpectrumAnalyzerViewModel? _subscribedSpectrumAnalyzer;
     private Action? _settingsUpdatedHandler;
     private HwndSource? _hwndSource;
     private MiniPlayerWindow? _miniPlayer;
     private bool _isGlobalHotkeySubscribed;
     private bool _isRestoringFromMiniPlayer;
     private bool _suppressStartMinimized;
+    private bool _isRightPanelNarrowLayout;
     private bool _isClosed;
+
+    /// <summary>
+    /// 右側情報パネルが現在縦 1 列の狭幅レスポンシブレイアウトかどうかを取得します
+    /// </summary>
+    internal bool IsRightPanelNarrowLayout => _isRightPanelNarrowLayout;
 
     /// <summary>
     /// インスタンスを初期化します
@@ -115,6 +140,14 @@ public partial class MainWindow : Window
 
         EnsureViewModelSubscriptions();
         UpdateShortcuts(_uiSettingsService.LoadSettings());
+        if (MainContentPaneGrid != null && MainContentPaneGrid.ActualWidth > 0)
+        {
+            UpdateRightPanelResponsiveLayoutForContentWidth(MainContentPaneGrid.ActualWidth);
+        }
+        else
+        {
+            ApplyExpandedPlayerSectionWidth(animate: false);
+        }
     }
 
     private void EnsureViewModelSubscriptions()
@@ -127,11 +160,23 @@ public partial class MainWindow : Window
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
             _subscribedViewModel.SwitchToMiniPlayerRequested += OnSwitchToMiniPlayerRequested;
             _subscribedViewModel.ExitApplicationRequested += OnExitApplicationRequested;
+
+            if (vm.SpectrumAnalyzer != null)
+            {
+                _subscribedSpectrumAnalyzer = vm.SpectrumAnalyzer;
+                _subscribedSpectrumAnalyzer.PropertyChanged += OnSpectrumAnalyzerPropertyChanged;
+            }
         }
     }
 
     private void DetachSettingsUpdatedHandler()
     {
+        if (_subscribedSpectrumAnalyzer != null)
+        {
+            _subscribedSpectrumAnalyzer.PropertyChanged -= OnSpectrumAnalyzerPropertyChanged;
+            _subscribedSpectrumAnalyzer = null;
+        }
+
         if (_subscribedViewModel != null)
         {
             if (_settingsUpdatedHandler != null)
@@ -145,6 +190,311 @@ public partial class MainWindow : Window
 
         _subscribedViewModel = null;
         _settingsUpdatedHandler = null;
+    }
+
+    private void OnSpectrumAnalyzerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_isClosed && e.PropertyName == nameof(SpectrumAnalyzerViewModel.IsSpectrumVisible))
+        {
+            ApplyExpandedPlayerSectionWidth(animate: true);
+        }
+    }
+
+    private void MainContentPaneGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateRightPanelResponsiveLayoutForContentWidth(e.NewSize.Width);
+    }
+
+    /// <summary>
+    /// メインコンテンツ領域の利用可能幅から、右側情報パネル開時（<c>1* : 1px : 1*</c>）の目標幅を算出します
+    /// </summary>
+    /// <param name="mainContentPaneWidth"><c>MainContentPaneGrid</c> の幅（px）</param>
+    /// <returns>右ペイン開時の目標幅（px）。非正値・<see cref="double.NaN"/>・無限大の場合は <c>0</c></returns>
+    internal static double CalculateRightPanelTargetWidth(double mainContentPaneWidth)
+    {
+        if (mainContentPaneWidth <= 0 || double.IsNaN(mainContentPaneWidth) || double.IsInfinity(mainContentPaneWidth))
+        {
+            return 0.0;
+        }
+
+        double availableAfterSeparator = Math.Max(0.0, mainContentPaneWidth - MainContentSeparatorWidth);
+        double equalSplitWidth = availableAfterSeparator / 2.0;
+        double maxWidthAfterLeftMin = Math.Max(0.0, availableAfterSeparator - LeftPaneMinWidth);
+        return Math.Min(equalSplitWidth, maxWidthAfterLeftMin);
+    }
+
+    /// <summary>
+    /// メインコンテンツ領域幅から算出した右ペイン目標幅に基づき、開閉アニメーション中の実幅変動へ影響されずレイアウトを切り替えます
+    /// </summary>
+    /// <param name="mainContentPaneWidth"><c>MainContentPaneGrid</c> の幅（px）</param>
+    internal void UpdateRightPanelResponsiveLayoutForContentWidth(double mainContentPaneWidth)
+    {
+        UpdateRightPanelResponsiveLayout(CalculateRightPanelTargetWidth(mainContentPaneWidth));
+    }
+
+    /// <summary>
+    /// ヒステリシス付き閾値判定により、右側情報パネルを縦 1 列狭幅レイアウトにすべきかを返します
+    /// </summary>
+    /// <param name="availableWidth">右ペインの利用可能幅（px）</param>
+    /// <param name="currentIsNarrow">現在の狭幅レイアウト状態</param>
+    /// <returns>狭幅レイアウトにすべき場合は <c>true</c>、通常 2 列レイアウトの場合は <c>false</c></returns>
+    internal static bool ResolveRightPanelNarrowLayout(double availableWidth, bool currentIsNarrow)
+    {
+        if (availableWidth <= 0 || double.IsNaN(availableWidth) || double.IsInfinity(availableWidth))
+        {
+            return currentIsNarrow;
+        }
+
+        return currentIsNarrow
+            ? availableWidth < RightPanelNarrowExitWidthThreshold
+            : availableWidth < RightPanelNarrowEnterWidthThreshold;
+    }
+
+    /// <summary>
+    /// 右側情報パネルの利用可能幅に応じて、横 2 列レイアウトと縦 1 列レスポンシブレイアウトを軽量に自動切替します
+    /// </summary>
+    /// <param name="actualWidth">右ペインの実幅（px）</param>
+    internal void UpdateRightPanelResponsiveLayout(double actualWidth)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        bool nextIsNarrow = ResolveRightPanelNarrowLayout(actualWidth, _isRightPanelNarrowLayout);
+        if (nextIsNarrow == _isRightPanelNarrowLayout)
+        {
+            return;
+        }
+
+        _isRightPanelNarrowLayout = nextIsNarrow;
+        ApplyRightPanelResponsiveLayout(nextIsNarrow);
+    }
+
+    private void ApplyRightPanelResponsiveLayout(bool isNarrow)
+    {
+        if (ExpandedRightPanelGrid == null)
+        {
+            return;
+        }
+
+        bool isSpectrumVisible = (DataContext as MainViewModel)?.SpectrumAnalyzer?.IsSpectrumVisible ?? true;
+        ApplyRightPanelResponsiveLayout(ExpandedRightPanelGrid, isNarrow, isSpectrumVisible);
+    }
+
+    /// <summary>
+    /// 指定された <c>ExpandedRightPanelGrid</c> 名前スコープ配下の既存要素を、縦 1 列狭幅または横 2 列通常レイアウトへ軽量に再配置します
+    /// </summary>
+    /// <param name="expandedRightPanelGrid">最大化右パネルのルート <see cref="Grid"/></param>
+    /// <param name="isNarrow">狭幅（縦 1 列）レイアウトを適用する場合は <c>true</c></param>
+    /// <param name="isSpectrumVisible">通常幅時の左カラム幅決定に使用するスペクトラム表示状態（既定: <c>true</c>）</param>
+    internal static void ApplyRightPanelResponsiveLayout(
+        Grid expandedRightPanelGrid,
+        bool isNarrow,
+        bool isSpectrumVisible = true)
+    {
+        if (expandedRightPanelGrid.ColumnDefinitions.Count < 2
+            || expandedRightPanelGrid.RowDefinitions.Count < 2
+            || expandedRightPanelGrid.FindName("ExpandedPlayerSectionGrid") is not Grid playerSectionGrid
+            || playerSectionGrid.ColumnDefinitions.Count < 2
+            || playerSectionGrid.RowDefinitions.Count < 3
+            || expandedRightPanelGrid.FindName("ExpandedAlbumArtFrameBorder") is not Border artFrameBorder
+            || expandedRightPanelGrid.FindName("ExpandedAlbumArtInnerBorder") is not Border artInnerBorder
+            || expandedRightPanelGrid.FindName("ExpandedAlbumArtPlayPauseButton") is not Button overlayPlayButton
+            || expandedRightPanelGrid.FindName("ExpandedAlbumArtQuickActionDock") is not Border quickActionDock
+            || expandedRightPanelGrid.FindName("ExpandedAlbumInfoPanel") is not StackPanel albumInfoPanel
+            || expandedRightPanelGrid.FindName("ExpandedAlbumTitleText") is not FrameworkElement albumTitleText
+            || expandedRightPanelGrid.FindName("ExpandedAlbumSubtitleText") is not FrameworkElement albumSubtitleText
+            || expandedRightPanelGrid.FindName("ExpandedAlbumQualityPanel") is not StackPanel albumQualityPanel
+            || expandedRightPanelGrid.FindName("ExpandedPlayerPodCard") is not Border playerPodCard
+            || expandedRightPanelGrid.FindName("ExpandedCurrentTrackTitle") is not FrameworkElement currentTrackTitle
+            || expandedRightPanelGrid.FindName("ExpandedQuickActionsPanel") is not StackPanel quickActionsPanel
+            || expandedRightPanelGrid.FindName("ExpandedPlaybackControlsPanel") is not StackPanel playbackControlsPanel
+            || expandedRightPanelGrid.FindName("ExpandedPlayPauseButton") is not Button podPlayButton
+            || expandedRightPanelGrid.FindName("NowPlayingSeekSlider") is not Slider seekSlider
+            || expandedRightPanelGrid.FindName("ExpandedPlaylistCardBorder") is not Border playlistCardBorder
+            || expandedRightPanelGrid.FindName("ExpandedPlaylistHeaderGrid") is not Grid playlistHeaderGrid
+            || expandedRightPanelGrid.FindName("ExpandedPlaylistTrackCountText") is not TextBlock trackCountText
+            || expandedRightPanelGrid.FindName("ExpandedPlaylistEmptyStatePanel") is not StackPanel emptyStatePanel)
+        {
+            return;
+        }
+
+        var leftColumn = expandedRightPanelGrid.ColumnDefinitions[0];
+        var rightColumn = expandedRightPanelGrid.ColumnDefinitions[1];
+        var topRow = expandedRightPanelGrid.RowDefinitions[0];
+        var bottomRow = expandedRightPanelGrid.RowDefinitions[1];
+        var playerArtColumn = playerSectionGrid.ColumnDefinitions[0];
+        var playerMetaColumn = playerSectionGrid.ColumnDefinitions[1];
+        var playerRow2 = playerSectionGrid.RowDefinitions[2];
+
+        if (isNarrow)
+        {
+            expandedRightPanelGrid.Margin = new Thickness(16, 42, 16, 12);
+            leftColumn.Width = new GridLength(1, GridUnitType.Star);
+            rightColumn.Width = new GridLength(0);
+            topRow.Height = GridLength.Auto;
+            bottomRow.Height = new GridLength(1, GridUnitType.Star);
+
+            playerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, null);
+            playerSectionGrid.Width = double.NaN;
+            playerSectionGrid.Margin = new Thickness(0, 0, 0, 8);
+            playerArtColumn.Width = GridLength.Auto;
+            playerMetaColumn.Width = new GridLength(1, GridUnitType.Star);
+            playerRow2.Height = new GridLength(0);
+
+            artFrameBorder.MaxWidth = NarrowAlbumArtThumbnailSize;
+            artFrameBorder.MaxHeight = NarrowAlbumArtThumbnailSize;
+            artFrameBorder.Padding = new Thickness(4);
+            artFrameBorder.Margin = new Thickness(0, 0, 12, 0);
+            artFrameBorder.CornerRadius = new CornerRadius(8);
+            artFrameBorder.HorizontalAlignment = HorizontalAlignment.Left;
+            artFrameBorder.VerticalAlignment = VerticalAlignment.Center;
+            artInnerBorder.CornerRadius = new CornerRadius(4);
+            overlayPlayButton.Width = NarrowOverlayPlayButtonSize;
+            overlayPlayButton.Height = NarrowOverlayPlayButtonSize;
+            quickActionDock.Visibility = Visibility.Collapsed;
+
+            Grid.SetRow(albumInfoPanel, 0);
+            Grid.SetColumn(albumInfoPanel, 1);
+            albumInfoPanel.Margin = new Thickness(0);
+            albumInfoPanel.VerticalAlignment = VerticalAlignment.Center;
+            albumTitleText.SetValue(TextElement.FontSizeProperty, 16.0);
+            albumSubtitleText.SetValue(TextElement.FontSizeProperty, 11.0);
+            albumSubtitleText.Margin = new Thickness(0, 2, 0, 0);
+            albumQualityPanel.Margin = new Thickness(0, 4, 0, 0);
+
+            Grid.SetRow(playerPodCard, 1);
+            Grid.SetColumn(playerPodCard, 0);
+            Grid.SetColumnSpan(playerPodCard, 2);
+            playerPodCard.Padding = new Thickness(12, 8, 12, 8);
+            playerPodCard.Margin = new Thickness(0, 8, 0, 0);
+
+            Grid.SetRow(currentTrackTitle, 0);
+            Grid.SetColumn(currentTrackTitle, 0);
+            Grid.SetColumnSpan(currentTrackTitle, 1);
+            currentTrackTitle.SetValue(TextElement.FontSizeProperty, 13.0);
+            currentTrackTitle.Margin = new Thickness(0, 0, 8, 4);
+
+            Grid.SetRow(quickActionsPanel, 0);
+            Grid.SetColumn(quickActionsPanel, 1);
+            Grid.SetColumnSpan(quickActionsPanel, 1);
+            quickActionsPanel.Margin = new Thickness(0, 0, 0, 4);
+
+            playbackControlsPanel.Margin = new Thickness(0, 2, 0, 8);
+            podPlayButton.Width = NarrowPodPlayButtonSize;
+            podPlayButton.Height = NarrowPodPlayButtonSize;
+            seekSlider.Margin = new Thickness(0, 0, 0, 2);
+
+            Grid.SetRow(playlistCardBorder, 1);
+            Grid.SetColumn(playlistCardBorder, 0);
+            playlistCardBorder.Padding = new Thickness(12);
+            playlistHeaderGrid.Margin = new Thickness(0, 0, 0, 8);
+            trackCountText.Margin = new Thickness(0);
+            emptyStatePanel.Margin = new Thickness(0, 8, 0, 8);
+        }
+        else
+        {
+            expandedRightPanelGrid.Margin = new Thickness(20, 42, 20, 15);
+            leftColumn.Width = GridLength.Auto;
+            rightColumn.Width = new GridLength(1, GridUnitType.Star);
+            topRow.Height = new GridLength(1, GridUnitType.Star);
+            bottomRow.Height = new GridLength(0);
+
+            playerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, null);
+            playerSectionGrid.Width = isSpectrumVisible
+                ? ExpandedLeftColumnWidthWithSpectrum
+                : ExpandedLeftColumnWidthWithoutSpectrum;
+            playerSectionGrid.Margin = new Thickness(0, 0, 20, 0);
+            playerArtColumn.Width = new GridLength(1, GridUnitType.Star);
+            playerMetaColumn.Width = new GridLength(0);
+            playerRow2.Height = new GridLength(1, GridUnitType.Star);
+
+            artFrameBorder.ClearValue(FrameworkElement.MaxWidthProperty);
+            artFrameBorder.ClearValue(FrameworkElement.MaxHeightProperty);
+            artFrameBorder.Padding = new Thickness(7);
+            artFrameBorder.Margin = new Thickness(0, 6, 0, 30);
+            artFrameBorder.CornerRadius = new CornerRadius(10);
+            artFrameBorder.HorizontalAlignment = HorizontalAlignment.Center;
+            artFrameBorder.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+            artInnerBorder.CornerRadius = new CornerRadius(5);
+            overlayPlayButton.Width = ExpandedOverlayPlayButtonSize;
+            overlayPlayButton.Height = ExpandedOverlayPlayButtonSize;
+            quickActionDock.ClearValue(UIElement.VisibilityProperty);
+
+            Grid.SetRow(albumInfoPanel, 1);
+            Grid.SetColumn(albumInfoPanel, 0);
+            albumInfoPanel.Margin = new Thickness(4, 4, 4, 12);
+            albumInfoPanel.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+            albumTitleText.SetValue(TextElement.FontSizeProperty, 24.0);
+            albumSubtitleText.SetValue(TextElement.FontSizeProperty, 13.0);
+            albumSubtitleText.Margin = new Thickness(0, 4, 0, 0);
+            albumQualityPanel.Margin = new Thickness(0, 6, 0, 0);
+
+            Grid.SetRow(playerPodCard, 2);
+            Grid.SetColumn(playerPodCard, 0);
+            Grid.SetColumnSpan(playerPodCard, 1);
+            playerPodCard.Padding = new Thickness(18, 16, 18, 16);
+            playerPodCard.Margin = new Thickness(0);
+
+            Grid.SetRow(currentTrackTitle, 0);
+            Grid.SetColumn(currentTrackTitle, 0);
+            Grid.SetColumnSpan(currentTrackTitle, 2);
+            currentTrackTitle.SetValue(TextElement.FontSizeProperty, 16.0);
+            currentTrackTitle.Margin = new Thickness(0, 0, 0, 8);
+
+            Grid.SetRow(quickActionsPanel, 1);
+            Grid.SetColumn(quickActionsPanel, 0);
+            Grid.SetColumnSpan(quickActionsPanel, 2);
+            quickActionsPanel.Margin = new Thickness(0, 0, 0, 14);
+
+            playbackControlsPanel.Margin = new Thickness(0, 2, 0, 16);
+            podPlayButton.Width = ExpandedPodPlayButtonSize;
+            podPlayButton.Height = ExpandedPodPlayButtonSize;
+            seekSlider.Margin = new Thickness(0, 0, 0, 6);
+
+            Grid.SetRow(playlistCardBorder, 0);
+            Grid.SetColumn(playlistCardBorder, 1);
+            playlistCardBorder.Padding = new Thickness(16, 14, 16, 14);
+            playlistHeaderGrid.Margin = new Thickness(0, 0, 0, 14);
+            trackCountText.Margin = new Thickness(0, 0, 28, 0);
+            emptyStatePanel.Margin = new Thickness(0, 40, 0, 40);
+        }
+    }
+
+    private void ApplyExpandedPlayerSectionWidth(bool animate)
+    {
+        if (_isClosed || ExpandedPlayerSectionGrid == null)
+        {
+            return;
+        }
+
+        if (_isRightPanelNarrowLayout)
+        {
+            ExpandedPlayerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, null);
+            ExpandedPlayerSectionGrid.Width = double.NaN;
+            return;
+        }
+
+        bool isSpectrumVisible = (DataContext as MainViewModel)?.SpectrumAnalyzer?.IsSpectrumVisible ?? true;
+        double targetWidth = isSpectrumVisible
+            ? ExpandedLeftColumnWidthWithSpectrum
+            : ExpandedLeftColumnWidthWithoutSpectrum;
+
+        if (!animate)
+        {
+            ExpandedPlayerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, null);
+            ExpandedPlayerSectionGrid.Width = targetWidth;
+            return;
+        }
+
+        var animation = new DoubleAnimation
+        {
+            To = targetWidth,
+            Duration = TimeSpan.FromMilliseconds(300),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+        };
+        ExpandedPlayerSectionGrid.BeginAnimation(FrameworkElement.WidthProperty, animation);
     }
 
     private void OnSwitchToMiniPlayerRequested(object? sender, EventArgs e)
