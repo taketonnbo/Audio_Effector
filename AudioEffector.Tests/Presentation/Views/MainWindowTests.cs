@@ -3271,15 +3271,72 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// CalculateRightPanelTargetWidth がメインコンテンツ幅（1* : 1px : 1*）と左ペイン最小幅（200px）から
+    /// 右パネル開時の目標幅を正確に算出し、開閉アニメーション中の中間幅（例: 200px / 0px）を排除できることを検証します（Issue #1211）。
+    /// </summary>
+    [Theory]
+    [InlineData(950.0, 474.5)]
+    [InlineData(800.0, 399.5)]
+    [InlineData(1350.0, 674.5)]
+    [InlineData(1140.0, 569.5)]
+    [InlineData(350.0, 149.0)]
+    [InlineData(0.0, 0.0)]
+    [InlineData(-10.0, 0.0)]
+    [InlineData(double.NaN, 0.0)]
+    [InlineData(double.PositiveInfinity, 0.0)]
+    public void CalculateRightPanelTargetWidth_メインコンテンツ幅_右ペイン開時の目標幅を返す(
+        double mainContentPaneWidth,
+        double expectedTargetWidth)
+    {
+        // Arrange
+        // (静的計算関数へのパラメータ入力のみ)
+
+        // Act
+        double actual = MainWindow.CalculateRightPanelTargetWidth(mainContentPaneWidth);
+
+        // Assert
+        Assert.Equal(expectedTargetWidth, actual, precision: 3);
+    }
+
+    /// <summary>
+    /// MainWindow.xaml のレスポンシブ判定起点がアニメーション中の RightPaneGrid ではなく
+    /// 目標幅が確定している MainContentPaneGrid の SizeChanged に接続されていることを検証します（Issue #1211）。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_レスポンシブ判定イベント接続_MainContentPaneGridのSizeChangedを購読しRightPaneGridでは購読しないこと()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var doc = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var mainContentPaneGrid = Enumerable.Single(
+            doc.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainContentPaneGrid", StringComparison.Ordinal));
+        var rightPaneGrid = Enumerable.Single(
+            doc.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightPaneGrid", StringComparison.Ordinal));
+
+        // Assert
+        Assert.Equal("MainContentPaneGrid_SizeChanged", (string?)mainContentPaneGrid.Attribute("SizeChanged"));
+        Assert.Null(rightPaneGrid.Attribute("SizeChanged"));
+    }
+
+    /// <summary>
     /// Dark / Light 両テーマの WPF STA 環境で MainWindow.xaml の ExpandedRightPanelGrid 実ツリーを構築し、
     /// 右ペイン幅 460px（狭幅）と 700px（通常幅）の双方で縦 1 列／横 2 列レイアウト・アートサムネイル・
-    /// Player Pod・Playlist カード幅・ヒステリシス・PlaybackListBox 仮想化が正しく動作し
+    /// Player Pod・Playlist カード幅・スペクトラム展開時高さの収まり・ヒステリシス・
+    /// スペクトラム非表示時の通常復帰幅（380px）・PlaybackListBox 仮想化が正しく動作し
     /// BindingError が 0 件であることを検証します（Issue #1211）。
     /// </summary>
     [Theory]
     [InlineData("AudioEffector/Presentation/Themes/DarkTheme.xaml")]
     [InlineData("AudioEffector/Presentation/Themes/LightTheme.xaml")]
-    public void UpdateRightPanelResponsiveLayout_幅460pxと700pxの切替_縦1列と横2列へ正しく切り替わりBindingError0件であること(string themeRelativePath)
+    public void ApplyRightPanelResponsiveLayout_幅460pxと700pxの切替_縦1列と横2列へ正しく切り替わりBindingError0件であること(string themeRelativePath)
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -3394,18 +3451,19 @@ public sealed class MainWindowTests
                 var albumInfoPanel = Assert.IsType<StackPanel>(expandedGrid.FindName("ExpandedAlbumInfoPanel"));
                 var playerPodCard = Assert.IsType<Border>(expandedGrid.FindName("ExpandedPlayerPodCard"));
                 var playlistCardBorder = Assert.IsType<Border>(expandedGrid.FindName("ExpandedPlaylistCardBorder"));
+                var emptyStatePanel = Assert.IsType<StackPanel>(expandedGrid.FindName("ExpandedPlaylistEmptyStatePanel"));
                 var playbackListBox = Assert.IsType<ListBox>(expandedGrid.FindName("PlaybackListBox"));
                 var leftColumn = expandedGrid.ColumnDefinitions[0];
                 var rightColumn = expandedGrid.ColumnDefinitions[1];
 
-                // Act 1: 狭幅（460px）へ切替
+                // Act 1: 狭幅（460px、スペクトラム展開時相当の総高 428px）へ切替
                 bool currentIsNarrow = false;
                 currentIsNarrow = MainWindow.ResolveRightPanelNarrowLayout(460.0, currentIsNarrow);
-                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow);
+                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow, isSpectrumVisible: true);
                 expandedGrid.Width = 460.0;
-                expandedGrid.Height = 560.0;
-                expandedGrid.Measure(new Size(460, 560));
-                expandedGrid.Arrange(new Rect(0, 0, 460, 560));
+                expandedGrid.Height = 428.0;
+                expandedGrid.Measure(new Size(460, 428));
+                expandedGrid.Arrange(new Rect(0, 0, 460, 428));
                 expandedGrid.UpdateLayout();
 
                 // Assert 1: 縦 1 列レイアウト（上段: サムネ＋情報＋操作、下段: フル幅 Playlist カード）
@@ -3426,6 +3484,8 @@ public sealed class MainWindowTests
                 Assert.Equal(Visibility.Collapsed, artQuickDock.Visibility);
                 Assert.True(double.IsNaN(playerSectionGrid.Width));
                 Assert.True(playlistCardBorder.ActualWidth >= 400.0, $"狭幅時に Playlist カード幅が不足しています: {playlistCardBorder.ActualWidth}");
+                Assert.True(playlistCardBorder.ActualHeight >= 130.0, $"狭幅・スペクトラム展開時に Playlist カード高さが不足しています: {playlistCardBorder.ActualHeight}");
+                Assert.True(emptyStatePanel.ActualHeight > 0 && emptyStatePanel.ActualHeight <= playlistCardBorder.ActualHeight);
                 Assert.True(VirtualizingPanel.GetIsVirtualizing(playbackListBox));
                 Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(playbackListBox));
                 Assert.Equal(ScrollUnit.Pixel, VirtualizingPanel.GetScrollUnit(playbackListBox));
@@ -3437,9 +3497,9 @@ public sealed class MainWindowTests
                 // Assert 2
                 Assert.True(currentIsNarrow);
 
-                // Act 3: 通常幅（700px）へ復帰
+                // Act 3: 通常幅（700px、スペクトラム表示）へ復帰
                 currentIsNarrow = MainWindow.ResolveRightPanelNarrowLayout(700.0, currentIsNarrow);
-                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow);
+                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, currentIsNarrow, isSpectrumVisible: true);
                 expandedGrid.Width = 700.0;
                 expandedGrid.Height = 560.0;
                 expandedGrid.Measure(new Size(700, 560));
@@ -3462,7 +3522,14 @@ public sealed class MainWindowTests
                 Assert.Equal(Visibility.Visible, artQuickDock.Visibility);
                 Assert.Equal(340.0, playerSectionGrid.Width, precision: 3);
 
-                // Assert 4: BindingError 0 件
+                // Act 4: スペクトラム非表示（isSpectrumVisible: false）で通常幅へ復帰
+                MainWindow.ApplyRightPanelResponsiveLayout(expandedGrid, isNarrow: false, isSpectrumVisible: false);
+                expandedGrid.UpdateLayout();
+
+                // Assert 4: 左カラム幅が 380px へ設定されること
+                Assert.Equal(380.0, playerSectionGrid.Width, precision: 3);
+
+                // Assert 5: BindingError 0 件
                 Assert.False(listener.HasErrors, $"BindingError が検出されました: {string.Join("; ", listener.Errors)}");
             }
             finally
