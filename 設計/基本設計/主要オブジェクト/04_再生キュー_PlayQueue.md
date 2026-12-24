@@ -15,8 +15,8 @@
 | 属性名 | 型 | 意味・不変制約 |
 | :--- | :--- | :--- |
 | **CurrentTrack** | `Track?` | 現在ロード・再生対象の楽曲（未選択・完全停止時は `null`）。未再生キュー（`UserQueue` / `AlbumQueue`）からは除外される。 |
-| **UserQueue** | `IReadOnlyList<Track>` | ユーザーが「次に再生」等で予約した優先キュー。`AlbumQueue` より常に優先して次曲消費され、シャッフル順序変更の影響を受けない。 |
-| **AlbumQueue** | `IReadOnlyList<Track>` | 現在再生中のアルバムまたはプレイリストから引き続いて再生予定の後続未再生楽曲リスト。シャッフル有効時は順序再構成の対象となる。 |
+| **UserQueue** | `IReadOnlyList<Track>` | ユーザーが「次に再生」等で予約した優先キュー（公開ウィンドウ最大 100 曲、実残り総曲数は `RemainingUserQueueCount` で取得）。`AlbumQueue` より常に優先して次曲消費され、シャッフル順序変更の影響を受けない。 |
+| **AlbumQueue** | `IReadOnlyList<Track>` | 現在再生中のアルバムまたはプレイリストから引き続いて再生予定の後続未再生楽曲リスト（公開ウィンドウ最大 100 曲、実残り総曲数は `RemainingAlbumQueueCount` で取得）。シャッフル有効時は順序再構成の対象となる。 |
 | **PlaybackQueue** | `IReadOnlyList<Track>` | `UserQueue` に続いて `AlbumQueue` を連結した未再生楽曲全体リスト（導出ビュー）。 |
 | **IsShuffleEnabled** | `bool` | シャッフル再生の有効状態。有効時は `ShuffleSettings` に従って後続順序を生成する。 |
 | **IsRepeatEnabled** | `bool` | リピート再生の有効状態。 |

@@ -37,7 +37,7 @@
 - **配置位置**: `MainWindow` の `MainWorkspaceRootGrid` 内 `Grid.Row="1" Grid.RowSpan="2"` 右端ホスト（`PlayQueueSidePanelHost`、幅 `360px`, `HorizontalAlignment="Right"`, `ClipToBounds="True"`, `Panel.ZIndex="30"`）。通常表示時（`IsRightPanelOpen == False`）は上部コンパクトプレイヤー（高さ `60px`）の下からオーバーレイ表示され、右パネル開時（`IsRightPanelOpen == True`, Top Bar 高 `0px`）は全高オーバーレイとなる。格納時は `TranslateTransform.X="380"` かつ `Visibility="Collapsed"`, `IsHitTestVisible="False"`。
 - **レイアウト構造（3 行 `Grid`, 幅 `360px`, 左枠線 `1px`）**:
   - `Row 0 (Auto)`: ヘッダー（`Padding="14,10"`, 下部 `1px` 境界線）。左にアイコン＋「再生キュー」、右に現在タブ全クリアのゴミ箱ボタン（`28×28px`）と閉じるボタン（`28×28px`）。
-  - `Row 1 (Auto)`: 2 等分タブバー（高さ `36px`, 下部 `1px` 境界線）：タブ 0「`再生リスト ({TotalPlayQueueCount})`」（予約キュー件数＋未補充バックログを含む実残り総曲数）、タブ 1「`履歴 ({PlayHistory.Count})`」。
+  - `Row 1 (Auto)`: 2 等分タブバー（高さ `36px`, 下部 `1px` 境界線）：タブ 0「`再生リスト ({TotalPlayQueueCount})`」（予約キューおよびアルバム残り曲の未補充バックログを含む実残り総曲数）、タブ 1「`履歴 ({PlayHistory.Count})`」。
   - `Row 2 (*)`: タブ別コンテンツ領域（非選択タブは `Collapsed`）。
     - タブ 0: 空状態表示、または `ScrollViewer`＋`AdornerDecorator` 内に空予約キュードロップゾーン・予約キューセクション・アルバム残り曲セクションを縦積み配置。
     - タブ 1: 空状態表示または履歴 `ListBox`（`PlayHistoryItems`）。
@@ -60,7 +60,7 @@
 
 - **ヘッダー操作**: ゴミ箱ボタン（`ClearQueueOrHistoryButton` / `ClearCurrentTabCommand`）および閉じるボタン（`ClosePlayQueuePanelCommand`）は共通 `IconButtonStyle` を適用する。ゴミ箱ボタンは `SelectedQueueTabIndex` に応じてツールチップおよび `AutomationProperties.Name` を「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替え、閉じるボタン（「再生キューを閉じる」）・キュー行削除ボタン（「キューから削除」）・履歴行削除ボタン（「履歴から削除」）にも `AutomationProperties.Name` を設定する。
 - **タブ 0「再生リスト」**:
-  - **予約キュー（`HasUserQueue == true` 時）**: ヘッダー左に `予約キュー ({UserQueue.Count})`、右に「予約をクリア」（`ClearUserQueueCommand`）。
+  - **予約キュー（`HasUserQueue == true` 時）**: ヘッダー左に `予約キュー ({RemainingUserQueueCount})`、右に「予約をクリア」（`ClearUserQueueCommand`）。表示一覧は最大 100 件の自動補充スライディングウィンドウで、ヘッダーは未補充バックログを含む実残り総曲数を表示する。
   - **アルバムの残り曲（`HasAlbumQueue == true` 時）**: ヘッダー左に `AlbumQueueTitle`（省略表示＋`ToolTip`）、右に `残り {RemainingAlbumQueueCount} 曲`（表示一覧は最大 100 件の自動補充スライディングウィンドウ、確率抽選シャッフル有効時は全曲リピート強制 ON により最大 20 曲の先読みキューを逐次補充、ヘッダーは未補充バックログを含む実残り総曲数を表示）。
   - **楽曲カード行**: 左端 8 ドットグリップアイコン（通常 `Opacity="0.45"`, 行ホバー時 `0.95`＋`ItemBorder` 内 `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛け）、`36×36px` 角丸 `4px` サムネイル、曲名・アーティスト、再生時間（`mm:ss`）、行末削除 `✕` ボタン（`IconButtonStyle`・`Tag="NoDrag"`）。
   - **空状態（`PlayQueue.Count == 0`）**: 「再生キューは空です」および案内文言を表示（リピート OFF での末尾終了停止時もキューは空状態へ遷移しつつ、プレイヤー側の現在再生中楽曲は最後の楽曲のまま保持される）。
