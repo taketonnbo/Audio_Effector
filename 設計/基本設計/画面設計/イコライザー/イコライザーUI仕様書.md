@@ -31,17 +31,17 @@
 
 ## 3. 画面配置とペインレイアウト
 
-- **配置位置**: 中央ワークスペース（`CurrentViewType = Equalizer`）。ルート `Grid`（`Margin="20,10"`, `VerticalAlignment="Center"`）の 4 行構成（`Auto / Auto / * / Auto`）。
+- **配置位置**: 中央ワークスペース（`CurrentViewType = Equalizer`）。外枠 `ScrollViewer`（`RootScrollViewer`, `HorizontalScrollBarVisibility="Disabled"`, `VerticalScrollBarVisibility="Auto"`）内に `Border`（`RootContentBorder`, `Padding="20,4"`, `MinHeight="{Binding ViewportHeight, ElementName=RootScrollViewer}"`）および 4 行構成（`Auto / Auto / * / Auto`）のルート `Grid`（`RootContentGrid`）を配置する。通常〜コンパクト高（`1000×650` ＋ 下部スペクトラムドロワー展開相当）では縦スクロールバーを出さずに全コントロールを一画面へ収め、極小ウィンドウ高時のみ縦スクロールで下部コントロールへ到達可能とする。
 - **行レイアウト構成**:
-  - **Row 0（上部ツールバー）**: `DockPanel` 左端に EQ バイパストグル（`MinWidth="84"`, `Height="28"`）、右端に `A/B:` ラベル、スロット切替ボタン `A` / `B`（各 `34×28px`）、コピーボタン `A→B` / `B→A`（`Height="28"`）を配置。
-  - **Row 1（スマート自動切替バー）**: 左端に `自動切替` チェックボックス、右端に `自動切替ルール設定` ボタン（`Height="28"`）、中央 `WrapPanel` に現在の出力デバイス名・トラックコンテキスト（ジャンル／タグ）・適用中プリセット名と適用理由を表示。
-  - **Row 2（中央 3 列 `Grid`：`Auto / * / Auto`）**:
-    - **Col 0（PREAMP パネル）**: `PREAMP` 見出し、現在 dB 値、プリアンプ縦スライダー（`-12`〜`+12 dB`, `MinHeight="200"`）、縦出力ピークメーター（`8×180px`）＋ `CLIP` バッジ、`Auto Gain`・`Limiter` チェックボックスを縦配置。
-    - **Col 1（タブ切替エリア）**: 上部ヘッダーに `スライダー` / `カーブ` 切替ボタン（`Height="28"`）、カーブ選択時のみ右端にホバー中バンド情報（`HoveredBandInfo`）と `スペクトラム重ね合わせ` チェックボックスを表示。下部コンテンツは以下を排他表示：
-      - **スライダータブ**: 左端 dB スケール列（`+10` / `0` / `-10`, `Consolas` `9pt`, `VerticalAlignment="Top"`）と、背面に `0 dB` 水平基準ガイドライン（`ZeroDbGuideLine`, `Height="1"`, `Opacity="0.35"`, `VerticalAlignment="Top"`）を備えた `ScrollViewer`（`HorizontalScrollBarVisibility="Auto"`, `VerticalScrollBarVisibility="Disabled"`, `VerticalAlignment="Top"`）内の 10 バンド `ItemsControl`（`MinWidth="480"`, `UniformGrid Rows="1"`）で各バンド（周波数ラベル `12pt`・縦フェーダースライダー `-10`〜`+10 dB`, `Height="230"`・等幅 `Consolas` `11pt` 現在ゲイン値）を最小幅 `48px`／バンド以上で均等配置。通常幅（表示領域 `>= 480px`）では横スクロールバーは非表示となり、狭幅時（例: 幅 `1000px` ＋ 左サイドバー固定 ＋ 右側情報パネル同時展開時）は自動表示される横スクロールバーで周波数ラベルの重複なく全 10 バンドを操作可能。`BandScaleLabels`・`ZeroDbGuideLine`・`ScrollViewer` を上端基準揃えとすることで、横スクロールバー表示有無にかかわらず `0 dB` ガイド線・目盛り・スライダー中央の垂直位置を一致維持する。
-      - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="280"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
-    - **Col 2（マスター音量列）**: `VOL` 見出し、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, `MinHeight="250"`）、`-` ボタン（`30×30px`）を縦配置。
-  - **Row 3（下部プリセットバー）**: 中央寄せの `WrapPanel` でプリセット `ComboBox`（`200×30px`）、`SAVE`（`64×30px`）・`NEW SAVE`（`84×30px`）・`RENAME`（`72×30px`）・`RESET`（`64×30px`）・`DELETE`（`68×30px`）・`IMPORT` / `EXPORT`（各 `68×30px`）・`AutoEQ`（`72×30px`）を横配置（狭幅時は自動折り返し）。
+  - **Row 0（上部ツールバー）**: `Border`（`Padding="12,4"`, `Margin="0,0,0,4"`）内 `DockPanel` 左端に EQ バイパストグル（`MinWidth="84"`, `Height="28"`）、右端に `A/B:` ラベル、スロット切替ボタン `A` / `B`（各 `34×28px`）、コピーボタン `A→B` / `B→A`（`Height="28"`）を配置。
+  - **Row 1（スマート自動切替バー）**: `Border`（`Padding="12,4"`, `Margin="0,0,0,4"`）内左端に `自動切替` チェックボックス、右端に `自動切替ルール設定` ボタン（`Height="28"`）、中央 `WrapPanel` に現在の出力デバイス名・トラックコンテキスト（ジャンル／タグ）・適用中プリセット名と適用理由を表示。
+  - **Row 2（中央 3 列 `Grid`：`Auto / * / Auto`）**: 利用可能な高さ（`RootScrollViewer.ActualHeight` から固定行・余白を差し引いた値）に応じて、各縦スライダーおよび出力ピークメーターの高さを `EqualizerView` の `UpdateVerticalLayout()` で単方向更新する。
+    - **Col 0（PREAMP パネル）**: `Border`（`Padding="10,6"`, `Margin="0,0,16,0"`）内に `PREAMP` 見出し、現在 dB 値、プリアンプ縦スライダー（`-12`〜`+12 dB`, 可変 `100`〜`240px`）、縦出力ピークメーター（`Width="8"`, 可変 `76`〜`220px`）＋ `CLIP` バッジ、`Auto Gain`・`Limiter` チェックボックスを縦配置。
+    - **Col 1（タブ切替エリア）**: 上部ヘッダー（`Margin="0,0,0,6"`）に `スライダー` / `カーブ` 切替ボタン（`Height="28"`）、カーブ選択時のみ右端にホバー中バンド情報（`HoveredBandInfo`）と `スペクトラム重ね合わせ` チェックボックスを表示。下部コンテンツは以下を排他表示：
+      - **スライダータブ**: 左端 dB スケール列（`BandScaleLabels`: `+10` / `0` / `-10`, `Consolas` `9pt`, `Margin="0,22,8,0"`, `VerticalAlignment="Top"`）と、背面に `0 dB` 水平基準ガイドライン（`ZeroDbGuideLineHost` 内 `ZeroDbGuideLine`, `Height="1"`, `Opacity="0.35"`, `Margin="0,22,0,0"`, `VerticalAlignment="Top"`）を備えた `ScrollViewer`（`HorizontalScrollBarVisibility="Auto"`, `VerticalScrollBarVisibility="Disabled"`, `VerticalAlignment="Top"`）内の 10 バンド `ItemsControl`（`MinWidth="480"`, `UniformGrid Rows="1"`）で各バンド（周波数ラベル行 `22px`・縦フェーダースライダー `-10`〜`+10 dB`・等幅 `Consolas` `11pt` 現在ゲイン値行 `20px`）を最小幅 `48px`／バンド以上で均等配置。スライダー高さ・`BandScaleLabels`・`ZeroDbGuideLineHost` は依存関係プロパティ `BandSliderHeight`（可変 `100`〜`240px`、狭幅横スクロールバー表示時は実高さ差分を自動差し引き）を共有するため、縦リサイズ時や横スクロールバー表示有無にかかわらず `0 dB` ガイド線・目盛り・スライダー中央の垂直位置を一致維持する。通常幅（表示領域 `>= 480px`）では横スクロールバーは非表示となり、狭幅時（例: 幅 `1000px` ＋ 左サイドバー固定 ＋ 右側情報パネル同時展開時）は自動表示される横スクロールバーで周波数ラベルの重複なく全 10 バンドを操作可能。
+      - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="140"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
+    - **Col 2（マスター音量列）**: `VOL` 見出し（`Margin="0,0,0,4"`）、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, 可変 `100`〜`250px`）、`-` ボタン（`30×30px`）を縦配置。
+  - **Row 3（下部プリセットバー）**: 中央寄せの `WrapPanel`（`Margin="0,4,0,2"`）でプリセット `ComboBox`（`200×30px`）、`SAVE`（`64×30px`）・`NEW SAVE`（`84×30px`）・`RENAME`（`72×30px`）・`RESET`（`64×30px`）・`DELETE`（`68×30px`）・`IMPORT` / `EXPORT`（各 `68×30px`）・`AutoEQ`（`72×30px`）を横配置（狭幅時は自動折り返し）。
 - **画面専用モーダルダイアログ**:
   - **`AutoEqImportDialog`**: リサイズ可能ウィンドウ（既定 `620×520px`, 最小 `520×440px`, `CenterOwner`）。プリセット名入力行＋`.txt ファイル読込...` ボタン、説明ヒント、等幅フォント（`Consolas`）の複数行プロファイル入力欄、インラインエラーバナー（初期 `Collapsed`）、変換プレビュー領域、右下 `キャンセル` / `取り込んで適用` ボタンの 6 行構成。
   - **`EqualizerAutoSwitchSettingsDialog`**: リサイズ可能ウィンドウ（既定 `640×520px`, 最小 `540×420px`, `CenterOwner`）。優先順位案内テキスト、3 タブ（`① スマートタグ`〔大文字・小文字区別 `StringComparer.Ordinal`〕 / `② 楽曲ジャンル` / `③ 出力デバイス`〔ともに大文字・小文字非区別〕）内の 2 列 `DataGrid`（対象キー読み取り専用列＋適用プリセット `ComboBox` 列 `Width="220"`）、右下 `キャンセル` / `保存` ボタンの 3 行構成。
@@ -57,7 +57,7 @@
   - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（スライダーインセットトラック・フェーダーノブ・ボタン・枠線）、`StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`EqBypassToggleButtonStyle` 非選択時および共通ボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `DangerBrush` / `DangerSurfaceBrush` / `OverlayForegroundBrush`（`CLIP` 警告時のメーターおよびバッジ、`AutoEqImportDialog` のインラインエラーバナー）
 - **共通コントロールスタイル・ローカルスタイル**:
-  - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド・VOL の全縦スライダーへ統一適用）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
+  - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド・VOL の全縦スライダーへ統一適用。トラック行を `Height="*"` とし `MinHeight`〜`MaxHeight` の可変高さへ追従）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
   - ローカルスタイル: `EqBypassToggleButtonStyle`（外枠 `Bd` 内 `StateOverlay`〔角丸 `3px`・`IsHitTestVisible="False"`〕と `MultiTrigger` により、非選択ホバー／押下は `StateHoverOverlayBrush` / `StatePressedOverlayBrush`、ON 状態は `DarkNeonCyanBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 強調へ分離）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
 
 ## 5. 構成要素と状態表現
