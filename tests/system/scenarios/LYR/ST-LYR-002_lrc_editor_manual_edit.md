@@ -21,8 +21,8 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_8s.wav` および対応 `.lrc`（**安全手順**: テスト専用の自動生成フィクスチャ配下の `.lrc` のみを編集対象とし、ユーザーの既存音楽フォルダには一切触れない。また、WAV 音源本体は改変しないこと。必要に応じて終了後に `generate_system_test_fixtures.py --clean` で再生成する）。
-- **初期画面状態**: 「すべての曲」表示中（または `Long Sine 660Hz 8s` を再生／一時停止中で `CurrentTrack` が設定済みであること）。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_30s.wav` および対応 `.lrc`（**安全手順**: テスト専用の自動生成フィクスチャ配下の `.lrc` のみを編集対象とし、ユーザーの既存音楽フォルダには一切触れない。また、WAV 音源本体は改変しないこと。必要に応じて終了後に `generate_system_test_fixtures.py --clean` で再生成する）。
+- **初期画面状態**: 「すべての曲」表示中（または `Long Sine 660Hz 30s` を再生／一時停止中で `CurrentTrack` が設定済みであること）。
 
 ---
 
@@ -33,11 +33,11 @@
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
-| 1 | 「すべての曲」で `Long Sine 660Hz 8s` を右クリック →「LRC を自動生成...」をクリックする（または `Long Sine 660Hz 8s` を再生開始／一時停止して `CurrentTrack` を設定した状態で、タイトルバー「表示(_V)」→「右側下部拡張タブ」→「LRC エディタ」（`ViewRightExtensionLrcEditorMenuItem`）をクリックする） | 右側拡張パネルに「LRC 自動生成」（`LrcGeneratorView`）が開く | `ST-LYR-002_01_lrc_editor_open.png` |
-| 2 | 既存 `.lrc` の読み込み（または自動読込されたエディタ欄）を確認する | `03_Long_Sine_660Hz_8s.lrc` のタイムタグ付き歌詞行がエディタへ表示される | `ST-LYR-002_02_existing_lrc_loaded.png` |
+| 1 | 「すべての曲」で `Long Sine 660Hz 30s` を右クリック →「LRC を自動生成...」をクリックする（または `Long Sine 660Hz 30s` を再生開始／一時停止して `CurrentTrack` を設定した状態で、タイトルバー「表示(_V)」→「右側下部拡張タブ」→「LRC エディタ」（`ViewRightExtensionLrcEditorMenuItem`）をクリックする） | 右側拡張パネルに「LRC 自動生成」（`LrcGeneratorView`）が開く | `ST-LYR-002_01_lrc_editor_open.png` |
+| 2 | 既存 `.lrc` の読み込み（または自動読込されたエディタ欄）を確認する | `03_Long_Sine_660Hz_30s.lrc` のタイムタグ付き歌詞行がエディタへ表示される | `ST-LYR-002_02_existing_lrc_loaded.png` |
 | 3 | 1 行目の歌詞テキスト末尾へ ` [Edited]` を追記し、保存ボタンをクリックする | 保存完了状態となり、クラッシュや文字化けが発生しない | `ST-LYR-002_03_lrc_edited_and_saved.png` |
 | 4 | 「← 歌詞へ戻る」（`BackToLyricsButton`）をクリックして `LyricsView` へ遷移する | `LyricsView` の 1 行目に追記した `[Edited]` が反映されている | `ST-LYR-002_04_reflected_in_lyrics_view.png` |
-| 5 | テスト検証後、`03_Long_Sine_660Hz_8s.wav` のファイルサイズ／更新時刻が変わっていないこと（音源本体非破壊）を確認する | `.lrc` ファイルのみ更新され、`.wav` 音源本体は未改変である | — |
+| 5 | テスト検証後、`03_Long_Sine_660Hz_30s.wav` のファイルサイズ／更新時刻が変わっていないこと（音源本体非破壊）を確認する | `.lrc` ファイルのみ更新され、`.wav` 音源本体は未改変である | — |
 
 ---
 

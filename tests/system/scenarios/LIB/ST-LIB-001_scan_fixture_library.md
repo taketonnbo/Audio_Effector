@@ -37,7 +37,7 @@
 | 1 | タイトルバーの「ファイル(_F)」→「フォルダをスキャン...」（`FileScanFolderMenuItem`）をクリックする | フォルダ選択ダイアログが表示される | `ST-LIB-001_01_scan_dialog.png` |
 | 2 | フォルダ選択ダイアログで `.agent_logs/system_tests/fixtures` を指定して確定する | スキャン処理が開始・完了し、フリーズせずライブラリへ楽曲が反映される | `ST-LIB-001_02_after_scan.png` |
 | 3 | 左サイドバーの「アルバム」をクリックし、アルバムカード一覧を確認する | `Album Alpha` および `Album Beta 日本語アルバム` 等のアルバムカードが表示される | `ST-LIB-001_03_albums_view.png` |
-| 4 | 左サイドバーの「すべての曲」をクリックし、取り込まれた楽曲一覧を確認する | `Sine 440Hz`、`Sine 880Hz`、`Long Sine 660Hz 8s`、`桜と風 (Live & Acoustic)`、`Minimal MP3 Frame`、タグ欠損 WAV（ファイル名フォールバック表示）が一覧に表示される | `ST-LIB-001_04_all_songs_view.png` |
+| 4 | 左サイドバーの「すべての曲」をクリックし、取り込まれた楽曲一覧を確認する | `Sine 440Hz`、`Sine 880Hz`、`Long Sine 660Hz 30s`、`桜と風 (Live & Acoustic)`、`Minimal MP3 Frame`、タグ欠損 WAV（ファイル名フォールバック表示）が一覧に表示される | `ST-LIB-001_04_all_songs_view.png` |
 | 5 | 左サイドバーの「アーティスト」「フォルダ」を順にクリックして階層表示を確認する | アーティスト別一覧およびフィクスチャ配下のフォルダ階層が正しく表示される | `ST-LIB-001_05_artists_and_folders.png` |
 
 ---
@@ -46,7 +46,7 @@
 
 ### PASS 条件（すべて満たすこと）
 - [ ] `.agent_logs/system_tests/fixtures` のスキャンがクラッシュ・ハングせず完了すること。
-- [ ] 日本語・記号・括弧を含むトラック（`桜と風 (Live & Acoustic)`）や MP3（`Minimal MP3 Frame`）、長尺 WAV（`Long Sine 660Hz 8s`）が文字化けなくライブラリに表示されること。
+- [ ] 日本語・記号・括弧を含むトラック（`桜と風 (Live & Acoustic)`）や MP3（`Minimal MP3 Frame`）、長尺 WAV（`Long Sine 660Hz 30s`）が文字化けなくライブラリに表示されること。
 - [ ] アルバム・すべての曲・アーティスト・フォルダの各ビューで表示崩れがないこと。
 - [ ] 0 バイト破損ファイル（`corrupted_zero_byte.wav` / `.mp3`）によりアプリがクラッシュしないこと（破損ファイルスキップ時の NLog `WARN` は許容、想定外の未処理例外 `ERROR` および XAML `BindingError` は 0 件であること）。
 

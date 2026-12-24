@@ -21,8 +21,8 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_8s.wav`（再生時間 8 秒の正弦波 WAV）。
-- **初期画面状態**: メインウィンドウ表示中、リピート ON にしておくと 8 秒経過後も再生状態を安定して確認しやすい。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/03_Long_Sine_660Hz_30s.wav`（再生時間 30 秒の正弦波 WAV）。
+- **初期画面状態**: メインウィンドウ表示中（30 秒経過後も継続確認したい場合はリピート ON を併用可）。
 
 ---
 
@@ -33,7 +33,7 @@
 
 | 手順 | 操作内容（Windows-MCP） | 確認・期待する UI 変化 | エビデンス PNG ファイル名（任意） |
 | :---: | :--- | :--- | :--- |
-| 1 | 「すべての曲」から `Long Sine 660Hz 8s` の再生を開始する | トップバーに再生中曲情報が表示され、経過時間が進行する | `ST-PLY-003_01_main_playing.png` |
+| 1 | 「すべての曲」から `Long Sine 660Hz 30s` の再生を開始する | トップバーに再生中曲情報が表示され、経過時間が進行する | `ST-PLY-003_01_main_playing.png` |
 | 2 | タイトルバーの「ウィンドウ(_W)」→「ミニプレイヤーへ切替」（`WindowMiniPlayerMenuItem`）をクリックする | メインウィンドウが非表示になり、ミニプレイヤー（タイトル `Mini Player`）が表示され、同一曲の再生が途切れず継続する | `ST-PLY-003_02_mini_player_active.png` |
 | 3 | ミニプレイヤー上の再生／一時停止ボタン（`BarPlayPauseButton`、ToolTip「再生 / 一時停止」）を 2 回クリックして一時停止・再開を確認する | ミニプレイヤー上のボタン操作で一時停止・再開が正しく切り替わる | `ST-PLY-003_03_mini_player_controls.png` |
 | 4 | ミニプレイヤー上の「元に戻す」ボタン（`StandardRestoreButton`、ToolTip「元に戻す」）をクリックする | ミニプレイヤーが閉じてメインウィンドウが復帰し、再生状態および曲情報・経過時間が引き継がれている | `ST-PLY-003_04_restored_to_main.png` |

@@ -22,7 +22,7 @@
 ## 2. 前提条件・テストデータ
 
 - **環境状態**: `tools/system_test_env.ps1 -Action Setup` によりクリーン起動済み、かつ `.agent_logs/system_tests/fixtures/` をスキャン済みであること。
-- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/01_Sine_440Hz.wav`、`03_Long_Sine_660Hz_8s.wav` 等。
+- **使用フィクスチャ**: `.agent_logs/system_tests/fixtures/Album_Alpha/01_Sine_440Hz.wav`、`03_Long_Sine_660Hz_30s.wav` 等。
 - **初期画面状態**: メインウィンドウ表示中、カスタムプレイリスト未作成状態。
 
 ---
@@ -36,9 +36,9 @@
 | :---: | :--- | :--- | :--- |
 | 1 | 左サイドバーの「プレイリスト」をクリックし、左ペイン上部の「＋ 新規プレイリスト作成」ボタンをクリックする | プレイリスト名入力ダイアログ（`InputBox`）が表示される | `ST-PL-001_01_create_dialog.png` |
 | 2 | プレイリスト名に `ST_P0_Mix` を入力して確定する | 左ペインのプレイリスト一覧（`PlaylistsListBox`）に `ST_P0_Mix` が追加される | `ST-PL-001_02_playlist_created.png` |
-| 3 | 左サイドバーの「すべての曲」へ移動し、`Long Sine 660Hz 8s` を右クリック →「プレイリストに追加...」をクリックする | プレイリスト選択ダイアログ（`PlaylistSelectionDialog`）が表示される | `ST-PL-001_03_add_to_playlist_dialog.png` |
-| 4 | `ST_P0_Mix` を選択して追加を確定し、左サイドバーの「プレイリスト」へ戻って `ST_P0_Mix` を選択する | 右ペインの収録曲一覧に `Long Sine 660Hz 8s` が表示される | `ST-PL-001_04_track_added.png` |
-| 5 | `ST_P0_Mix` の右クリックメニュー「再生」または詳細ペインの再生ボタンをクリックする | `Long Sine 660Hz 8s` の再生が開始され、トップバーに再生状態と曲情報が表示される | `ST-PL-001_05_playlist_playing.png` |
+| 3 | 左サイドバーの「すべての曲」へ移動し、`Long Sine 660Hz 30s` を右クリック →「プレイリストに追加...」をクリックする | プレイリスト選択ダイアログ（`PlaylistSelectionDialog`）が表示される | `ST-PL-001_03_add_to_playlist_dialog.png` |
+| 4 | `ST_P0_Mix` を選択して追加を確定し、左サイドバーの「プレイリスト」へ戻って `ST_P0_Mix` を選択する | 右ペインの収録曲一覧に `Long Sine 660Hz 30s` が表示される | `ST-PL-001_04_track_added.png` |
+| 5 | `ST_P0_Mix` の右クリックメニュー「再生」または詳細ペインの再生ボタンをクリックする | `Long Sine 660Hz 30s` の再生が開始され、トップバーに再生状態と曲情報が表示される | `ST-PL-001_05_playlist_playing.png` |
 
 ---
 
