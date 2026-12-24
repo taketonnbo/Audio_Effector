@@ -1693,6 +1693,144 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// カスタムプリセットの新規保存・上書き保存・リネーム・削除・手動変更および AutoEQ 取込時に、
+    /// HasUnsavedChanges・HeaderStatusToolTip・ResolveDisplayPresetName が正しく切り替わることを検証します（#1202）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task カスタムプリセット管理とAutoEQ取込_保存選択リネーム手動編集削除で表示プリセット名が正しく遷移すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqStatus_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                dialogService: dialogService);
+            await sut.InitializationTask;
+
+            // Act 1: バンド手動変更 -> 未保存編集（Custom）
+            sut.Bands[0].Gain = 4.0f;
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+            Assert.Contains("Custom", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+
+            // Act 2: 新規保存 -> 保存済みカスタムプリセット名表示
+            await sut.SaveAsNewPresetAsync("ST_Custom_EQ");
+            await Task.Delay(50);
+            Assert.True(sut.IsCustom);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("ST_Custom_EQ", sut.ResolveDisplayPresetName());
+            Assert.Contains("ST_Custom_EQ", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+
+            // Act 3: 再度手動変更 -> Custom、上書き保存 -> ST_Custom_EQ
+            sut.Bands[1].Gain = 3.0f;
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+            await sut.OverwriteSelectedPresetAsync();
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("ST_Custom_EQ", sut.ResolveDisplayPresetName());
+
+            // Act 4: リネーム -> 新名称表示
+            await sut.RenameSelectedPresetAsync("ST_Renamed_EQ");
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("ST_Renamed_EQ", sut.ResolveDisplayPresetName());
+            Assert.Contains("ST_Renamed_EQ", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+
+            // Act 5: 削除 -> プリセット未選択の Custom
+            await sut.DeleteSelectedPresetAsync();
+            Assert.Null(sut.SelectedPreset);
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+            Assert.Contains("Custom", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+
+            // Act 6: AutoEQ インポート -> インポートしたカスタムプリセット名表示
+            string autoEqText = """
+                Preamp: -2.0 dB
+                Filter 1: ON PK Fc 100 Hz Gain 2.0 dB Q 1.41
+                """;
+            Result<AutoEqParseResult> importResult = await sut.ImportAutoEqProfileTextAsync(autoEqText, "ST_AutoEQ_Test");
+            Assert.True(importResult.IsSuccess);
+            Assert.True(sut.IsCustom);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("ST_AutoEQ_Test", sut.ResolveDisplayPresetName());
+            Assert.Contains("ST_AutoEQ_Test", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+
+            // Act 7: 外部から異なるゲインの一時プリセット "Custom" イベント受信 -> Custom 表示（選択参照は維持）
+            float[] changedGains = [9f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f];
+            await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(EqualizerPreset.Create10Band("Custom", changedGains, isCustom: true)));
+            Assert.Equal("ST_AutoEQ_Test", sut.SelectedPreset?.Name);
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+
+            // Act 8: 外部から保存済みプリセット適用イベント受信 -> 保存済みプリセット名へ復帰
+            EqualizerPreset builtInRock = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(builtInRock));
+            Assert.Equal("Rock", sut.SelectedPreset?.Name);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("Rock", sut.ResolveDisplayPresetName());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 選択中プリセットに対するバンド手動変更で HasUnsavedChanges が true になり、
+    /// 保存済みと同一値に戻すと false へ自動復帰することを検証します（#1202）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task HasUnsavedChanges_手動変更でtrueになり保存値へ戻すとfalseに復帰すること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        var preset = EqualizerPreset.Create10Band("Custom Warm", [2f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 2f], isCustom: true);
+        sut.Presets.Add(preset);
+
+        // Act 1: カスタムプリセット選択
+        sut.SelectedPreset = preset;
+        await Task.Delay(50);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Custom Warm", sut.ResolveDisplayPresetName());
+
+        // Act 2: バンド手動変更
+        sut.Bands[0].Gain = 5.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+
+        // Act 3: 元の値へ戻す
+        sut.Bands[0].Gain = 2.0f;
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Custom Warm", sut.ResolveDisplayPresetName());
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;

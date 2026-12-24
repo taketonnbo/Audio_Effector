@@ -88,6 +88,29 @@ public sealed class EqualizerApplicationServiceTests
     }
 
     /// <summary>
+    /// ApplyPresetAsync 後に UpdateBandGainAsync を呼び出しても、元のプリセットインスタンスのバンドゲインが破壊されないことを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task UpdateBandGainAsync_プリセット適用後にゲイン変更_元プリセットインスタンスが変更されないこと()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockSettings = new Mock<ISettingsRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new EqualizerApplicationService(mockEngine.Object, mockSettings.Object, mockEventBus.Object);
+        var originalPreset = EqualizerPreset.Create10Band("Rock", [4, 3, 2, 0, -1, 0, 2, 3, 4, 4], isCustom: false);
+        await sut.ApplyPresetAsync(originalPreset);
+
+        // Act
+        await sut.UpdateBandGainAsync(0, Gain.FromDecibels(-5.0f));
+
+        // Assert
+        Assert.Equal(4.0f, originalPreset.Bands[0].Gain.Value, 3);
+        Assert.Equal(-5.0f, sut.CurrentPreset.Bands[0].Gain.Value, 3);
+    }
+
+    /// <summary>
     /// UpdateBandGainAsync呼び出し時、オーディオエンジンへ単一バンドのゲインが設定され、EqualizerPresetChangedEventが発行されるかを検証します。
     /// </summary>
     [Trait("Category", "Unit")]
