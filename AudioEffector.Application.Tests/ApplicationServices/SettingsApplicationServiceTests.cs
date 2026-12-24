@@ -736,7 +736,8 @@ public sealed class SettingsApplicationServiceTests
             Assert.False(domain.Equalizer.EnableLimiter);
             Assert.True(domain.Equalizer.EnableAutoSwitch);
             Assert.Equal("Jazz", domain.Equalizer.DevicePresetMappings["dac-1"]);
-            Assert.Equal("Vocal", domain.Equalizer.TagPresetMappings["night"]);
+            Assert.Equal("Vocal", domain.Equalizer.TagPresetMappings["Night"]);
+            Assert.False(domain.Equalizer.TagPresetMappings.ContainsKey("night"));
             Assert.Equal("Rock", domain.Equalizer.GenrePresetMappings["rock"]);
 
             Assert.True(domain.DeviceTransfer.ConvertMp4ToM4a);

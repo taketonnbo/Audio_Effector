@@ -174,10 +174,10 @@ public sealed class JsonTagRepositoryTests : IDisposable
 
     /// <summary>
     /// 既存の TrackTags.json フォーマット（SchemaVersion: 1 / TrackTags 辞書）を破壊せず読み書きでき、
-    /// 既存タグの正規表記統一・最後のタグ削除時の空エントリ除去が維持されることを検証します。
+    /// 大文字・小文字を区別した独立管理および最後のタグ削除時の空エントリ除去が維持されることを検証します。
     /// </summary>
     [Fact]
-    public async Task 既存TrackTagsJson後方互換性_読み込み表記統一および追記削除が互換フォーマットで維持されること()
+    public async Task 既存TrackTagsJson後方互換性_大文字小文字区別および追記削除が互換フォーマットで維持されること()
     {
         // Arrange: 既存フォーマットの TrackTags.json を直接配置
         string filePath = Path.Combine(_tempDirectory, "TrackTags.json");
@@ -187,7 +187,7 @@ public sealed class JsonTagRepositoryTests : IDisposable
         {
           "SchemaVersion": 1,
           "TrackTags": {
-            "{{trackIdA}}": ["Chill", "Night", "  #chill  "]
+            "{{trackIdA}}": ["Chill", "Night", "  #chill  ", "  Chill  "]
           }
         }
         """;
@@ -195,21 +195,25 @@ public sealed class JsonTagRepositoryTests : IDisposable
 
         var sut = new JsonTagRepository(filePath);
 
-        // Act 1: 既存ファイルからの読み込み（重複・前後空白・先頭 # を安全に正規化）
+        // Act 1: 既存ファイルからの読み込み（前後空白・先頭 # を正規化し完全一致のみ重複排除、大小違いは共存）
         var loadedA = await sut.GetTagsByTrackIdAsync(trackIdA);
-        Assert.Equal(2, loadedA.Count);
+        Assert.Equal(3, loadedA.Count);
         Assert.Equal("Chill", loadedA[0].Value);
         Assert.Equal("Night", loadedA[1].Value);
+        Assert.Equal("chill", loadedA[2].Value);
 
-        // Act 2: 別曲へ表記揺れで追加 → 既存正規表記 "Chill" へ統一されること
+        // Act 2: 表記違い "CHILL" で追加 → 既存 "Chill" / "chill" に統合されず両曲へ新規追加
         int addedCount = await sut.AddTagToTracksAsync([trackIdA, trackIdB], TagName.From("CHILL"));
-        Assert.Equal(1, addedCount);
+        Assert.Equal(2, addedCount);
         var loadedB = await sut.GetTagsByTrackIdAsync(trackIdB);
         Assert.Single(loadedB);
-        Assert.Equal("Chill", loadedB[0].Value);
+        Assert.Equal("CHILL", loadedB[0].Value);
 
-        // Act 3: trackIdB の最後のタグを削除 → JSON から空エントリが除去され互換スキーマが維持されること
-        bool removed = await sut.RemoveTagAsync(trackIdB, TagName.From("chill"));
+        // Act 3: 表記違い "chill" では trackIdB の "CHILL" は削除されない
+        Assert.False(await sut.RemoveTagAsync(trackIdB, TagName.From("chill")));
+
+        // Act 4: 完全一致 "CHILL" で trackIdB の最後のタグを削除 → JSON から空エントリが除去され互換スキーマが維持されること
+        bool removed = await sut.RemoveTagAsync(trackIdB, TagName.From("CHILL"));
         Assert.True(removed);
         Assert.Empty(await sut.GetTagsByTrackIdAsync(trackIdB));
 
@@ -218,6 +222,8 @@ public sealed class JsonTagRepositoryTests : IDisposable
         Assert.Contains($"\"{trackIdA}\"", persistedJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain($"\"{trackIdB}\"", persistedJson, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"Chill\"", persistedJson, StringComparison.Ordinal);
+        Assert.Contains("\"chill\"", persistedJson, StringComparison.Ordinal);
+        Assert.Contains("\"CHILL\"", persistedJson, StringComparison.Ordinal);
         Assert.Contains("\"Night\"", persistedJson, StringComparison.Ordinal);
     }
 }

@@ -35,7 +35,7 @@
 | **Equalizer.IsEqualizerEnabled** / **EnableAutoGain** / **EnableLimiter** / **EnableAutoSwitch** | `bool` | EQ 有効（既定 `true`）、オートゲイン（既定 `true`）、ソフトリミッター（既定 `true`）、自動切替（既定 `false`）。 |
 | **Equalizer.LastUsedEffectPreset** | `string?` | 前回適用されていたプリセット名（未設定時は `null`）。 |
 | **Equalizer.PreampGain** | `Gain` | プリアンプゲイン（既定 `Gain.Zero`、`-12.0`〜`+12.0 dB` クランプ、`NaN`・無限大は `0.0f` へ正規化、`[CN-DOM-INV-007]`）。 |
-| **Equalizer.DevicePresetMappings** / **TagPresetMappings** / **GenrePresetMappings** | `IReadOnlyDictionary<string, string>` | 出力デバイス・タグ・ジャンル別のプリセット紐づけ辞書。大文字・小文字非区別、キーまたは値が空白のエントリを除外し前後空白をトリムする。 |
+| **Equalizer.DevicePresetMappings** / **TagPresetMappings** / **GenrePresetMappings** | `IReadOnlyDictionary<string, string>` | 出力デバイス・タグ・ジャンル別のプリセット紐づけ辞書。`TagPresetMappings` はスマートタグ仕様に従い大文字・小文字を区別（`StringComparer.Ordinal`）、`DevicePresetMappings` / `GenrePresetMappings` は大文字・小文字非区別。いずれもキーまたは値が空白のエントリを除外し前後空白をトリムする。 |
 | **Library.LastLibraryPath** | `FolderPath?` | 最終参照ライブラリフォルダパス（空パス指定時は `null` へ正規化）。 |
 | **Library.QuickAccessFolders** | `IReadOnlyList<QuickAccessFolderEntry>` | クイックアクセスフォルダ一覧。空パス除外・大文字小文字非区別でパス重複排除・表示名空白時はフォルダ末尾名へ補完する。 |
 | **Library.RecentScannedFolders** | `IReadOnlyList<RecentScannedFolderEntry>` | 最近スキャンしたフォルダ履歴一覧。空パス除外・パス重複排除・最大 `MaxRecentScannedFolders = 10` 件へ制限する。 |

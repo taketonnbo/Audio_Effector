@@ -220,7 +220,7 @@ public sealed class AppSettingsTests
             .WithEnableLimiter(false)
             .WithEnableAutoSwitch(true)
             .WithDevicePresetMappings(new Dictionary<string, string> { ["dac-1"] = "Rock" })
-            .WithTagPresetMappings(new Dictionary<string, string> { ["workout"] = "Bass Boost" })
+            .WithTagPresetMappings(new Dictionary<string, string> { ["Workout"] = "Bass Boost" })
             .WithGenrePresetMappings(new Dictionary<string, string> { ["jazz"] = "Jazz" });
 
         // Assert
@@ -236,7 +236,8 @@ public sealed class AppSettingsTests
         Assert.Equal(-12.0f, EqualizerSettings.NormalizePreampDb(-99.0f));
         Assert.Single(sut.DevicePresetMappings);
         Assert.Equal("Rock", sut.DevicePresetMappings["dac-1"]);
-        Assert.Equal("Bass Boost", sut.TagPresetMappings["WORKOUT"]);
+        Assert.Equal("Bass Boost", sut.TagPresetMappings["Workout"]);
+        Assert.False(sut.TagPresetMappings.ContainsKey("WORKOUT"));
         Assert.Equal("Jazz", sut.GenrePresetMappings["JAZZ"]);
 
         // 読み取り専用コレクションとして変更を拒否すること

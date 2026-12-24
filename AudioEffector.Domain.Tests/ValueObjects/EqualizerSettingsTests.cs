@@ -38,4 +38,59 @@ public sealed class EqualizerSettingsTests
         Assert.Equal(-12.0f, clampedResult, precision: 2);
         Assert.Equal(-4.0f, nonFiniteIgnoredResult, precision: 2);
     }
+
+    /// <summary>
+    /// TagPresetMappings がタグ名キーの大文字・小文字を区別して独立保持・等価判定し、
+    /// GenrePresetMappings / DevicePresetMappings は従来通り大文字・小文字非区別であることを検証します
+    /// </summary>
+    [Fact]
+    public void TagPresetMappings_大文字小文字を区別して独立保持および等価判定されること()
+    {
+        // Arrange & Act
+        var settings = EqualizerSettings.Default
+            .WithTagPresetMappings(
+            [
+                new("  Chill  ", "Jazz"),
+                new("chill", "Rock"),
+                new("   ", "Pop")
+            ])
+            .WithGenrePresetMappings(
+            [
+                new("rock", "Rock"),
+                new("ROCK", "Classic")
+            ]);
+
+        var same = EqualizerSettings.Default
+            .WithTagPresetMappings(
+            [
+                new("chill", "Rock"),
+                new("Chill", "Jazz")
+            ])
+            .WithGenrePresetMappings(
+            [
+                new("Rock", "Classic")
+            ]);
+
+        var differentCaseOnly = EqualizerSettings.Default
+            .WithTagPresetMappings(
+            [
+                new("CHILL", "Jazz"),
+                new("chill", "Rock")
+            ])
+            .WithGenrePresetMappings(
+            [
+                new("Rock", "Classic")
+            ]);
+
+        // Assert
+        Assert.Equal(2, settings.TagPresetMappings.Count);
+        Assert.Equal("Jazz", settings.TagPresetMappings["Chill"]);
+        Assert.Equal("Rock", settings.TagPresetMappings["chill"]);
+        Assert.False(settings.TagPresetMappings.ContainsKey("CHILL"));
+        Assert.Single(settings.GenrePresetMappings);
+        Assert.Equal("Classic", settings.GenrePresetMappings["rock"]);
+        Assert.Equal(settings, same);
+        Assert.Equal(settings.GetHashCode(), same.GetHashCode());
+        Assert.NotEqual(settings, differentCaseOnly);
+    }
 }

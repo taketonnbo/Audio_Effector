@@ -5,7 +5,7 @@ namespace AudioEffector.Domain.ValueObjects;
 /// <summary>
 /// 楽曲に付与するカスタムタグ名を表す不変値オブジェクト。
 /// 前後空白および先頭の半角・全角シャープ（# / ＃）を除去した正規化表記を保持し、
-/// 大文字・小文字を区別しない値等価性を保証します。
+/// 大文字・小文字を区別する値等価性を保証します。
 /// </summary>
 public readonly record struct TagName : IEquatable<TagName>, IComparable<TagName>, IComparable
 {
@@ -87,27 +87,27 @@ public readonly record struct TagName : IEquatable<TagName>, IComparable<TagName
     }
 
     /// <summary>
-    /// 大文字・小文字を区別せずに他の <see cref="TagName"/> と等価性を判定します
+    /// 大文字・小文字を区別して他の <see cref="TagName"/> と等価性を判定します
     /// </summary>
     /// <param name="other">比較対象の <see cref="TagName"/></param>
     /// <returns>等価な場合は true</returns>
     public bool Equals(TagName other)
-        => string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+        => string.Equals(Value, other.Value, StringComparison.Ordinal);
 
     /// <summary>
-    /// 大文字・小文字を区別しないハッシュコードを取得します
+    /// 大文字・小文字を区別するハッシュコードを取得します
     /// </summary>
     /// <returns>ハッシュコード</returns>
     public override int GetHashCode()
-        => StringComparer.OrdinalIgnoreCase.GetHashCode(Value);
+        => StringComparer.Ordinal.GetHashCode(Value);
 
     /// <summary>
-    /// 他の <see cref="TagName"/> と大文字・小文字非区別で順序比較します
+    /// 他の <see cref="TagName"/> と大文字・小文字を区別したコードポイント順で順序比較します
     /// </summary>
     /// <param name="other">比較対象の <see cref="TagName"/></param>
     /// <returns>比較結果</returns>
     public int CompareTo(TagName other)
-        => StringComparer.OrdinalIgnoreCase.Compare(Value, other.Value);
+        => StringComparer.Ordinal.Compare(Value, other.Value);
 
     /// <inheritdoc />
     public int CompareTo(object? obj)

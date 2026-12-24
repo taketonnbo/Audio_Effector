@@ -340,7 +340,7 @@ public class Track : Entity<TrackId>
     }
 
     /// <summary>
-    /// カスタムタグを追加します（空タグおよび大文字・小文字非区別での重複を防止します）
+    /// カスタムタグを追加します（空タグおよび大文字・小文字を区別した完全一致での重複を防止します）
     /// </summary>
     /// <param name="tag">追加するタグ名</param>
     /// <returns>新規に追加された場合は true、空または既に付与済みの場合は false</returns>
@@ -356,7 +356,7 @@ public class Track : Entity<TrackId>
     }
 
     /// <summary>
-    /// カスタムタグを削除します（大文字・小文字非区別で一致するタグを削除します）
+    /// カスタムタグを削除します（大文字・小文字を区別して一致するタグを削除します）
     /// </summary>
     /// <param name="tag">削除するタグ名</param>
     /// <returns>削除された場合は true、該当タグが存在しない場合は false</returns>
@@ -371,7 +371,7 @@ public class Track : Entity<TrackId>
     }
 
     /// <summary>
-    /// 指定されたカスタムタグが付与されているかどうかを判定します（大文字・小文字非区別）
+    /// 指定されたカスタムタグが付与されているかどうかを判定します（大文字・小文字を区別）
     /// </summary>
     /// <param name="tag">判定するタグ名</param>
     /// <returns>付与されている場合は true</returns>

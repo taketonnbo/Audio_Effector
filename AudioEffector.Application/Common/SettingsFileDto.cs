@@ -86,8 +86,8 @@ public sealed class SettingsFileDto
     /// <summary>音声出力デバイス識別子／フレンドリ名とイコライザープリセット名の紐づけ辞書</summary>
     public Dictionary<string, string>? EqualizerDevicePresetMappings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>スマートタグ名とイコライザープリセット名の紐づけ辞書</summary>
-    public Dictionary<string, string>? EqualizerTagPresetMappings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>スマートタグ名とイコライザープリセット名の紐づけ辞書（タグ名キーは大文字・小文字を区別）</summary>
+    public Dictionary<string, string>? EqualizerTagPresetMappings { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>楽曲ジャンル名とイコライザープリセット名の紐づけ辞書</summary>
     public Dictionary<string, string>? EqualizerGenrePresetMappings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -162,7 +162,7 @@ public sealed class SettingsFileDto
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             TagPresetMappings = EqualizerTagPresetMappings is not null
                 ? EqualizerTagPresetMappings
-                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                : new Dictionary<string, string>(StringComparer.Ordinal),
             GenrePresetMappings = EqualizerGenrePresetMappings is not null
                 ? EqualizerGenrePresetMappings
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
@@ -244,7 +244,7 @@ public sealed class SettingsFileDto
         EnableEqualizerLimiter = equalizer.EnableLimiter;
         EnableEqualizerAutoSwitch = equalizer.EnableAutoSwitch;
         EqualizerDevicePresetMappings = new Dictionary<string, string>(equalizer.DevicePresetMappings, StringComparer.OrdinalIgnoreCase);
-        EqualizerTagPresetMappings = new Dictionary<string, string>(equalizer.TagPresetMappings, StringComparer.OrdinalIgnoreCase);
+        EqualizerTagPresetMappings = new Dictionary<string, string>(equalizer.TagPresetMappings, StringComparer.Ordinal);
         EqualizerGenrePresetMappings = new Dictionary<string, string>(equalizer.GenrePresetMappings, StringComparer.OrdinalIgnoreCase);
 
         ConvertMp4ToM4a = transfer.ConvertMp4ToM4a;
