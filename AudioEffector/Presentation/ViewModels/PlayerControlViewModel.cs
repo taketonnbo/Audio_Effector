@@ -92,6 +92,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private int _selectedQueueTabIndex;
     private int _playbackListWindowStartIndex;
     private bool _isPlaybackListSlidingWindow;
+    private int _remainingUserQueueCount;
     private int _remainingAlbumQueueCount;
     private bool _isSyncingUserQueue;
     private bool _isSyncingAlbumQueue;
@@ -492,7 +493,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// ユーザーが手動で追加した予約キュー（固定 <see cref="BulkObservableCollection{T}"/> インスタンスを流用し差分同期）
+    /// ユーザーが手動で追加した予約キュー（最大 100 件スライディングウィンドウ・固定インスタンス）
     /// </summary>
     public ObservableCollection<Track> UserQueue
     {
@@ -500,7 +501,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         set
         {
             var next = value is IReadOnlyList<Track> list ? list : value?.ToList() ?? [];
-            SyncUserQueueCore(next);
+            SyncUserQueueCore(next, next.Count);
         }
     }
 
@@ -508,6 +509,23 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// ユーザーが手動で追加した予約キューの表示用 ViewModel コレクション
     /// </summary>
     public ObservableCollection<TrackItemViewModel> UserQueueItems => _userQueueItems;
+
+    /// <summary>
+    /// 予約キューの実際の残り総曲数（ウィンドウ上限 100 ではなく未補充バックログを含む総数）
+    /// </summary>
+    public int RemainingUserQueueCount
+    {
+        get => _remainingUserQueueCount;
+        private set
+        {
+            int normalized = Math.Max(0, value);
+            if (SetProperty(ref _remainingUserQueueCount, normalized))
+            {
+                OnPropertyChanged(nameof(UserQueueCountText));
+                OnPropertyChanged(nameof(TotalPlayQueueCount));
+            }
+        }
+    }
 
     /// <summary>
     /// アルバムから引き続いて再生される予定のキュー（最大 100 件スライディングウィンドウ・固定インスタンス）
@@ -545,9 +563,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// 再生キュー全体の残り総曲数（予約キュー件数＋アルバム残り総曲数）
+    /// 再生キュー全体の残り総曲数（予約キュー残り総曲数＋アルバム残り総曲数）
     /// </summary>
-    public int TotalPlayQueueCount => Math.Max(_playQueue.Count, _userQueue.Count + _remainingAlbumQueueCount);
+    public int TotalPlayQueueCount => Math.Max(_playQueue.Count, _remainingUserQueueCount + _remainingAlbumQueueCount);
 
     /// <summary>
     /// 予約キューが存在するかどうか
@@ -560,9 +578,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public bool HasAlbumQueue => _albumQueue.Count > 0;
 
     /// <summary>
-    /// 予約キュー曲数表示テキスト
+    /// 予約キュー曲数表示テキスト（ウィンドウ上限ではなく実際の残り総曲数を表示）
     /// </summary>
-    public string UserQueueCountText => $"{_userQueue.Count} tracks";
+    public string UserQueueCountText => $"{RemainingUserQueueCount} tracks";
 
     /// <summary>
     /// アルバム残り曲キューの生成元リスト名（右ペイン表示の <see cref="PlaybackListName"/> とは独立して保持）
@@ -708,7 +726,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         target.SyncIncrementally(next, equals);
     }
 
-    private void SyncUserQueueCore(IReadOnlyList<Track> next)
+    private void SyncUserQueueCore(IReadOnlyList<Track> next, int remainingCount)
     {
         _isSyncingUserQueue = true;
         try
@@ -721,6 +739,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         SyncTrackItemCollection(_userQueueItems, _userQueue);
+        RemainingUserQueueCount = Math.Max(_userQueue.Count, remainingCount);
         OnPropertyChanged(nameof(HasUserQueue));
         OnPropertyChanged(nameof(UserQueueCountText));
         OnPropertyChanged(nameof(TotalPlayQueueCount));
@@ -961,6 +980,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         SyncTrackItemCollection(_userQueueItems, _userQueue);
+        RemainingUserQueueCount = _userQueue.Count;
         OnPropertyChanged(nameof(HasUserQueue));
         OnPropertyChanged(nameof(UserQueueCountText));
         OnPropertyChanged(nameof(TotalPlayQueueCount));
@@ -1612,7 +1632,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void ClearQueue()
     {
         _playQueue.ReplaceAll(Array.Empty<Track>());
-        SyncUserQueueCore(Array.Empty<Track>());
+        SyncUserQueueCore(Array.Empty<Track>(), 0);
         SyncAlbumQueueCore(Array.Empty<Track>(), 0);
         ClearPlaybackList();
         _ = _appAudioService.ClearQueueAsync();
@@ -1623,13 +1643,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void ClearUserQueue()
     {
-        if (_userQueue.Count == 0)
+        if (_userQueue.Count == 0 && _remainingUserQueueCount == 0)
         {
             return;
         }
 
         _appAudioService.ClearUserQueue();
-        SyncUserQueueCore(Array.Empty<Track>());
+        SyncCollectionIncrementally(_playQueue, _albumQueue, IsSameTrack);
+        SyncUserQueueCore(Array.Empty<Track>(), 0);
     }
 
     /// <summary>
@@ -1977,10 +1998,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             IReadOnlyList<Track> nextPlayQueue = playlist ?? (IReadOnlyList<Track>)Array.Empty<Track>();
             IReadOnlyList<Track> nextUserQueue = _audioService.UserQueue ?? Array.Empty<Track>();
             IReadOnlyList<Track> nextAlbumQueue = _audioService.AlbumQueue ?? Array.Empty<Track>();
+            int remainingUserCount = Math.Max(nextUserQueue.Count, _audioService.RemainingUserQueueCount);
             int remainingAlbumCount = Math.Max(nextAlbumQueue.Count, _audioService.RemainingAlbumQueueCount);
 
             SyncCollectionIncrementally(_playQueue, nextPlayQueue, IsSameTrack);
-            SyncUserQueueCore(nextUserQueue);
+            SyncUserQueueCore(nextUserQueue, remainingUserCount);
             SyncAlbumQueueCore(nextAlbumQueue, remainingAlbumCount);
             SyncTrackPlayingStates(CurrentTrack);
         });
@@ -2250,10 +2272,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             }
         }
 
-        if (PlayQueue != null && _trackItemResolver != null)
+        if (_playQueue != null && _trackItemResolver != null)
         {
-            foreach (var track in PlayQueue)
+            for (int i = 0; i < _playQueue.Count; i++)
             {
+                var track = _playQueue[i];
                 if (track == null) continue;
                 var item = _trackItemResolver(track);
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
@@ -2298,10 +2321,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             }
         }
 
-        if (PlayQueue != null && _trackItemResolver != null)
+        if (_playQueue != null && _trackItemResolver != null)
         {
-            foreach (var track in PlayQueue)
+            for (int i = 0; i < _playQueue.Count; i++)
             {
+                var track = _playQueue[i];
                 if (track == null) continue;
                 var item = _trackItemResolver(track);
                 bool shouldBeAudioPlaying = isAudioPlaying && item.IsPlaying;
