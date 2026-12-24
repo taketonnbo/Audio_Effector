@@ -206,9 +206,10 @@ public sealed class SmartTagToolsTests : IDisposable
 
         SmartTagTools sut = CreateSut();
 
-        // Act: track1 は trackIds と filePaths の双方で重複指定、タグは "#chill" と "＃夜作業"
+        // Act: track1 は trackIds と filePaths の双方で重複指定。
+        // "  #Chill " は既存 "Chill" と重複スキップ、"  #chill " は大小違いで新規追加、"＃夜作業" と "夜作業" は重複排除
         CallToolResult result = await sut.AddTagsToTracksAsync(
-            tags: ["  #chill ", "＃夜作業", "夜作業"],
+            tags: ["  #Chill ", "  #chill ", "＃夜作業", "夜作業"],
             trackIds: [track1.Id.Value.ToString()],
             filePaths: [track1.FilePath, track2.FilePath]);
 
@@ -220,18 +221,18 @@ public sealed class SmartTagToolsTests : IDisposable
             JsonElement data = doc.RootElement.GetProperty("data");
             Assert.Equal("add_tags", data.GetProperty("operation").GetString());
             Assert.Equal(2, data.GetProperty("targetTrackCount").GetInt32());
-            // 2曲 × 2タグ = 4組のうち track1×Chill は既存スキップのため 3 追加・1 スキップ
-            Assert.Equal(3, data.GetProperty("changedCount").GetInt32());
+            // 2曲 × 3タグ = 6組のうち track1×Chill は既存スキップのため 5 追加・1 スキップ
+            Assert.Equal(5, data.GetProperty("changedCount").GetInt32());
             Assert.Equal(1, data.GetProperty("skippedCount").GetInt32());
             List<string?> normalizedTags = data.GetProperty("normalizedTags").EnumerateArray().Select(e => e.GetString()).ToList();
-            Assert.Equal(["Chill", "夜作業"], normalizedTags);
+            Assert.Equal(["Chill", "chill", "夜作業"], normalizedTags);
         }
 
         // 別プロセス相当の新規リポジトリインスタンスから TrackTags.json を再読込して永続化を検証
         var externalRepo = new JsonTagRepository(_dataDirectoryProvider, JsonFileLockHelper.Default);
         var externalService = new SmartTagsApplicationService(externalRepo);
-        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track1.Id));
-        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track2.Id));
+        Assert.Equal(["Chill", "chill", "夜作業"], externalService.GetTagsForTrack(track1.Id));
+        Assert.Equal(["Chill", "chill", "夜作業"], externalService.GetTagsForTrack(track2.Id));
     }
 
     /// <summary>
@@ -275,9 +276,21 @@ public sealed class SmartTagToolsTests : IDisposable
 
         SmartTagTools sut = CreateSut();
 
-        // Act: track1 からは Chill/Drive 両方削除、track2 からは Chill のみ削除（Drive は未付与スキップ）
-        CallToolResult result = await sut.RemoveTagsFromTracksAsync(
+        // Act 1: 大小違いのタグ指定では削除されないこと
+        CallToolResult mismatchResult = await sut.RemoveTagsFromTracksAsync(
             tags: ["#chill", "＃DRIVE"],
+            trackIds: [track1.Id.Value.ToString(), track2.Id.Value.ToString()]);
+        Assert.False(mismatchResult.IsError ?? false);
+        using (JsonDocument doc = ParsePayload(mismatchResult))
+        {
+            JsonElement data = doc.RootElement.GetProperty("data");
+            Assert.Equal(0, data.GetProperty("changedCount").GetInt32());
+            Assert.Equal(4, data.GetProperty("skippedCount").GetInt32());
+        }
+
+        // Act 2: 完全一致指定で track1 からは Chill/Drive 両方削除、track2 からは Chill のみ削除（Drive は未付与スキップ）
+        CallToolResult result = await sut.RemoveTagsFromTracksAsync(
+            tags: ["#Chill", "＃Drive"],
             trackIds: [track1.Id.Value.ToString(), track2.Id.Value.ToString()]);
 
         // Assert

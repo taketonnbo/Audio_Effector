@@ -324,22 +324,14 @@ public sealed class SmartTagTools
                 await NotifySmartTagsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            // 既存タグとの大文字・小文字統一（ResolveCanonicalTagName）を反映した正規タグ名一覧を返す
-            IReadOnlyList<string> sampleTrackTags = targetTrackIds.Count > 0
-                ? _smartTagsService.GetTagsForTrack(targetTrackIds[0])
-                : Array.Empty<string>();
-            var canonicalTags = normalizedTags
-                .Select(tag => sampleTrackTags.FirstOrDefault(
-                    existing => string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase)) ?? tag)
-                .ToList();
-
+            // 大文字・小文字を区別するため正規化済みタグ名をそのまま返却する
             int totalPairs = targetTrackIds.Count * normalizedTags.Count;
             int skippedCount = Math.Max(0, totalPairs - addedCount);
 
             var response = new UpdateTrackTagsResponse(
                 Operation: OPERATION_ADD_TAGS,
                 TargetTrackCount: targetTrackIds.Count,
-                NormalizedTags: canonicalTags,
+                NormalizedTags: normalizedTags,
                 ChangedCount: addedCount,
                 SkippedCount: skippedCount);
 
@@ -652,7 +644,7 @@ public sealed class SmartTagTools
             return true;
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string rawTag in rawTags)
         {
             string normalized = TagName.Normalize(rawTag);

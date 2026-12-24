@@ -364,7 +364,7 @@ public class TrackTests
 
     /// <summary>
     /// Track のカスタムタグアクセサ（Tags / AddTag / RemoveTag / HasTag / ReplaceTags）が
-    /// 大文字小文字非区別での重複防止・空タグ無視・読み取り専用保護を保証することを検証します。
+    /// 大文字小文字を区別した完全一致重複防止・空タグ無視・読み取り専用保護を保証することを検証します。
     /// </summary>
     [Fact]
     public void カスタムタグアクセサ_追加削除置換と重複防止_不変条件が保護されること()
@@ -372,34 +372,39 @@ public class TrackTests
         // Arrange
         var sut = new Track();
 
-        // Act & Assert: 追加と大文字小文字非区別での重複防止
+        // Act & Assert: 追加と大文字小文字区別（完全一致重複防止・大小違いは共存）
         Assert.Empty(sut.Tags);
         Assert.False(sut.AddTag(default));
         Assert.True(sut.AddTag(TagName.From("#Chill")));
-        Assert.False(sut.AddTag(TagName.From("chill")));
-        Assert.False(sut.AddTag(TagName.From("CHILL")));
+        Assert.False(sut.AddTag(TagName.From("  Chill  ")));
+        Assert.True(sut.AddTag(TagName.From("chill")));
+        Assert.True(sut.AddTag(TagName.From("CHILL")));
         Assert.True(sut.AddTag(TagName.From("Night")));
 
-        Assert.Equal(2, sut.Tags.Count);
+        Assert.Equal(4, sut.Tags.Count);
         Assert.Equal("Chill", sut.Tags[0].Value);
-        Assert.Equal("Night", sut.Tags[1].Value);
+        Assert.Equal("chill", sut.Tags[1].Value);
+        Assert.Equal("CHILL", sut.Tags[2].Value);
+        Assert.Equal("Night", sut.Tags[3].Value);
+        Assert.True(sut.HasTag(TagName.From("Chill")));
         Assert.True(sut.HasTag(TagName.From("CHILL")));
+        Assert.False(sut.HasTag(TagName.From("ChIlL")));
         Assert.False(sut.HasTag(TagName.From("Study")));
         Assert.False(sut.HasTag(default));
 
         // 外部からの改変不可（読み取り専用）
         Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.IList<TagName>)sut.Tags).Clear());
 
-        // 削除（大文字小文字非区別）
+        // 削除（大文字小文字区別）
         Assert.False(sut.RemoveTag(default));
         Assert.True(sut.RemoveTag(TagName.From("chill")));
-        Assert.False(sut.RemoveTag(TagName.From("Chill")));
-        Assert.Single(sut.Tags);
-        Assert.Equal("Night", sut.Tags[0].Value);
+        Assert.False(sut.RemoveTag(TagName.From("chill")));
+        Assert.True(sut.RemoveTag(TagName.From("CHILL")));
+        Assert.Equal([TagName.From("Chill"), TagName.From("Night")], sut.Tags);
 
-        // ReplaceTags（重複・空タグ除去および null クリア）
-        sut.ReplaceTags([TagName.From("Drive"), TagName.From("drive"), default, TagName.From("Focus")]);
-        Assert.Equal([TagName.From("Drive"), TagName.From("Focus")], sut.Tags);
+        // ReplaceTags（完全一致重複・空タグ除去、大小違い共存および null クリア）
+        sut.ReplaceTags([TagName.From("Drive"), TagName.From("  Drive  "), TagName.From("drive"), default, TagName.From("Focus")]);
+        Assert.Equal([TagName.From("Drive"), TagName.From("drive"), TagName.From("Focus")], sut.Tags);
 
         sut.ReplaceTags(null);
         Assert.Empty(sut.Tags);

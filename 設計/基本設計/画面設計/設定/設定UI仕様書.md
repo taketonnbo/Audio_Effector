@@ -6,7 +6,7 @@
 ## 1. 概要
 
 テーマ・起動動作・外観背景・オーディオ出力・エフェクトおよび再生・キーボードショートカット・データ管理および機器転送設定を変更するモーダルダイアログです。
-対象は `AppSettings`（Domain 設定）、`SystemAppSettings`（Application 運用設定）、および `UiSettings`（Presentation 設定）であり、`DataContext` に `SettingsViewModel` を使用します。データ保存先変更時に表示される専用モーダル `DataMigrationDialog` の UI 構成も本仕様書へ統合記載します。
+対象は `AppSettings`（Domain 設定）、`SystemAppSettings`（Application 運用設定）、および `UiSettings`（Presentation 設定）であり、`DataContext` に `SettingsViewModel` を使用します。データ保存先変更時に表示される専用モーダル `DataMigrationDialog` の UI 構成も本仕様書へ統合記載します（イコライザー自動切替ルールのタグ／ジャンル／デバイス紐づけは `SettingsDialog` 外の `EqualizerAutoSwitchSettingsDialog` で編集し、詳細は [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md) を参照。スマートタグキーは大文字・小文字区別 `StringComparer.Ordinal`）。
 
 ## 2. 画面イメージ（ASCII モックアップ）
 

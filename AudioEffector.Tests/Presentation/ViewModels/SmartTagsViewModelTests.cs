@@ -254,12 +254,15 @@ public sealed class SmartTagsViewModelTests
 
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
 
-        // Act
+        // Act: 大文字・小文字を区別して候補抽出されること
         sut.TagInputText = "ch";
+        string[] lowerSuggestions = sut.AutocompleteSuggestions.ToArray();
+        sut.TagInputText = "Ch";
         string[] suggestionsBeforeSelect = sut.AutocompleteSuggestions.ToArray();
         sut.SelectSuggestionCommand.Execute(suggestionsBeforeSelect[0]);
 
         // Assert
+        Assert.Empty(lowerSuggestions);
         Assert.Equal(["Chillout"], suggestionsBeforeSelect);
         Assert.Contains("Chillout", sut.TargetTrackTags);
         Assert.Equal(string.Empty, sut.TagInputText);
@@ -641,5 +644,59 @@ public sealed class SmartTagsViewModelTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// タグクラウド・選択状態・AND/OR フィルタリングで、大文字・小文字のみ異なるタグ（Chill / chill）が
+    /// 別個のタグとして独立表示・集計・選択・抽出されることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void タグクラウドと選択状態_Chillとchillが大文字小文字区別で別タグとして独立管理されること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("Track 1", @"C:\Music\case1.flac", "Case Album", albumId);
+        Track track2 = CreateTrack("Track 2", @"C:\Music\case2.flac", "Case Album", albumId);
+        var album = new Album("Case Album", "Artist A", 2026, [track1, track2], albumId);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
+        sut.IsActiveView = true;
+
+        // Act 1: 1 曲目に '  Chill  '、2 曲目に 'chill' を登録
+        sut.TagInputText = "  Chill  ";
+        sut.AddTagCommand.Execute(null);
+        sut.TagInputText = "  Chill  ";
+        sut.AddTagCommand.Execute(null);
+        sut.SetTargetTrack(track2);
+        sut.TagInputText = "chill";
+        sut.AddTagCommand.Execute(null);
+
+        // Assert 1: 2 つの別タグ #Chill (1) / #chill (1) として集計され、コードポイント順 ('C' < 'c')
+        Assert.Equal(2, sut.TagCloudItems.Count);
+        Assert.Equal("Chill", sut.TagCloudItems[0].TagName);
+        Assert.Equal(1, sut.TagCloudItems[0].TrackCount);
+        Assert.Equal("chill", sut.TagCloudItems[1].TagName);
+        Assert.Equal(1, sut.TagCloudItems[1].TrackCount);
+        Assert.Equal(["Chill"], tagService.GetTagsForTrack(track1.Id));
+        Assert.Equal(["chill"], tagService.GetTagsForTrack(track2.Id));
+
+        // Act 2: "Chill" のみ選択すると "Chill" のチップだけが選択状態となり 1 曲一致
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+        Assert.True(sut.TagCloudItems[0].IsSelected);
+        Assert.False(sut.TagCloudItems[1].IsSelected);
+        Assert.Equal(1, sut.MatchedTrackCount);
+
+        // Act 3: "chill" も追加選択すると AND は 0 曲、OR は 2 曲
+        sut.ToggleTagSelectionCommand.Execute("chill");
+        Assert.Equal(2, sut.SelectedTags.Count);
+        Assert.Equal(0, sut.MatchedTrackCount);
+        sut.SetMatchModeCommand.Execute(TagMatchMode.Or);
+        Assert.Equal(2, sut.MatchedTrackCount);
     }
 }

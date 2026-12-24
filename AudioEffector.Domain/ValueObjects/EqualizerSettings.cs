@@ -18,6 +18,9 @@ public sealed record EqualizerSettings
     private static readonly IReadOnlyDictionary<string, string> EmptyMappings =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
+    private static readonly IReadOnlyDictionary<string, string> EmptyTagMappings =
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
+
     /// <summary>
     /// 既定値で構成された共有インスタンス
     /// </summary>
@@ -25,7 +28,7 @@ public sealed record EqualizerSettings
 
     private readonly Gain _preampGain = Gain.Zero;
     private readonly IReadOnlyDictionary<string, string> _devicePresetMappings = EmptyMappings;
-    private readonly IReadOnlyDictionary<string, string> _tagPresetMappings = EmptyMappings;
+    private readonly IReadOnlyDictionary<string, string> _tagPresetMappings = EmptyTagMappings;
     private readonly IReadOnlyDictionary<string, string> _genrePresetMappings = EmptyMappings;
 
     /// <summary>
@@ -72,12 +75,12 @@ public sealed record EqualizerSettings
     }
 
     /// <summary>
-    /// スマートタグ名とイコライザープリセット名の読み取り専用紐づけ辞書
+    /// スマートタグ名とイコライザープリセット名の読み取り専用紐づけ辞書（タグ名キーは大文字・小文字を区別）
     /// </summary>
     public IReadOnlyDictionary<string, string> TagPresetMappings
     {
         get => _tagPresetMappings;
-        init => _tagPresetMappings = NormalizeMappings(value);
+        init => _tagPresetMappings = NormalizeMappings(value, StringComparer.Ordinal, EmptyTagMappings);
     }
 
     /// <summary>
@@ -153,7 +156,7 @@ public sealed record EqualizerSettings
     /// <param name="mappings">新しいマッピング一覧</param>
     /// <returns>更新された <see cref="EqualizerSettings"/></returns>
     public EqualizerSettings WithTagPresetMappings(IEnumerable<KeyValuePair<string, string>>? mappings) =>
-        this with { TagPresetMappings = NormalizeMappings(mappings) };
+        this with { TagPresetMappings = NormalizeMappings(mappings, StringComparer.Ordinal, EmptyTagMappings) };
 
     /// <summary>
     /// ジャンル別プリセットマッピングを更新した新しい <see cref="EqualizerSettings"/> を返します
@@ -244,20 +247,25 @@ public sealed record EqualizerSettings
         hash.Add(EnableAutoGain);
         hash.Add(EnableLimiter);
         hash.Add(EnableAutoSwitch);
-        hash.Add(ComputeDictionaryHashCode(DevicePresetMappings));
-        hash.Add(ComputeDictionaryHashCode(TagPresetMappings));
-        hash.Add(ComputeDictionaryHashCode(GenrePresetMappings));
+        hash.Add(ComputeDictionaryHashCode(DevicePresetMappings, StringComparer.OrdinalIgnoreCase));
+        hash.Add(ComputeDictionaryHashCode(TagPresetMappings, StringComparer.Ordinal));
+        hash.Add(ComputeDictionaryHashCode(GenrePresetMappings, StringComparer.OrdinalIgnoreCase));
         return hash.ToHashCode();
     }
 
-    private static IReadOnlyDictionary<string, string> NormalizeMappings(IEnumerable<KeyValuePair<string, string>>? source)
+    private static IReadOnlyDictionary<string, string> NormalizeMappings(
+        IEnumerable<KeyValuePair<string, string>>? source,
+        StringComparer? keyComparer = null,
+        IReadOnlyDictionary<string, string>? emptyFallback = null)
     {
+        StringComparer comparer = keyComparer ?? StringComparer.OrdinalIgnoreCase;
+        IReadOnlyDictionary<string, string> fallback = emptyFallback ?? EmptyMappings;
         if (source is null)
         {
-            return EmptyMappings;
+            return fallback;
         }
 
-        var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new Dictionary<string, string>(comparer);
         foreach (var kvp in source)
         {
             if (!string.IsNullOrWhiteSpace(kvp.Key) && !string.IsNullOrWhiteSpace(kvp.Value))
@@ -267,7 +275,7 @@ public sealed record EqualizerSettings
         }
 
         return normalized.Count == 0
-            ? EmptyMappings
+            ? fallback
             : new ReadOnlyDictionary<string, string>(normalized);
     }
 
@@ -297,13 +305,15 @@ public sealed record EqualizerSettings
         return true;
     }
 
-    private static int ComputeDictionaryHashCode(IReadOnlyDictionary<string, string> dictionary)
+    private static int ComputeDictionaryHashCode(
+        IReadOnlyDictionary<string, string> dictionary,
+        StringComparer keyComparer)
     {
         int aggregate = 0;
         foreach (var kvp in dictionary)
         {
             aggregate ^= HashCode.Combine(
-                StringComparer.OrdinalIgnoreCase.GetHashCode(kvp.Key),
+                keyComparer.GetHashCode(kvp.Key),
                 StringComparer.Ordinal.GetHashCode(kvp.Value));
         }
 

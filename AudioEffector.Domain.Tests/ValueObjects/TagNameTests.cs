@@ -6,7 +6,7 @@ using Xunit;
 namespace AudioEffector.Domain.Tests.ValueObjects;
 
 /// <summary>
-/// <see cref="TagName"/> 値オブジェクトの正規化・空文字拒否・大文字小文字非区別等価性・順序比較を検証するテストクラス
+/// <see cref="TagName"/> 値オブジェクトの正規化・空文字拒否・大文字小文字区別等価性・コードポイント順比較を検証するテストクラス
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class TagNameTests
@@ -73,30 +73,44 @@ public sealed class TagNameTests
     }
 
     /// <summary>
-    /// 大文字・小文字を区別しない値等価性・ハッシュコード一致・HashSet 重複排除および順序比較が成立することを検証します。
+    /// 大文字・小文字を区別する値等価性・ハッシュコード・HashSet 重複排除およびコードポイント順の順序比較が成立することを検証します。
     /// </summary>
     [Fact]
-    public void 等価性とハッシュコード_大文字小文字非区別で一致しHashSetで重複排除されること()
+    public void 等価性とハッシュコード_大文字小文字を区別しつつ前後空白と先頭シャープ正規化後に重複排除されること()
     {
         // Arrange
         TagName a = TagName.From("Chill");
+        TagName aPadded = TagName.From("  #Chill  ");
         TagName b = TagName.From("#chill");
         TagName c = TagName.From("CHILL");
         TagName other = TagName.From("Night");
 
-        // Assert
-        Assert.Equal(a, b);
-        Assert.Equal(b, c);
-        Assert.True(a == b);
-        Assert.False(a != c);
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
-        Assert.Equal(a.GetHashCode(), c.GetHashCode());
-        Assert.NotEqual(a, other);
-        Assert.True(a < other);
-        Assert.True(other > a);
+        // Assert: 正規化後完全一致は等価
+        Assert.Equal(a, aPadded);
+        Assert.True(a == aPadded);
+        Assert.False(a != aPadded);
+        Assert.Equal(a.GetHashCode(), aPadded.GetHashCode());
 
-        var set = new HashSet<TagName> { a, b, c, other };
-        Assert.Equal(2, set.Count);
-        Assert.Contains(TagName.From("chIlL"), set);
+        // Assert: 大文字・小文字のみ異なるタグは別タグ
+        Assert.NotEqual(a, b);
+        Assert.NotEqual(a, c);
+        Assert.NotEqual(b, c);
+        Assert.False(a == b);
+        Assert.True(a != c);
+        Assert.NotEqual(a, other);
+
+        // Assert: コードポイント順 ('C' < 'N' < 'c')
+        Assert.True(c < a);
+        Assert.True(a < other);
+        Assert.True(other < b);
+        Assert.True(b > a);
+
+        var set = new HashSet<TagName> { a, aPadded, b, c, other };
+        Assert.Equal(4, set.Count);
+        Assert.Contains(TagName.From("Chill"), set);
+        Assert.Contains(TagName.From("chill"), set);
+        Assert.Contains(TagName.From("CHILL"), set);
+        Assert.Contains(TagName.From("Night"), set);
+        Assert.DoesNotContain(TagName.From("chIlL"), set);
     }
 }

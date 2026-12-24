@@ -159,10 +159,10 @@ public sealed class SmartTagsApplicationServiceTests
     }
 
     /// <summary>
-    /// 単曲追加・削除および既存タグ表記への正規化統一が正しく動作することを検証します。
+    /// 単曲追加・削除で大文字・小文字が区別され、前後空白・先頭 # 除去後の完全一致のみ重複排除されることを検証します。
     /// </summary>
     [Fact]
-    public void AddAndRemoveTagToTrack_単曲追加削除および表記揺れ統一_期待通り永続化されること()
+    public void AddAndRemoveTagToTrack_大文字小文字を区別して独立管理し完全一致のみ重複排除されること()
     {
         // Arrange
         var repo = new InMemoryTagRepository();
@@ -174,19 +174,23 @@ public sealed class SmartTagsApplicationServiceTests
         var trackId2 = TrackId.New();
 
         // Act
-        bool added1 = sut.AddTagToTracks([trackId1], " #Chill ") > 0;
+        bool added1 = sut.AddTagToTracks([trackId1], "  #Chill  ") > 0;
+        bool addedLower = sut.AddTagToTracks([trackId1], "chill") > 0;
         bool added2 = sut.AddTagToTracks([trackId2], "chill") > 0;
-        bool duplicate = sut.AddTagToTracks([trackId1], "CHILL") > 0;
-        bool removed = sut.RemoveTagFromTracks([trackId1], "#chill") > 0;
+        bool duplicateExact = sut.AddTagToTracks([trackId1], "  Chill  ") > 0;
+        bool removedLower = sut.RemoveTagFromTracks([trackId1], "#chill") > 0;
+        bool removeMissingUpper = sut.RemoveTagFromTracks([trackId1], "CHILL") > 0;
 
         // Assert
         Assert.True(added1);
+        Assert.True(addedLower);
         Assert.True(added2);
-        Assert.False(duplicate);
-        Assert.True(removed);
-        Assert.Equal(3, changedCount);
-        Assert.Empty(sut.GetTagsForTrack(trackId1));
-        Assert.Equal(["Chill"], sut.GetTagsForTrack(trackId2));
+        Assert.False(duplicateExact);
+        Assert.True(removedLower);
+        Assert.False(removeMissingUpper);
+        Assert.Equal(4, changedCount);
+        Assert.Equal(["Chill"], sut.GetTagsForTrack(trackId1));
+        Assert.Equal(["chill"], sut.GetTagsForTrack(trackId2));
     }
 
     /// <summary>
@@ -211,10 +215,10 @@ public sealed class SmartTagsApplicationServiceTests
     }
 
     /// <summary>
-    /// オートコンプリート候補抽出が前方一致優先・使用件数降順・対象曲付与済みタグ除外で機能することを検証します。
+    /// オートコンプリート候補抽出が大文字・小文字区別・前方一致優先・使用件数降順・コードポイント順・対象曲付与済みタグ除外で機能することを検証します。
     /// </summary>
     [Fact]
-    public void GetAutocompleteSuggestions_クエリ入力時_前方一致優先および付与済み除外で候補を返すこと()
+    public void GetAutocompleteSuggestions_クエリ入力時_大文字小文字区別と前方一致優先および付与済み除外で候補を返すこと()
     {
         // Arrange
         var repo = new InMemoryTagRepository();
@@ -225,15 +229,19 @@ public sealed class SmartTagsApplicationServiceTests
         sut.AddTagToTracks([id1, id2, id3], "MyChill");
         sut.AddTagToTracks([id1, id2], "Chillout");
         sut.AddTagToTracks([id1], "Chill");
+        sut.AddTagToTracks([id1], "chillout");
         sut.AddTagToTracks([id1], "Rock");
 
         // Act
-        IReadOnlyList<string> suggestions = sut.GetAutocompleteSuggestions("#ch", excludeTags: ["Chill"]);
+        IReadOnlyList<string> upperSuggestions = sut.GetAutocompleteSuggestions("#Ch", excludeTags: ["Chill"]);
+        IReadOnlyList<string> lowerSuggestions = sut.GetAutocompleteSuggestions("#ch");
         IReadOnlyList<string> emptyQuery = sut.GetAutocompleteSuggestions("   ");
 
         // Assert
-        Assert.Equal(["Chillout", "MyChill"], suggestions);
-        Assert.Equal(["MyChill", "Chillout", "Chill", "Rock"], emptyQuery);
+        Assert.Equal(["Chillout", "MyChill"], upperSuggestions);
+        Assert.Equal(["chillout"], lowerSuggestions);
+        // 使用件数降順 → コードポイント順 ('C' < 'R' < 'c')
+        Assert.Equal(["MyChill", "Chillout", "Chill", "Rock", "chillout"], emptyQuery);
     }
 
     /// <summary>
@@ -268,7 +276,8 @@ public sealed class SmartTagsApplicationServiceTests
         IReadOnlyList<string> fromNull = sut.GetAutocompleteSuggestions(null);
         IReadOnlyList<string> fromWhitespace = sut.GetAutocompleteSuggestions("   ");
         IReadOnlyList<string> fromHashOnly = sut.GetAutocompleteSuggestions("###");
-        IReadOnlyList<string> withExclude = sut.GetAutocompleteSuggestions(string.Empty, excludeTags: ["Pop", "chill"]);
+        IReadOnlyList<string> withExcludeMismatchCase = sut.GetAutocompleteSuggestions(string.Empty, excludeTags: ["Pop", "chill"]);
+        IReadOnlyList<string> withExcludeExact = sut.GetAutocompleteSuggestions(string.Empty, excludeTags: ["Pop", "Chill"]);
         IReadOnlyList<string> zeroMax = sut.GetAutocompleteSuggestions(string.Empty, maxCount: 0);
 
         // Assert
@@ -277,7 +286,8 @@ public sealed class SmartTagsApplicationServiceTests
         Assert.Equal(expectedTop8, fromNull);
         Assert.Equal(expectedTop8, fromWhitespace);
         Assert.Equal(expectedTop8, fromHashOnly);
-        Assert.Equal(["Ambient", "Jazz", "Blues", "Drive", "Electro", "Folk", "House", "Indie"], withExclude);
+        Assert.Equal(["Ambient", "Jazz", "Blues", "Chill", "Drive", "Electro", "Folk", "House"], withExcludeMismatchCase);
+        Assert.Equal(["Ambient", "Jazz", "Blues", "Drive", "Electro", "Folk", "House", "Indie"], withExcludeExact);
         Assert.DoesNotContain("RemovedTag", fromEmpty);
         Assert.Empty(zeroMax);
     }
@@ -293,17 +303,19 @@ public sealed class SmartTagsApplicationServiceTests
         var sut = new SmartTagsApplicationService(repo);
         Track t1 = CreateTrack("T1", @"C:\Music\1.flac");
         Track t2 = CreateTrack("T2", @"C:\Music\2.flac");
-        sut.AddTagToTracks([t1.Id, t2.Id], "Chill");
+        sut.AddTagToTracks([t1.Id], "Chill");
+        sut.AddTagToTracks([t2.Id], "chill");
         sut.AddTagToTracks([t1.Id], "Night");
         sut.AddTagToTracks([TrackId.New()], "OrphanTag");
 
         // Act
         IReadOnlyList<TagSummary> cloud = sut.GetTagCloud([t1, t2]);
 
-        // Assert
-        Assert.Equal(2, cloud.Count);
-        Assert.Equal(new TagSummary("Chill", 2), cloud[0]);
+        // Assert: 同件数はコードポイント順 ('C' < 'N' < 'c')
+        Assert.Equal(3, cloud.Count);
+        Assert.Equal(new TagSummary("Chill", 1), cloud[0]);
         Assert.Equal(new TagSummary("Night", 1), cloud[1]);
+        Assert.Equal(new TagSummary("chill", 1), cloud[2]);
     }
 
     /// <summary>
@@ -322,17 +334,21 @@ public sealed class SmartTagsApplicationServiceTests
 
         sut.AddTagToTracks([t1.Id], "Chill");
         sut.AddTagToTracks([t1.Id], "Night");
-        sut.AddTagToTracks([t2.Id], "Chill");
+        sut.AddTagToTracks([t2.Id], "chill");
         sut.AddTagToTracks([t3.Id], "Drive");
 
         // Act
         IReadOnlyList<Track> andMatched = sut.FilterTracks(library, ["Chill", "Night"], TagMatchMode.And);
         IReadOnlyList<Track> orMatched = sut.FilterTracks(library, ["Night", "Drive"], TagMatchMode.Or);
+        IReadOnlyList<Track> lowerChillMatched = sut.FilterTracks(library, ["chill"], TagMatchMode.Or);
+        IReadOnlyList<Track> upperChillMatched = sut.FilterTracks(library, ["Chill"], TagMatchMode.Or);
         IReadOnlyList<Track> zeroMatched = sut.FilterTracks(library, ["Chill", "Drive"], TagMatchMode.And);
 
         // Assert
         Assert.Equal([t1], andMatched);
         Assert.Equal([t1, t3], orMatched);
+        Assert.Equal([t2], lowerChillMatched);
+        Assert.Equal([t1], upperChillMatched);
         Assert.Empty(zeroMatched);
     }
 
@@ -404,9 +420,10 @@ public sealed class SmartTagsApplicationServiceTests
         IReadOnlyList<string> tagNames = await sut.GetAllTagNamesAsync();
 
         // Assert
-        Assert.Equal(2, tagNames.Count);
-        Assert.Contains("Chill", tagNames, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("Night", tagNames, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(3, tagNames.Count);
+        Assert.Contains("Chill", tagNames, StringComparer.Ordinal);
+        Assert.Contains("chill", tagNames, StringComparer.Ordinal);
+        Assert.Contains("Night", tagNames, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -425,12 +442,20 @@ public sealed class SmartTagsApplicationServiceTests
         Assert.Equal(1, sut.AddTagToTracks([track1.Id], "#Chill", [track1]));
         Assert.Equal([TagName.From("Chill")], track1.Tags);
 
-        // Act & Assert: 複数曲一括追加同期（既存正規表記へ統一）
-        Assert.Equal(1, sut.AddTagToTracks([track1.Id, track2.Id], "CHILL", [track1, track2]));
-        Assert.Equal("Chill", Assert.Single(track2.Tags).Value);
+        // Act & Assert: 複数曲一括追加同期（大文字・小文字を区別するため別タグとして両方追加される）
+        Assert.Equal(2, sut.AddTagToTracks([track1.Id, track2.Id], "CHILL", [track1, track2]));
+        Assert.Equal([TagName.From("Chill"), TagName.From("CHILL")], track1.Tags);
+        Assert.Equal([TagName.From("CHILL")], track2.Tags);
 
-        // Act & Assert: 一括削除同期
-        Assert.Equal(2, sut.RemoveTagFromTracks([track1.Id, track2.Id], "chill", [track1, track2]));
+        // Act & Assert: 表記違い削除は対象外
+        Assert.Equal(0, sut.RemoveTagFromTracks([track1.Id, track2.Id], "chill", [track1, track2]));
+        Assert.Equal(2, track1.Tags.Count);
+
+        // Act & Assert: 一括削除同期（完全一致のみ削除）
+        Assert.Equal(2, sut.RemoveTagFromTracks([track1.Id, track2.Id], "CHILL", [track1, track2]));
+        Assert.Equal([TagName.From("Chill")], track1.Tags);
+        Assert.Empty(track2.Tags);
+        Assert.Equal(1, sut.RemoveTagFromTracks([track1.Id, track2.Id], "Chill", [track1, track2]));
         Assert.Empty(track1.Tags);
         Assert.Empty(track2.Tags);
 
@@ -463,24 +488,28 @@ public sealed class SmartTagsApplicationServiceTests
 
         var request = new SmartMixRequest(
             LibraryTracks: library,
-            IncludeTags: ["#drive"],
+            IncludeTags: ["#Drive"],
             MatchMode: TagMatchMode.And,
-            ExcludeTags: ["#ballad", "SLEEP"],
+            ExcludeTags: ["#Ballad", "Sleep"],
             MaxTracks: 2);
 
         // Act
         SmartMixResult result = await sut.GenerateSmartMixAsync(request);
+        SmartMixResult mismatchCaseResult = await sut.GenerateSmartMixAsync(
+            new SmartMixRequest(library, ["#drive"], TagMatchMode.And));
 
         // Assert: t2 (Ballad) と t4 (Sleep) が OR 除外され、残り 3 曲から MaxTracks=2 へ切り詰められる
         Assert.Equal(3, result.TotalMatchedCount);
         Assert.Equal(2, result.Tracks.Count);
-        Assert.Equal(["drive"], result.NormalizedIncludeTags);
-        Assert.Equal(["ballad", "SLEEP"], result.NormalizedExcludeTags);
-        Assert.Equal("#drive", result.SuggestedPlaylistName);
+        Assert.Equal(["Drive"], result.NormalizedIncludeTags);
+        Assert.Equal(["Ballad", "Sleep"], result.NormalizedExcludeTags);
+        Assert.Equal("#Drive", result.SuggestedPlaylistName);
         Assert.False(result.SavedAsPlaylist);
         Assert.Null(result.SavedPlaylist);
         Assert.DoesNotContain(t2, result.Tracks);
         Assert.DoesNotContain(t4, result.Tracks);
+        Assert.Equal(0, mismatchCaseResult.TotalMatchedCount);
+        Assert.Empty(mismatchCaseResult.Tracks);
     }
 
     /// <summary>

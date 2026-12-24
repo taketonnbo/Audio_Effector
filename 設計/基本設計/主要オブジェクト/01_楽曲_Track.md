@@ -36,14 +36,14 @@
 | **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（`AudioQualityClassifier.IsLossless` による全機能単一基準判定、`[CN-DOM-INV-004]`）。 |
 | **IsHiRes** | `bool` | ハイレゾ音源かどうか（DSD 形式、または PCM 系で `SampleRate > 48000` もしくは `BitsPerSample > 16`、`AudioQualityClassifier.IsHiRes` による全機能単一基準判定、`[CN-DOM-INV-004]`）。 |
 | **IsFavorite** | `bool` | お気に入り登録状態（既定 `false`）。 |
-| **Tags** | `IReadOnlyList<TagName>` | 楽曲に付与されているカスタムタグ一覧（読み取り専用）。空タグおよび大文字・小文字非区別での重複を禁止する。 |
+| **Tags** | `IReadOnlyList<TagName>` | 楽曲に付与されているカスタムタグ一覧（読み取り専用）。空タグおよび大文字・小文字を区別した完全一致での重複を禁止する。 |
 | **FileSizeBytes** | `long?` | 音声ファイルサイズ（バイト、未取得時は `null`）。負値は `0` へクランプする。 |
 
 ### 2.2 関連値オブジェクト属性（`TagName` / `FavoriteTrackEntry`）
 
 | 属性名 | 型 | 意味・不変制約 |
 | :--- | :--- | :--- |
-| **TagName.Value** | `string` | 音声ファイルを改変せずに楽曲へ付与するカスタム分類ラベル。前後空白および先頭の `#` / `＃` を除去して正規化し、正規化後に空文字となる入力を禁止する（`ArgumentException`）。大文字・小文字非区別で等価性および順序比較を判定する。 |
+| **TagName.Value** | `string` | 音声ファイルを改変せずに楽曲へ付与するカスタム分類ラベル。前後空白および先頭の `#` / `＃` を除去して正規化し、正規化後に空文字となる入力を禁止する（`ArgumentException`）。大文字・小文字を区別（`StringComparer.Ordinal` コードポイント順）して等価性および順序比較を判定する。 |
 | **FavoriteTrackEntry.TrackId** | `TrackId` | お気に入り対象楽曲の一意識別子（空 GUID 禁止、`ArgumentException`、`[CN-DOM-INV-002]`）。 |
 | **FavoriteTrackEntry.AddedAt** | `DateTime` | お気に入り登録日時（未指定時は現在時刻）。 |
 
@@ -55,10 +55,10 @@
 | **利用可能化（`MarkAvailable`）** | Mark Available | `IsAvailable` を `true` に設定する。 |
 | **オフライン化（`MarkUnavailable`）** | Mark Unavailable | `IsAvailable` を `false` に設定し、エンティティを破棄せずオフライン保持状態へ遷移させる。 |
 | **お気に入り状態設定（`SetFavorite`）** | Set Favorite | `IsFavorite` を指定値へ更新する（関連エントリは `FavoriteTrackEntry.FromTrack` により `TrackId` 単位で生成）。 |
-| **カスタムタグ追加（`AddTag`）** | Add Tag | 空でなく未付与の `TagName` を `Tags` へ追加し `true` を返す（大文字・小文字非区別で重複時は無変更で `false`）。 |
-| **カスタムタグ削除（`RemoveTag`）** | Remove Tag | 大文字・小文字非区別で一致する `TagName` を `Tags` から削除し、成否を返す。 |
+| **カスタムタグ追加（`AddTag`）** | Add Tag | 空でなく未付与の `TagName` を `Tags` へ追加し `true` を返す（大文字・小文字を区別した完全一致で重複時は無変更で `false`）。 |
+| **カスタムタグ削除（`RemoveTag`）** | Remove Tag | 大文字・小文字を区別して一致する `TagName` を `Tags` から削除し、成否を返す。 |
 | **カスタムタグ一括置換（`ReplaceTags`）** | Replace Tags | `Tags` をクリアし、指定集合から空タグ・重複を排除して反映する（`null` 指定時は全クリア）。 |
-| **カスタムタグ保持判定（`HasTag`）** | Check Tag | 指定 `TagName` が大文字・小文字非区別で付与されているか判定する（状態変更なし）。 |
+| **カスタムタグ保持判定（`HasTag`）** | Check Tag | 指定 `TagName` が大文字・小文字を区別して付与されているか判定する（状態変更なし）。 |
 | **所属アルバム割当（`AssignAlbum`）** | Assign Album | `AlbumId` を指定された作品識別子へ更新する。 |
 | **基本メタデータ更新（`UpdateMetadata`）** | Update Metadata | 非空白の `title`・`artist`・`album` のみを前後空白トリムして反映する。 |
 | **カタログメタデータ一括更新（`UpdateCatalogMetadata`）** | Update Catalog | `Title`・`Artist`・`AlbumArtist`・`Album`・`Duration`（負値クランプ）・`Year`・`TrackNumber`・`Genre` を一括更新する。 |

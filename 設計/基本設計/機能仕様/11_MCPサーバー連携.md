@@ -50,7 +50,7 @@
 ### 2.6 イコライザー・スマートタグ・リスニング統計ツール `[CN-MCP-007]`
 - 以下の 14 ツールを各機能領域の規則に従って提供する。
   - **イコライザー（6）**: `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`（10 バンド一括または単一バンド・バイパス・プリアンプ・リミッター）、`save_equalizer_preset`, `delete_equalizer_preset`（組み込み 9 プリセットの上書き・削除禁止。保存・削除 2 ツールは `presets.json` 永続化後、既定データディレクトリ使用中かつ本体起動中であれば Named Pipe IPC 経由で現在適用中の DSP 状態を破壊せずに WPF のプリセット一覧を自動同期し、未起動時・カスタム `--data-dir` 指定時はオフライン永続化を維持）
-  - **スマートタグ・スマートミックス（5）**: `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix`（アプリケーション層の拡張スマートミックス生成へ委譲し、必須タグ・除外タグ・AND/OR・上限 1〜200［既定 30］・任意プレイリスト保存〔名称 1〜100 文字、自動生成名超過時は 100 文字へ切り詰め〕を実行。`add_tags_to_tracks` / `remove_tags_from_tracks` で実際にタグ変更が発生した際および `generate_smart_mix` の `saveAsPlaylist: true` 保存時は、既定データディレクトリ使用中かつ本体起動中であれば Named Pipe IPC 経由で WPF 画面を自動同期し、未起動時・カスタム `--data-dir` 指定時はオフライン永続化を維持）
+  - **スマートタグ・スマートミックス（5）**: `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix`（タグ名は大文字・小文字を区別して独立管理し、前後空白・先頭 `#` / `＃` 除去後の完全一致のみ重複排除。アプリケーション層の拡張スマートミックス生成へ委譲し、必須タグ・除外タグ・AND/OR・上限 1〜200［既定 30］・任意プレイリスト保存〔名称 1〜100 文字、自動生成名超過時は 100 文字へ切り詰め〕を実行。`add_tags_to_tracks` / `remove_tags_from_tracks` で実際にタグ変更が発生した際および `generate_smart_mix` の `saveAsPlaylist: true` 保存時は、既定データディレクトリ使用中かつ本体起動中であれば Named Pipe IPC 経由で WPF 画面を自動同期し、未起動時・カスタム `--data-dir` 指定時はオフライン永続化を維持）
   - **リスニング統計（3）**: `get_listening_stats`（特定曲または全体サマリ）、`get_top_played_tracks`（全体またはアルバム限定、既定 20・上限 100）、`get_library_stats`（ライブラリ構成統計＋日平均再生時間 KPI・累計再生時間降順の期間別 TOP N ランキングを含む期間別リスニング統計）
 
 ### 2.7 読み取り専用リソース・定型プロンプト・統一応答契約 `[CN-MCP-008]` `[CN-MCP-009]` `[CN-MCP-INV-002]`

@@ -47,27 +47,6 @@ public sealed class JsonTagRepository : ITagRepository
 
         public IEnumerable<KeyValuePair<TrackId, List<TagName>>> Entries => _trackTags;
 
-        public TagName ResolveCanonicalTagName(TagName tag)
-        {
-            if (tag.IsEmpty)
-            {
-                return default;
-            }
-
-            foreach (List<TagName> tags in _trackTags.Values)
-            {
-                foreach (TagName existing in tags)
-                {
-                    if (existing == tag)
-                    {
-                        return existing;
-                    }
-                }
-            }
-
-            return tag;
-        }
-
         public TagName[] GetTags(TrackId trackId)
         {
             if (trackId.Value == Guid.Empty)
@@ -126,11 +105,10 @@ public sealed class JsonTagRepository : ITagRepository
                 return 0;
             }
 
-            TagName canonicalTag = ResolveCanonicalTagName(tag);
             int addedCount = 0;
             foreach (TrackId trackId in trackIds.Where(id => id.Value != Guid.Empty).Distinct())
             {
-                if (AddTag(trackId, canonicalTag))
+                if (AddTag(trackId, tag))
                 {
                     addedCount++;
                 }
@@ -293,8 +271,7 @@ public sealed class JsonTagRepository : ITagRepository
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
             TrackTagStore store = ReadStoreFromFile(filePath);
-            TagName canonicalTag = store.ResolveCanonicalTagName(tag);
-            bool added = store.AddTag(trackId, canonicalTag);
+            bool added = store.AddTag(trackId, tag);
             if (added)
             {
                 WriteStoreLocked(filePath, store);

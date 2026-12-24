@@ -248,10 +248,10 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// ライブラリ全体におけるカスタムタグの集計一覧（使用件数降順）を取得します
+    /// ライブラリ全体におけるカスタムタグの集計一覧（使用件数降順・タグ名コードポイント順）を取得します
     /// </summary>
     /// <param name="libraryTracks">集計対象のライブラリ楽曲一覧（未指定時は永続化済み全楽曲を対象に集計）</param>
-    /// <returns>使用件数降順のタグ集計一覧</returns>
+    /// <returns>使用件数降順・タグ名昇順（コードポイント順）のタグ集計一覧</returns>
     public IReadOnlyList<TagSummary> GetTagCloud(IEnumerable<Track>? libraryTracks = null)
     {
         IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> assignments = _tagRepository.GetAllTagAssignmentsAsync().GetAwaiter().GetResult();
@@ -308,7 +308,7 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// 入力中文字列に一致する既存タグのオートコンプリート候補一覧を抽出します（非空クエリ時は前方一致優先・使用件数降順・タグ名昇順、空クエリ時は使用件数降順・タグ名昇順）
+    /// 入力中文字列に一致する既存タグのオートコンプリート候補一覧を大文字・小文字を区別して抽出します（非空クエリ時は前方一致優先・使用件数降順・タグ名コードポイント順、空クエリ時は使用件数降順・タグ名コードポイント順）
     /// </summary>
     /// <param name="query">入力中文字列（空または空白のみの場合は全登録タグから上限件数まで抽出）</param>
     /// <param name="excludeTags">候補から除外するタグ一覧（対象曲へ付与済みのタグなど）</param>
@@ -351,17 +351,17 @@ public sealed class SmartTagsApplicationService
         {
             return candidates
                 .OrderByDescending(summary => summary.TrackCount)
-                .ThenBy(summary => summary.TagName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(summary => summary.TagName, StringComparer.Ordinal)
                 .Take(maxCount)
                 .Select(summary => summary.TagName)
                 .ToList();
         }
 
         return candidates
-            .Where(summary => summary.TagName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(summary => summary.TagName.StartsWith(normalizedQuery, StringComparison.OrdinalIgnoreCase))
+            .Where(summary => summary.TagName.Contains(normalizedQuery, StringComparison.Ordinal))
+            .OrderByDescending(summary => summary.TagName.StartsWith(normalizedQuery, StringComparison.Ordinal))
             .ThenByDescending(summary => summary.TrackCount)
-            .ThenBy(summary => summary.TagName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(summary => summary.TagName, StringComparer.Ordinal)
             .Take(maxCount)
             .Select(summary => summary.TagName)
             .ToList();

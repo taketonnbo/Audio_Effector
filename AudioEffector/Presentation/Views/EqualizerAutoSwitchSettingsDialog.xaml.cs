@@ -21,7 +21,7 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
     /// <summary>
     /// 編集後のスマートタグ → プリセット名マッピング
     /// </summary>
-    public Dictionary<string, string> TagMappings { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> TagMappings { get; private set; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 編集後のジャンル → プリセット名マッピング
@@ -58,9 +58,9 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
         var presetChoices = new List<string> { UNSET_LABEL };
         presetChoices.AddRange(availablePresetNames.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase));
 
-        PopulateRows(_tagRows, knownTags, currentTagMappings, presetChoices);
-        PopulateRows(_genreRows, knownGenres, currentGenreMappings, presetChoices);
-        PopulateRows(_deviceRows, knownDevices, currentDeviceMappings, presetChoices);
+        PopulateRows(_tagRows, knownTags, currentTagMappings, presetChoices, StringComparer.Ordinal);
+        PopulateRows(_genreRows, knownGenres, currentGenreMappings, presetChoices, StringComparer.OrdinalIgnoreCase);
+        PopulateRows(_deviceRows, knownDevices, currentDeviceMappings, presetChoices, StringComparer.OrdinalIgnoreCase);
 
         TagMappingsGrid.ItemsSource = _tagRows;
         GenreMappingsGrid.ItemsSource = _genreRows;
@@ -71,9 +71,10 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
         ObservableCollection<AutoSwitchMappingRow> target,
         IEnumerable<string> discoveredKeys,
         IReadOnlyDictionary<string, string> currentMappings,
-        IReadOnlyList<string> presetChoices)
+        IReadOnlyList<string> presetChoices,
+        StringComparer keyComparer)
     {
-        var allKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var allKeys = new SortedSet<string>(keyComparer);
         foreach (string key in discoveredKeys)
         {
             if (!string.IsNullOrWhiteSpace(key))
@@ -100,9 +101,11 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
         }
     }
 
-    private static Dictionary<string, string> BuildDictionary(IEnumerable<AutoSwitchMappingRow> rows)
+    private static Dictionary<string, string> BuildDictionary(
+        IEnumerable<AutoSwitchMappingRow> rows,
+        StringComparer keyComparer)
     {
-        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var dict = new Dictionary<string, string>(keyComparer);
         foreach (var row in rows)
         {
             if (!string.IsNullOrWhiteSpace(row.TargetKey) &&
@@ -118,9 +121,9 @@ public partial class EqualizerAutoSwitchSettingsDialog : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
-        TagMappings = BuildDictionary(_tagRows);
-        GenreMappings = BuildDictionary(_genreRows);
-        DeviceMappings = BuildDictionary(_deviceRows);
+        TagMappings = BuildDictionary(_tagRows, StringComparer.Ordinal);
+        GenreMappings = BuildDictionary(_genreRows, StringComparer.OrdinalIgnoreCase);
+        DeviceMappings = BuildDictionary(_deviceRows, StringComparer.OrdinalIgnoreCase);
         DialogResult = true;
     }
 }
