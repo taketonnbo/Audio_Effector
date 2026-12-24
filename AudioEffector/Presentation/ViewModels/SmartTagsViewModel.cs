@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -13,6 +14,7 @@ using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
+using NLog;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -23,10 +25,14 @@ namespace AudioEffector.Presentation.ViewModels;
 /// </summary>
 public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+    private const string SmartMixPlaylistNamePrefix = "Smart Mix: ";
+
     private readonly SmartTagsApplicationService _tagsService;
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly LibraryViewModel? _libraryViewModel;
+    private readonly PlaylistViewModel? _playlistViewModel;
     private readonly IToastService? _toastService;
 
     private readonly SmartTagsCommand _returnToPlayingTrackCommand;
@@ -37,6 +43,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private readonly SmartTagsCommand _setMatchModeCommand;
     private readonly SmartTagsCommand _clearSelectedTagsCommand;
     private readonly SmartTagsCommand _generateSmartMixCommand;
+    private readonly SmartTagsCommand _saveSmartMixAsPlaylistCommand;
 
     private sealed class SmartTagsCommand : ICommand
     {
@@ -70,6 +77,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private int _matchedTrackCount;
     private int _targetAlbumTrackCount;
     private bool _suppressTagsChangedRefresh;
+    private bool _isSavingSmartMix;
     private bool _disposed;
 
     /// <summary>
@@ -313,7 +321,9 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             {
                 OnPropertyChanged(nameof(MatchedTrackCountDisplay));
                 OnPropertyChanged(nameof(CanGenerateSmartMix));
+                OnPropertyChanged(nameof(CanSaveSmartMixAsPlaylist));
                 _generateSmartMixCommand.RaiseCanExecuteChanged();
+                _saveSmartMixAsPlaylistCommand.RaiseCanExecuteChanged();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -337,6 +347,30 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// スマートミックス再生が実行可能かどうか（一致 1 曲以上で true）
     /// </summary>
     public bool CanGenerateSmartMix => _matchedTrackCount > 0 && SelectedTags.Count > 0;
+
+    /// <summary>
+    /// スマートミックスのプレイリスト保存処理が実行中かどうか
+    /// </summary>
+    public bool IsSavingSmartMix
+    {
+        get => _isSavingSmartMix;
+        private set
+        {
+            if (SetProperty(ref _isSavingSmartMix, value))
+            {
+                OnPropertyChanged(nameof(CanSaveSmartMixAsPlaylist));
+                _saveSmartMixAsPlaylistCommand.RaiseCanExecuteChanged();
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    /// <summary>
+    /// スマートミックスのプレイリスト保存が実行可能かどうか（一致 1 曲以上かつ保存処理中でないとき true）
+    /// </summary>
+    public bool CanSaveSmartMixAsPlaylist => CanGenerateSmartMix && !_isSavingSmartMix;
+
+    private PlaylistViewModel? Playlist => _playlistViewModel ?? _libraryViewModel?.Playlist;
 
     /// <summary>
     /// タグパネルが現在画面上に表示中かどうか（非表示時は更新イベントに伴う再描画を遅延します）
@@ -395,6 +429,11 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     public ICommand GenerateSmartMixCommand => _generateSmartMixCommand;
 
     /// <summary>
+    /// 条件に一致するスマートミックスを通常のユーザープレイリストとして保存するコマンド
+    /// </summary>
+    public ICommand SaveSmartMixAsPlaylistCommand => _saveSmartMixAsPlaylistCommand;
+
+    /// <summary>
     /// <see cref="SmartTagsViewModel"/> を初期化します
     /// </summary>
     /// <param name="tagsService">カスタムタグ＆スマートミックスアプリケーションサービス</param>
@@ -402,17 +441,20 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="libraryViewModel">ライブラリ楽曲・アルバム解決に用いる ViewModel（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="playlistViewModel">保存後のプレイリスト一覧最新化・重複確認に用いる ViewModel（任意）</param>
     public SmartTagsViewModel(
         SmartTagsApplicationService tagsService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
         LibraryViewModel? libraryViewModel = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        PlaylistViewModel? playlistViewModel = null)
     {
         _tagsService = tagsService ?? throw new ArgumentNullException(nameof(tagsService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _libraryViewModel = libraryViewModel;
+        _playlistViewModel = playlistViewModel;
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         _returnToPlayingTrackCommand = new SmartTagsCommand(
@@ -435,6 +477,9 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         _generateSmartMixCommand = new SmartTagsCommand(
             _ => GenerateSmartMix(),
             _ => CanGenerateSmartMix);
+        _saveSmartMixAsPlaylistCommand = new SmartTagsCommand(
+            _ => _ = SaveSmartMixAsPlaylistAsync(),
+            _ => CanSaveSmartMixAsPlaylist);
 
         _currentPlayingTrack = _audioService.CurrentTrack;
         _targetTrack = _currentPlayingTrack;
@@ -697,6 +742,151 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         PlaybackRequested?.Invoke(playlistTracks, firstTrack, playlistName, subtitle);
         _audioService.PlayTrack(firstTrack);
         _toastService?.ShowSuccess($"スマートミックス「{playlistName}」を再生開始しました（{playlistTracks.Count} 曲）");
+    }
+
+    /// <summary>
+    /// 選択中タグと AND / OR 条件に一致する楽曲群を新規ユーザープレイリストとして保存し、
+    /// 保存完了後にトースト通知およびプレイリスト一覧の最新化を行います。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>保存処理タスク（保存成功時は作成されたプレイリスト、未保存・重複・失敗時は <see langword="null"/>）</returns>
+    public async Task<UserPlaylist?> SaveSmartMixAsPlaylistAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed || !CanSaveSmartMixAsPlaylist)
+        {
+            return null;
+        }
+
+        string[] selectedTagsSnapshot = [];
+        TagMatchMode matchModeSnapshot = TagMatchMode.And;
+        List<Track> candidateTracks = [];
+        string previewName = string.Empty;
+        int matchedCountSnapshot = 0;
+
+        bool started = false;
+        _uiDispatcher.Invoke(() =>
+        {
+            if (_disposed || !CanSaveSmartMixAsPlaylist)
+            {
+                return;
+            }
+
+            IsSavingSmartMix = true;
+            selectedTagsSnapshot = SelectedTags.ToArray();
+            matchModeSnapshot = _matchMode;
+            candidateTracks = GetLibraryTracksSnapshot();
+            previewName = SmartTagsMixHelper.BuildSmartMixPlaylistName(selectedTagsSnapshot, matchModeSnapshot);
+            matchedCountSnapshot = _matchedTrackCount;
+            started = true;
+        });
+
+        if (!started)
+        {
+            return null;
+        }
+
+        try
+        {
+            string playlistName = BuildSmartMixSavedPlaylistName(previewName);
+            if (string.IsNullOrEmpty(playlistName))
+            {
+                return null;
+            }
+
+            PlaylistViewModel? playlistVm = Playlist;
+            if (playlistVm != null)
+            {
+                await playlistVm.EnsurePlaylistsLoadedAsync(cancellationToken);
+
+                bool isDuplicate = false;
+                _uiDispatcher.Invoke(() =>
+                {
+                    isDuplicate = playlistVm.UserPlaylists.Any(p =>
+                        string.Equals(p.Name.Trim(), playlistName, StringComparison.OrdinalIgnoreCase));
+                });
+
+                if (isDuplicate)
+                {
+                    _toastService?.ShowWarning($"同じ名前のプレイリスト「{playlistName}」が既に存在します");
+                    return null;
+                }
+            }
+
+            int maxTracks = Math.Clamp(
+                matchedCountSnapshot,
+                SmartTagsApplicationService.MIN_MAX_TRACKS,
+                SmartTagsApplicationService.MAX_MAX_TRACKS);
+            var request = new SmartMixRequest(
+                LibraryTracks: candidateTracks,
+                IncludeTags: selectedTagsSnapshot,
+                MatchMode: matchModeSnapshot,
+                MaxTracks: maxTracks,
+                SaveAsPlaylist: true,
+                PlaylistName: playlistName);
+
+            SmartMixResult result = await _tagsService.GenerateSmartMixAsync(request, cancellationToken);
+            if (result.SavedPlaylist == null)
+            {
+                _uiDispatcher.Invoke(() =>
+                {
+                    if (!_disposed)
+                    {
+                        MatchedTrackCount = 0;
+                    }
+                });
+                return null;
+            }
+
+            if (playlistVm != null)
+            {
+                await playlistVm.ReloadPlaylistsFromRepositoryAsync(cancellationToken);
+            }
+
+            string countText = result.Tracks.Count < result.TotalMatchedCount
+                ? string.Format(CultureInfo.InvariantCulture, "全 {0} 曲中 {1} 曲", result.TotalMatchedCount, result.Tracks.Count)
+                : string.Format(CultureInfo.InvariantCulture, "{0} 曲", result.Tracks.Count);
+            _toastService?.ShowSuccess($"プレイリスト「{result.SavedPlaylist.Name}」（{countText}）を保存しました");
+            return result.SavedPlaylist;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "スマートミックスのプレイリスト保存に失敗しました。previewName={PreviewName}", previewName);
+            string message = UserFacingErrorMessageResolver.ResolveErrorMessage(
+                ex,
+                "スマートミックスのプレイリスト保存に失敗しました");
+            _toastService?.ShowError(message);
+            return null;
+        }
+        finally
+        {
+            _uiDispatcher.Invoke(() =>
+            {
+                if (!_disposed)
+                {
+                    IsSavingSmartMix = false;
+                }
+            });
+        }
+    }
+
+    private static string BuildSmartMixSavedPlaylistName(string previewName)
+    {
+        if (string.IsNullOrWhiteSpace(previewName))
+        {
+            return string.Empty;
+        }
+
+        string candidate = $"{SmartMixPlaylistNamePrefix}{previewName.Trim()}";
+        if (candidate.Length > PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH)
+        {
+            candidate = candidate[..PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH].TrimEnd();
+        }
+
+        return candidate;
     }
 
     /// <summary>
@@ -1022,8 +1212,10 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(PreviewSmartMixName));
         OnPropertyChanged(nameof(MatchedTrackCountDisplay));
         OnPropertyChanged(nameof(CanGenerateSmartMix));
+        OnPropertyChanged(nameof(CanSaveSmartMixAsPlaylist));
         _clearSelectedTagsCommand.RaiseCanExecuteChanged();
         _generateSmartMixCommand.RaiseCanExecuteChanged();
+        _saveSmartMixAsPlaylistCommand.RaiseCanExecuteChanged();
         CommandManager.InvalidateRequerySuggested();
     }
 
