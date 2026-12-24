@@ -459,14 +459,38 @@
                         </Grid>
                     </ScrollViewer>
 
-                    <!-- スマートミックスを再生ボタン -->
-                    <Button x:Name="GenerateSmartMixButton"
-                            Grid.Row="3"
-                            Content="スマートミックスを再生"
-                            Command="{Binding GenerateSmartMixCommand}"
-                            Style="{DynamicResource PrimaryButtonStyle}"
-                            HorizontalAlignment="Stretch"
-                            AutomationProperties.Name="スマートミックスを再生"/>
+                    <!-- スマートミックス操作ボタン行（再生 / プレイリスト保存） -->
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="GenerateSmartMixButton"
+                                Grid.Column="0"
+                                Content="▶ スマートミックスを再生"
+                                Command="{Binding GenerateSmartMixCommand}"
+                                Style="{DynamicResource PrimaryButtonStyle}"
+                                FontSize="11"
+                                Padding="6,6"
+                                MinWidth="0"
+                                HorizontalAlignment="Stretch"
+                                ToolTip="選択中のタグ条件に一致する楽曲をシャッフル再生します"
+                                AutomationProperties.Name="スマートミックスを再生"/>
+
+                        <Button x:Name="SaveSmartMixAsPlaylistButton"
+                                Grid.Column="2"
+                                Content="＋ プレイリスト保存"
+                                Command="{Binding SaveSmartMixAsPlaylistCommand}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                FontSize="11"
+                                Padding="6,6"
+                                MinWidth="0"
+                                HorizontalAlignment="Stretch"
+                                ToolTip="選択中のタグ条件に一致する楽曲を新しいプレイリストとして保存します"
+                                AutomationProperties.Name="スマートミックスをプレイリストとして保存"/>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

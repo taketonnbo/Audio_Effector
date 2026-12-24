@@ -33,7 +33,7 @@
 | |                                                                                     | |
 | | [*#Chill (18)*]  [*#Night (12)*]  [#Drive (9)]  [#Study (7)]  [#Ambient (4)]        | |
 | |                                                                                     | |
-| | [                             スマートミックスを再生                             ]  | |
+| | [     ▶ スマートミックスを再生     ] [  ＋ プレイリスト保存  ] | |
 | +-------------------------------------------------------------------------------------+ |
 +-----------------------------------------------------------------------------------------+
 ```
@@ -53,7 +53,7 @@
     1. ヘッダー行：タイトル `タグクラウド & スマートミックス`、`[AND | OR]` セグメント切替、`クリア` ボタン
     2. ステータス行：一致曲数（`MatchedTrackCountDisplay`）＋右寄せミックス名プレビュー（`PreviewSmartMixName`）
     3. タグクラウド領域（`ScrollViewer`＋`WrapPanel` で `#タグ名 (N)` チップ一覧、未登録時はエンプティ案内文）
-    4. 下部全幅ボタン：`スマートミックスを再生`
+    4. 下部アクション行（横 2 列 `Grid`: `1.25* / 8px / *`）：左側に `▶ スマートミックスを再生`（`GenerateSmartMixButton`）、右側に `＋ プレイリスト保存`（`SaveSmartMixAsPlaylistButton`）を並置
 
 ## 4. 適用するデザインシステム要素
 
@@ -66,7 +66,7 @@
   - `TextForegroundBrush`（曲名・見出し・選択中スコープ・非選択タグチップ文字）、`SecondaryTextForegroundBrush`（アーティスト名・ミックス名プレビュー・非選択スコープ）、`MutedTextForegroundBrush`（未登録案内文）
   - `PanelBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（候補パネル・非選択チップ・ホバー背景・境界線）
 - **共通コントロールスタイル・ローカルスタイル**:
-  - 共通スタイル: `SurfaceCardBorderStyle`, `StatusBadgeBorderStyle`, `AccentOutlineButtonStyle`（`再生中の曲に戻す`・`クリア`）, `TagChipBorderStyle`, `SearchBoxBorderStyle`, `SearchBoxTextBoxStyle`, `PrimaryButtonStyle`（`追加`・`スマートミックスを再生`）, `SegmentToggleButtonStyle`（`AND` / `OR`）。
+  - 共通スタイル: `SurfaceCardBorderStyle`, `StatusBadgeBorderStyle`, `AccentOutlineButtonStyle`（`再生中の曲に戻す`・`クリア`・`＋ プレイリスト保存`）, `TagChipBorderStyle`, `SearchBoxBorderStyle`, `SearchBoxTextBoxStyle`, `PrimaryButtonStyle`（`追加`・`▶ スマートミックスを再生`）, `SegmentToggleButtonStyle`（`AND` / `OR`）。
   - ローカルスタイル: `TagChipRemoveButtonStyle`（`×`）, `TagCloudChipButtonStyle`（角丸 `12px` ピル、選択時 `NeonCyanBrush`＋`InverseTextForegroundBrush`）, `AutocompleteItemButtonStyle`, `ScopeRadioButtonStyle`。
 
 ## 5. 構成要素と状態表現
@@ -74,7 +74,7 @@
 - **再生中以外の曲表示バナー**: 右側プレイリスト等から他楽曲を表示しているとき（`IsShowingNonPlayingTrack == true`）のみバッジを表示し、再生中楽曲が存在する場合（`CanReturnToPlayingTrack == true`）は `再生中の曲に戻す` ボタンを表示する。
 - **タグ付与済み／未付与の排他表示**: `HasTargetTrackTags` に応じて付与済みタグチップ一覧と「この曲にはまだタグが登録されていません。」を排他表示する。
 - **タグクラウド選択状態とエンプティ状態**: `HasAnyTags == false` 時は案内文を中央表示する。各タグチップは `IsSelected == true` で `NeonCyanBrush` 背景＋`InverseTextForegroundBrush` 文字・`SemiBold` へ切り替わり、非選択ホバー時は枠線を `NeonCyanBrush` へ強調する。
-- **ミックス名プレビューと再生ボタン**: タグ選択中（`HasSelectedTags == true`）のみプレビュー名を表示し、一致曲数 0 件時は `GenerateSmartMixCommand` 無効化により再生ボタンを非活性表示（`Opacity="0.45"`）とする。
+- **ミックス名プレビューと操作ボタン**: タグ選択中（`HasSelectedTags == true`）のみプレビュー名を表示し、一致曲数 0 件時は `GenerateSmartMixCommand` / `SaveSmartMixAsPlaylistCommand` 無効化により両ボタンを非活性表示（`Opacity="0.45"`）とする。保存実行中（`IsSavingSmartMix == true`）は `SaveSmartMixAsPlaylistCommand` のみを一時非活性として二重実行を防止する。
 
 ## 6. インタラクション
 
@@ -83,6 +83,7 @@
   - タグ表記は大文字・小文字を区別して独立管理し（例: `#Chill` と `#chill` は別タグ）、前後空白および先頭 `#` / `＃` 除去後の完全一致のみ重複排除する。
   - 付与済みタグチップの `×` クリックで `RemoveTagCommand` を実行してタグを解除する。
   - タグクラウドチップクリック（`ToggleTagSelectionCommand`）・`AND` / `OR` 切替（`SetMatchModeCommand`）・`クリア`（`ClearSelectedTagsCommand`）で選択状態と一致曲数を即時更新する。
-  - `スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
+  - `▶ スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
+  - `＋ プレイリスト保存` クリック（`SaveSmartMixAsPlaylistCommand`）で `SmartTagsApplicationService.GenerateSmartMixAsync`（`SaveAsPlaylist = true`、名称は `Smart Mix: <PreviewSmartMixName>` ベース・最大 100 文字）を実行し、既存同名プレイリスト重複時は警告トーストで安全中止、保存失敗時はエラートーストで安全復帰、保存成功時は左サイドバー「プレイリスト」一覧（`PlaylistViewModel.ReloadPlaylistsFromRepositoryAsync`）を即時最新化して成功トースト通知を表示する。
   - 再生中以外の曲表示時は `再生中の曲に戻す`（`ReturnToPlayingTrackCommand`）で対象を現在再生中楽曲へ戻す。
   - MCP サーバからの IPC 自動同期通知（`sync_smart_tags` → `SmartTagsViewModel.SyncFromRepository`）受信時は、タグパネル表示中であればタグクラウド・対象曲タグ一覧・一致曲数（削除済み選択タグの自動解除含む）を即時最新化し、非表示時は次回表示時の遅延再描画を予約する。
