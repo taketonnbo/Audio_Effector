@@ -66,6 +66,7 @@
 - **出力ピークメーターと CLIP 警告**: `IsClipping == false` のときはメーターが `DarkNeonCyanBrush`、`CLIP` バッジが `ControlBackgroundBrush`（`Opacity="0.45"`, 文字 `MutedTextForegroundBrush`）。`IsClipping == true` でメーターとバッジ背景が `DangerBrush`（バッジ `Opacity="1.0"`, 文字 `OverlayForegroundBrush`）へ切り替わる。
 - **SAVE / RENAME / DELETE ボタンの無効状態**: 組み込みプリセット選択時は `SavePresetCommand`・`RenamePresetCommand`・`DeletePresetCommand` がいずれも無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`SavePresetToolTip` / `RenamePresetToolTip` / `DeletePresetToolTip`）を表示する。
 - **AutoEQ 取込ダイアログの状態**: 解析成功時のみ `取り込んで適用` ボタンを有効化し、プレビュー領域に検出形式・項目数・Preamp・10 バンド変換値を表示する。ファイルサイズ超過や読込・解析エラー時は `ErrorBannerBorder` を `Visible` 化してインライン表示し、プリセット名またはプロファイルテキストの再編集時に自動クリアする。
+- **UIA アクセシビリティ（`AutomationProperties.Name`）**: バイパス切替・A/B スロット切替およびコピー・自動切替・自動切替ルール設定・プリアンプ・出力ピークメーター・`Auto Gain`・`Limiter`・表示タブ切替・スペクトラム重ね合わせ・音量調整（`+` / スライダー / `-`）・プリセット選択および全プリセット操作ボタン（`SAVE` / `NEW SAVE` / `RENAME` / `RESET` / `DELETE` / `IMPORT` / `EXPORT` / `AutoEQ`）へ日本語の `AutomationProperties.Name` を設定し、UI Automation から操作名で一意に特定可能とする。
 
 ## 6. インタラクション
 
