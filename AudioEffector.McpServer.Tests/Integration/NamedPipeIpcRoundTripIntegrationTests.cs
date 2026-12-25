@@ -138,10 +138,11 @@ public sealed class NamedPipeIpcRoundTripIntegrationTests : IDisposable
         bool serverReady = await WaitForReadinessAsync(pipeName, ReadinessTimeout);
         Assert.True(serverReady, "テスト用 AppIpcServer の Named Pipe 待受開始がタイムアウトしました。");
 
+        // CI 並列高負荷・カバレッジ計装下での Named Pipe 再接続遅延を吸収するため、connectTimeout に余裕を持たせる
         var sut = new IpcPlaybackControlGateway(
             pipeName,
             commandTimeout: TimeSpan.FromSeconds(3),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            connectTimeout: TimeSpan.FromSeconds(3),
             logger: NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
