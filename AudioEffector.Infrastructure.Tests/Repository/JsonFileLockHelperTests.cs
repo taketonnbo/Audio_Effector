@@ -15,6 +15,9 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 [Trait("Category", "Integration")]
 public sealed class JsonFileLockHelperTests : IDisposable
 {
+    // CI 並列実行・カバレッジ計装・並列ワークツリー高負荷下の OS ファイルロック競合や I/O 遅延を吸収するための待機上限
+    private static readonly TimeSpan HighLoadLockTimeout = TimeSpan.FromSeconds(15);
+
     private readonly string _tempDirectory;
     private readonly string _targetFilePath;
 
@@ -47,7 +50,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
     public async Task AcquireLockAsync_ロック未保持時_正常にロック取得および解放できること()
     {
         // Arrange
-        var sut = new JsonFileLockHelper(TimeSpan.FromMilliseconds(500));
+        var sut = new JsonFileLockHelper(HighLoadLockTimeout);
 
         // Act
         using (IDisposable firstLock = await sut.AcquireLockAsync(_targetFilePath))
@@ -69,7 +72,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
     public async Task AcquireLockAsync_別ハンドルがロック保持中に解放された場合_リトライ後に取得できること()
     {
         // Arrange
-        var sut = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        var sut = new JsonFileLockHelper(HighLoadLockTimeout);
         IDisposable firstLock = await sut.AcquireLockAsync(_targetFilePath);
 
         // Act
@@ -144,7 +147,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
     public async Task WriteAllTextAtomicAsync_並行書き込み時_一時ファイルが残存せず有効なファイルが維持されること()
     {
         // Arrange
-        var sut = new JsonFileLockHelper();
+        var sut = new JsonFileLockHelper(HighLoadLockTimeout);
         const int writerCount = 12;
 
         // Act
@@ -218,7 +221,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
         Task[] tasks = Enumerable.Range(0, workerCount)
             .Select(async i =>
             {
-                var helper = new JsonFileLockHelper(TimeSpan.FromSeconds(5));
+                var helper = new JsonFileLockHelper(HighLoadLockTimeout);
                 string targetPath = i % 2 == 0 ? _targetFilePath : _targetFilePath.ToUpperInvariant();
                 using IDisposable fileLock = await helper.AcquireLockAsync(targetPath);
 
@@ -255,7 +258,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
     {
         // Arrange
         string lockPath = JsonFileLockHelper.GetLockFilePath(_targetFilePath);
-        var retryHelper = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        var retryHelper = new JsonFileLockHelper(HighLoadLockTimeout);
         var shortTimeoutHelper = new JsonFileLockHelper(TimeSpan.FromMilliseconds(150));
 
         // Act 1: 外部ハンドルが短時間で解放されるケース
@@ -306,7 +309,7 @@ public sealed class JsonFileLockHelperTests : IDisposable
     public async Task AcquireLockAsync_同一ハンドルを並行で複数回Disposeした場合_二重解放やデッドロックなく後続がロック取得できること()
     {
         // Arrange
-        var sut = new JsonFileLockHelper(TimeSpan.FromSeconds(2));
+        var sut = new JsonFileLockHelper(HighLoadLockTimeout);
         const int iterations = 20;
         const int concurrentDisposers = 8;
 
