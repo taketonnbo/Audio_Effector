@@ -71,7 +71,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **本文ルート（`MainWorkspaceRootGrid`）**:
   - 左余白は `IsSidebarPinned`（`SidebarDisplayMode.PinnedExpanded` 時のみ `true`）に応じて `50px` / `200px` を切り替える。
   - 3 行構成：`Row 0 (Auto)` 上部コンパクトプレイヤー（通常高 `60px`／右パネル開時 `0px`）、`Row 1 (*)` メインコンテンツペイン `MainContentPaneGrid`、`Row 2 (Auto)` 下部スペクトラムドロワー `SpectrumAnalyzerDrawerView`（ハンドル `22px`＋展開時 `140px`）。
-  - 右端再生キューホスト `PlayQueueSidePanelHost`（幅 `360px`, `HorizontalAlignment="Right"`, `ClipToBounds="True"`, `Panel.ZIndex="30"`）は `MainWorkspaceRootGrid` 内の `Row 1..2`（`Grid.Row="1" Grid.RowSpan="2"`）に配置し、通常表示時は上部コンパクトプレイヤー（高さ `60px`）の下から、右パネル開時は Top Bar 高 `0px` のため全高オーバーレイで表示する。
+  - 右端再生キューホスト `PlayQueueSidePanelHost`（幅 `360px`, `HorizontalAlignment="Right"`, `ClipToBounds="True"`, `Panel.ZIndex="30"`）は `MainWorkspaceRootGrid` 内の `Row 1..2`（`Grid.Row="1" Grid.RowSpan="2"`）に配置し、通常表示時は上部コンパクトプレイヤー（高さ `60px`）の下から、右パネル開時は Top Bar 高 `0px` のため全高オーバーレイで表示する（`MainViewModel` 経由で `RemainingUserQueueCount` / `RemainingAlbumQueueCount` / `TotalPlayQueueCount` の実残り総曲数と同期する）。
   - 共通タブ背景レイヤー（`WorkspaceBackgroundBase` および `TabBackgroundLayer`）は `Row 1..2`（`Grid.RowSpan="2"`, `Panel.ZIndex="0"`）へ配置し、`MainContentPaneGrid` 側のみ半透明オーバーレイ `TabBackgroundOverlay`（`Opacity="0.45"`）を重ねて中央ペインと下部スペクトラムの背景を連続表示する。
 - **中央 3 列と右側情報パネル（`MainContentPaneGrid`）**:
   - `Column 0 (1*, MinWidth="200")`: 左ワークスペース `LeftPaneGrid`（`Row 0` パンくずリスト `BreadcrumbBarView` 高 `28px`、`Row 2` `CachedViewHost`、`Row 0..2` 読込中オーバーレイ）。

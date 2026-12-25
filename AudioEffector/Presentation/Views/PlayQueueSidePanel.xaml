@@ -351,7 +351,7 @@
                                         <Grid>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock Text="予約キュー" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextForegroundBrush}"/>
-                                                <TextBlock Text="{Binding UserQueue.Count, StringFormat=' ({0})'}" FontSize="11" Foreground="{DynamicResource MutedTextForegroundBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding RemainingUserQueueCount, StringFormat=' ({0})'}" FontSize="11" Foreground="{DynamicResource MutedTextForegroundBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <Button HorizontalAlignment="Right"
                                                     Command="{Binding ClearUserQueueCommand}"

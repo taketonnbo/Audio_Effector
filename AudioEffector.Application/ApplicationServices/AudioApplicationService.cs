@@ -141,9 +141,14 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// ユーザーが手動で追加した予約キュー
+    /// ユーザーが手動で追加した予約キュー（最大 <see cref="IAudioService.UserQueueWindowSize"/> 件のスライディングウィンドウ）
     /// </summary>
     public IReadOnlyList<Track> UserQueue => _audioService?.UserQueue ?? Array.Empty<Track>();
+
+    /// <summary>
+    /// 予約キューの実際の残り総曲数（未補充の予定曲数を含む）
+    /// </summary>
+    public int RemainingUserQueueCount => _audioService?.RemainingUserQueueCount ?? UserQueue.Count;
 
     /// <summary>
     /// アルバムまたはプレイリストから引き続いて再生される予定のキュー

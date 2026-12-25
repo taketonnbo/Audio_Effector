@@ -1154,9 +1154,14 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
-        /// 再生キュー全体の残り総曲数（予約キュー件数＋アルバム残り総曲数）。
+        /// 再生キュー全体の残り総曲数（予約キュー残り総曲数＋アルバム残り総曲数）。
         /// </summary>
         public int TotalPlayQueueCount => PlayerControl?.TotalPlayQueueCount ?? (PlayQueue?.Count ?? 0);
+
+        /// <summary>
+        /// 予約キューの実際の残り総曲数（ウィンドウ上限 100 ではなく未補充バックログを含む総数）。
+        /// </summary>
+        public int RemainingUserQueueCount => PlayerControl?.RemainingUserQueueCount ?? (UserQueue?.Count ?? 0);
 
         /// <summary>
         /// アルバム残り曲キューの実際の残り総曲数（ウィンドウ上限 100 ではなく未補充バックログを含む総数）。

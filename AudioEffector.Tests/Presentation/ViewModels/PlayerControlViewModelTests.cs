@@ -2366,6 +2366,53 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
+    /// 予約キューに未補充バックログが存在する場合（RemainingUserQueueCount &gt; UserQueue.Count）、
+    /// RemainingUserQueueCount・UserQueueCountText・TotalPlayQueueCount がバックログを含む総曲数を返し、
+    /// ClearUserQueueCommand で予約キューと残数が 0 へクリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnAudioServicePlaylistChanged_予約キューバックログ存在時_残数と表示テキストが総曲数を返しクリアで0になる()
+    {
+        // Arrange
+        List<Track> visibleUserQueue = Enumerable.Range(1, 100)
+            .Select(i => new Track { FilePath = $@"C:\Music\uq_{i}.mp3", Title = $"UQ {i}" })
+            .ToList();
+        int remainingUserCount = 250;
+        int remainingAlbumCount = 40;
+        _audioServiceMock.SetupGet(a => a.UserQueue).Returns(() => visibleUserQueue);
+        _audioServiceMock.SetupGet(a => a.RemainingUserQueueCount).Returns(() => remainingUserCount);
+        _audioServiceMock.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        _audioServiceMock.SetupGet(a => a.RemainingAlbumQueueCount).Returns(() => remainingAlbumCount);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act 1: ウィンドウ 100 件・バックログ込み 250 件 + アルバム残り 40 件を同期
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, visibleUserQueue);
+
+        // Assert 1
+        Assert.Equal(100, sut.UserQueue.Count);
+        Assert.Equal(250, sut.RemainingUserQueueCount);
+        Assert.Equal("250 tracks", sut.UserQueueCountText);
+        Assert.Equal(290, sut.TotalPlayQueueCount);
+
+        // Act 2: 予約キューをクリア
+        visibleUserQueue = new List<Track>();
+        remainingUserCount = 0;
+        sut.ClearUserQueueCommand.Execute(null);
+
+        // Assert 2
+        Assert.Empty(sut.UserQueue);
+        Assert.Equal(0, sut.RemainingUserQueueCount);
+        Assert.Equal("0 tracks", sut.UserQueueCountText);
+        Assert.Equal(40, sut.TotalPlayQueueCount);
+        _audioServiceMock.Verify(a => a.ClearUserQueue(), Times.Once);
+    }
+
+    /// <summary>
     /// 100曲超の再生リストを設定した際、表示コレクションが最大100件に保たれ、
     /// TotalPlaybackListCount が実際の残り総曲数を返し、再生進行や削除で末尾へ自動補充＋差分更新されることを検証します。
     /// </summary>

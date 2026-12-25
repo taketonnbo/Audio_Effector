@@ -417,6 +417,8 @@ public sealed class PlayQueueSidePanelTests
 
         public int TotalPlayQueueCount => PlayQueue.Count;
 
+        public int RemainingUserQueueCount => UserQueue.Count;
+
         public int RemainingAlbumQueueCount => AlbumQueueItems.Count;
 
         public string AlbumQueueTitle => "Test Album";
