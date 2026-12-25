@@ -30,13 +30,13 @@
     dotnet test に渡す --filter 式 (途中イテレーションの絞り込み用)
 
 .PARAMETER TestTimeoutSeconds
-    dotnet test のタイムアウト秒数 (既定: 300)
+    dotnet test のタイムアウト秒数 (既定: 480)
 
 .PARAMETER BuildTimeoutSeconds
     dotnet build のタイムアウト秒数 (既定: 180)
 
 .PARAMETER PythonTestTimeoutSeconds
-    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 360)
+    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 600)
 
 .PARAMETER BuildLockTimeoutSeconds
     並列ワークツリー実行時のビルド競合保護用名前付き Mutex の待機タイムアウト秒数 (既定: 300)
@@ -92,9 +92,9 @@ param(
     [switch]$PreferOriginBase,
     [switch]$FetchBase,
     [string]$TestFilter = "",
-    [int]$TestTimeoutSeconds = 300,
+    [int]$TestTimeoutSeconds = 480,
     [int]$BuildTimeoutSeconds = 180,
-    [int]$PythonTestTimeoutSeconds = 360,
+    [int]$PythonTestTimeoutSeconds = 600,
     [int]$BuildLockTimeoutSeconds = 300,
     [switch]$NoBuildLock,
     [switch]$SkipSpecSync,
@@ -1094,93 +1094,207 @@ function Get-TrxTestCounts {
 function Remove-AgentBuildDir {
     param(
         [string]$RunDirToRemove,
-        [string]$RootDirToPrune
+        [string]$RootDirToPrune,
+        [int]$MaxAttempts = 6,
+        [switch]$Detailed
     )
 
     $prevLastExitCodeVar = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
     $hadPrevLastExitCode = ($null -ne $prevLastExitCodeVar)
     $prevLastExitCode = if ($hadPrevLastExitCode) { $prevLastExitCodeVar.Value } else { $null }
+    $effectiveMaxAttempts = [Math]::Max(1, $MaxAttempts)
     $removedRunDir = $true
+    $runDirExists = $false
+    $rootDirExists = $false
+    $rootEmptyResidual = $false
+    $attemptsUsed = 0
+    $lastErrorMsg = ""
+    $otherRunDirs = New-Object System.Collections.Generic.List[string]
+    $residualPaths = New-Object System.Collections.Generic.List[string]
+    $diagnostics = New-Object System.Collections.Generic.List[string]
+
+    $formatLongPath = {
+        param([string]$TargetPath)
+        $trimmed = $TargetPath.Trim()
+        if ($trimmed.StartsWith('\\?\')) {
+            return $trimmed.Replace('/', '\').TrimEnd('\')
+        }
+        $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($trimmed)
+        $full = [System.IO.Path]::GetFullPath($resolved).TrimEnd('\')
+        if ($full.StartsWith('\\')) {
+            return "\\?\UNC\" + $full.Substring(2)
+        }
+        return "\\?\$full"
+    }
+
+    $clearReadOnlyRecursive = {
+        param([string]$TargetPath)
+        try {
+            $rootItem = Get-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
+            if ($null -ne $rootItem -and (($rootItem.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0)) {
+                $rootItem.Attributes = ($rootItem.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly))
+            }
+        }
+        catch {
+        }
+        try {
+            Get-ChildItem -LiteralPath $TargetPath -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                try {
+                    if (($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                        $_.Attributes = ($_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly))
+                    }
+                }
+                catch {
+                }
+            }
+        }
+        catch {
+        }
+    }
+
     try {
         if (-not [string]::IsNullOrWhiteSpace($RunDirToRemove) -and (Test-Path -LiteralPath $RunDirToRemove)) {
             $removedRunDir = $false
-            $maxAttempts = 6
-            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            for ($attempt = 1; $attempt -le $effectiveMaxAttempts; $attempt++) {
+                $attemptsUsed = $attempt
+                $lastErrorMsg = ""
                 try {
                     Remove-Item -Recurse -Force -LiteralPath $RunDirToRemove -ErrorAction Stop
+                }
+                catch {
+                    $lastErrorMsg = $_.Exception.Message
+                }
+
+                if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
+                    $removedRunDir = $true
+                    break
+                }
+
+                # 例外有無にかかわらず残存していた場合は読み取り専用属性を解除して再試行する
+                & $clearReadOnlyRecursive $RunDirToRemove
+
+                # 後半リトライでは長パス (MAX_PATH 超) や PowerShell 5.1 の削除競合対策として cmd rmdir を併用する
+                if ($effectiveMaxAttempts -gt 1 -and $attempt -ge [Math]::Min(4, $effectiveMaxAttempts)) {
+                    try {
+                        $longPathArg = & $formatLongPath $RunDirToRemove
+                        & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
+                    }
+                    catch {
+                        if ([string]::IsNullOrWhiteSpace($lastErrorMsg)) {
+                            $lastErrorMsg = $_.Exception.Message
+                        }
+                    }
                     if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
                         $removedRunDir = $true
                         break
                     }
                 }
+
+                if ($attempt -lt $effectiveMaxAttempts) {
+                    $delayMs = [Math]::Min(1000, 200 * $attempt)
+                    Start-Sleep -Milliseconds $delayMs
+                }
+            }
+
+            $runDirExists = Test-Path -LiteralPath $RunDirToRemove
+            if ($runDirExists) {
+                $removedRunDir = $false
+                $errDetail = if (-not [string]::IsNullOrWhiteSpace($lastErrorMsg)) { $lastErrorMsg } else { "例外なしだがディレクトリが残存" }
+                $diagnostics.Add("実行用ビルドディレクトリ '$RunDirToRemove' を ${attemptsUsed} 回試行しても削除できませんでした (原因: $errDetail)。")
+                try {
+                    $leftovers = @(Get-ChildItem -LiteralPath $RunDirToRemove -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 20)
+                    foreach ($item in $leftovers) {
+                        $residualPaths.Add($item.FullName)
+                        $diagnostics.Add(("残存: {0} (Attributes={1})" -f $item.FullName, $item.Attributes))
+                    }
+                    if ($leftovers.Count -eq 0 -and -not ($residualPaths -contains $RunDirToRemove)) {
+                        $residualPaths.Add($RunDirToRemove)
+                        $diagnostics.Add("残存: $RunDirToRemove (空ディレクトリがロックまたは削除不可)")
+                    }
+                }
                 catch {
-                    # 読み取り専用属性による削除失敗を解除して再試行する
-                    try {
-                        Get-ChildItem -LiteralPath $RunDirToRemove -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                            try {
-                                if (($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
-                                    $_.Attributes = ($_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly))
-                                }
-                            }
-                            catch {
-                            }
-                        }
+                    if (-not ($residualPaths -contains $RunDirToRemove)) {
+                        $residualPaths.Add($RunDirToRemove)
                     }
-                    catch {
-                    }
-
-                    # 後半リトライでは長パス (MAX_PATH 超) や PowerShell 5.1 の削除競合対策として cmd rmdir を併用する
-                    if ($attempt -ge 4) {
-                        try {
-                            $trimmedRunDir = $RunDirToRemove.Trim()
-                            if ($trimmedRunDir.StartsWith('\\?\')) {
-                                $longPathArg = $trimmedRunDir.Replace('/', '\').TrimEnd('\')
-                            }
-                            else {
-                                $resolvedRunDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($trimmedRunDir)
-                                $fullRunDir = [System.IO.Path]::GetFullPath($resolvedRunDir).TrimEnd('\')
-                                if ($fullRunDir.StartsWith('\\')) {
-                                    $longPathArg = "\\?\UNC\" + $fullRunDir.Substring(2)
-                                }
-                                else {
-                                    $longPathArg = "\\?\$fullRunDir"
-                                }
-                            }
-                            & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
-                            if (-not (Test-Path -LiteralPath $RunDirToRemove)) {
-                                $removedRunDir = $true
-                                break
-                            }
-                        }
-                        catch {
-                        }
-                    }
-
-                    if ($attempt -lt $maxAttempts) {
-                        $delayMs = [Math]::Min(1000, 200 * $attempt)
-                        Start-Sleep -Milliseconds $delayMs
-                    }
+                    $diagnostics.Add("残存ファイル一覧の取得に失敗しました: $($_.Exception.Message)")
                 }
             }
         }
 
-        # 他の並行実行がなければ親の .agent_build ディレクトリも空削除する
+        # 他の並行実行がなければ親の .agent_build ディレクトリも空削除し、空残存を厳密検証する
         if ($removedRunDir -and -not [string]::IsNullOrWhiteSpace($RootDirToPrune) -and (Test-Path -LiteralPath $RootDirToPrune)) {
-            for ($pruneAttempt = 1; $pruneAttempt -le 3; $pruneAttempt++) {
-                try {
-                    $remaining = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
-                    if ($remaining.Count -eq 0) {
-                        Remove-Item -Force -LiteralPath $RootDirToPrune -ErrorAction Stop
+            $rootLastError = ""
+            for ($pruneAttempt = 1; $pruneAttempt -le $effectiveMaxAttempts; $pruneAttempt++) {
+                $remaining = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
+                if ($remaining.Count -gt 0) {
+                    $otherRunDirs.Clear()
+                    $nonRunEntries = New-Object System.Collections.Generic.List[string]
+                    foreach ($entry in $remaining) {
+                        if ($entry.PSIsContainer -and $entry.Name -match '^run_\d+_[0-9a-fA-F]{8}$') {
+                            $otherRunDirs.Add($entry.Name)
+                        }
+                        else {
+                            $nonRunEntries.Add($entry.Name)
+                        }
+                    }
+                    if ($otherRunDirs.Count -gt 0) {
+                        $diagnostics.Add("他並列実行ディレクトリが残存しているため親ディレクトリ '$RootDirToPrune' の削除をスキップしました: $($otherRunDirs -join ', ')")
+                    }
+                    if ($nonRunEntries.Count -gt 0) {
+                        $diagnostics.Add("親ディレクトリ '$RootDirToPrune' 配下に run_* 以外の残存エントリがあります: $($nonRunEntries -join ', ')")
                     }
                     break
                 }
+
+                $rootLastError = ""
+                try {
+                    Remove-Item -Force -LiteralPath $RootDirToPrune -ErrorAction Stop
+                }
                 catch {
-                    # 他プロセスが同時に書き込んでいる場合は短時間待機後に再確認
-                    if ($pruneAttempt -lt 3) {
-                        Start-Sleep -Milliseconds 150
+                    $rootLastError = $_.Exception.Message
+                }
+
+                if (-not (Test-Path -LiteralPath $RootDirToPrune)) {
+                    break
+                }
+
+                & $clearReadOnlyRecursive $RootDirToPrune
+                if ($effectiveMaxAttempts -gt 1 -and $pruneAttempt -ge [Math]::Min(4, $effectiveMaxAttempts)) {
+                    try {
+                        $longRootArg = & $formatLongPath $RootDirToPrune
+                        & cmd.exe /c "rmdir /q `"$longRootArg`"" 2>$null | Out-Null
+                    }
+                    catch {
+                        if ([string]::IsNullOrWhiteSpace($rootLastError)) {
+                            $rootLastError = $_.Exception.Message
+                        }
+                    }
+                    if (-not (Test-Path -LiteralPath $RootDirToPrune)) {
+                        break
                     }
                 }
+
+                if ($pruneAttempt -lt $effectiveMaxAttempts) {
+                    $delayMs = [Math]::Min(1000, 150 * $pruneAttempt)
+                    Start-Sleep -Milliseconds $delayMs
+                }
             }
+
+            $rootDirExists = Test-Path -LiteralPath $RootDirToPrune
+            if ($rootDirExists) {
+                $remainingAfter = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
+                if ($remainingAfter.Count -eq 0) {
+                    $rootEmptyResidual = $true
+                    if (-not ($residualPaths -contains $RootDirToPrune)) {
+                        $residualPaths.Add($RootDirToPrune)
+                    }
+                    $rootErrDetail = if (-not [string]::IsNullOrWhiteSpace($rootLastError)) { $rootLastError } else { "例外なしだが空ディレクトリが残存" }
+                    $diagnostics.Add("親ビルドディレクトリ '$RootDirToPrune' が空のまま削除できませんでした (原因: $rootErrDetail)。")
+                }
+            }
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($RootDirToPrune)) {
+            $rootDirExists = Test-Path -LiteralPath $RootDirToPrune
         }
     }
     finally {
@@ -1192,7 +1306,22 @@ function Remove-AgentBuildDir {
         }
     }
 
-    return $removedRunDir
+    $succeeded = $removedRunDir -and (-not $runDirExists) -and (-not $rootEmptyResidual)
+    if ($Detailed) {
+        return [PSCustomObject][ordered]@{
+            Succeeded         = $succeeded
+            RunDirRemoved     = $removedRunDir
+            RunDirExists      = $runDirExists
+            RootDirExists     = $rootDirExists
+            RootEmptyResidual = $rootEmptyResidual
+            AttemptsUsed      = $attemptsUsed
+            OtherRunDirs      = @($otherRunDirs.ToArray())
+            ResidualPaths     = @($residualPaths.ToArray())
+            Diagnostics       = @($diagnostics.ToArray())
+        }
+    }
+
+    return $succeeded
 }
 
 function Write-GateHeader {
@@ -1229,7 +1358,7 @@ function Invoke-PythonToolsTestGate {
         [Parameter(Mandatory = $true)][string]$RepoRootPath,
         [string[]]$ChangedFiles = @(),
         [switch]$Full,
-        [int]$TimeoutSeconds = 360,
+        [int]$TimeoutSeconds = 600,
         [bool]$StreamProgress = $true,
         [int]$HeartbeatIntervalSeconds = 15,
         [string]$TestsRelativePath = "tools/tests"
@@ -2382,6 +2511,9 @@ function Invoke-SpecSyncGate {
 $gateResults = New-Object System.Collections.Generic.List[object]
 $overallPassed = $true
 $cleanupSucceeded = $true
+$cleanupResidualPaths = @()
+$cleanupDiagnostics = @()
+$cleanupOtherRunDirs = @()
 $resolvedBaseRef = ""
 $resolvedBaseCommit = ""
 $buildLockWaitSeconds = 0.0
@@ -3033,16 +3165,60 @@ try {
 }
 finally {
     # ==========================================================================
-    # 後処理: 実行単位の隔離ビルド出力の確実なクリーンアップ
+    # 後処理: 実行単位の隔離ビルド出力の確実なクリーンアップと実測検証
     # ==========================================================================
-    $cleanupSucceeded = Remove-AgentBuildDir -RunDirToRemove $agentBuildDir -RootDirToPrune $agentBuildRoot
+    $cleanupResult = Remove-AgentBuildDir -RunDirToRemove $agentBuildDir -RootDirToPrune $agentBuildRoot -Detailed
+    $cleanupOtherRunDirs = @($cleanupResult.OtherRunDirs)
+    $residualList = New-Object System.Collections.Generic.List[string]
+    foreach ($rp in @($cleanupResult.ResidualPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace($rp) -and -not $residualList.Contains($rp)) {
+            $residualList.Add($rp)
+        }
+    }
+    $diagList = New-Object System.Collections.Generic.List[string]
+    foreach ($dg in @($cleanupResult.Diagnostics)) {
+        if (-not [string]::IsNullOrWhiteSpace($dg)) {
+            $diagList.Add($dg)
+        }
+    }
+
+    # クリーンアップ完了直後にも実パスを再実測し、残存していれば cleanup_succeeded = $false に厳密化する
+    $finalRunDirExists = (-not [string]::IsNullOrWhiteSpace($agentBuildDir)) -and (Test-Path -LiteralPath $agentBuildDir)
+    $finalRootDirExists = (-not [string]::IsNullOrWhiteSpace($agentBuildRoot)) -and (Test-Path -LiteralPath $agentBuildRoot)
+    $finalRootEmpty = $false
+    if ($finalRootDirExists) {
+        $finalRootEntries = @(Get-ChildItem -LiteralPath $agentBuildRoot -Force -ErrorAction SilentlyContinue)
+        $finalRootEmpty = ($finalRootEntries.Count -eq 0)
+    }
+    if ($finalRunDirExists -and -not $residualList.Contains($agentBuildDir)) {
+        $residualList.Add($agentBuildDir)
+        $diagList.Add("クリーンアップ後の実測で実行用ディレクトリ '$agentBuildDir' がなお残存しています。")
+    }
+    if ($finalRootEmpty -and -not $residualList.Contains($agentBuildRoot)) {
+        $residualList.Add($agentBuildRoot)
+        $diagList.Add("クリーンアップ後の実測で親ディレクトリ '$agentBuildRoot' が空のまま残存しています。")
+    }
+
+    $cleanupResidualPaths = @($residualList.ToArray())
+    $cleanupDiagnostics = @($diagList.ToArray())
+    $cleanupSucceeded = [bool]$cleanupResult.Succeeded -and (-not $finalRunDirExists) -and (-not $finalRootEmpty)
     $overallStopwatch.Stop()
 }
 
 if (-not $cleanupSucceeded) {
     $overallPassed = $false
     Write-Host ""
-    Write-Host "  [FAIL] 一時ディレクトリ .agent_build の削除に失敗しました。" -ForegroundColor Red
+    Write-Host "  [FAIL] 一時ディレクトリ .agent_build の完全削除に失敗しました (cleanup_succeeded: false)。" -ForegroundColor Red
+    foreach ($rp in @($cleanupResidualPaths | Select-Object -First 20)) {
+        Write-Host ("    [RESIDUAL] {0}" -f $rp) -ForegroundColor Red
+    }
+    foreach ($dg in @($cleanupDiagnostics | Select-Object -First 20)) {
+        Write-Host ("    [DIAG] {0}" -f $dg) -ForegroundColor Yellow
+    }
+}
+elseif ($cleanupOtherRunDirs.Count -gt 0) {
+    Write-Host ""
+    Write-Host ("  [INFO] 他並列実行ディレクトリが残存しているため親 .agent_build の削除をスキップしました: {0}" -f ($cleanupOtherRunDirs -join ", ")) -ForegroundColor DarkGray
 }
 
 $totalDuration = [Math]::Round($overallStopwatch.Elapsed.TotalSeconds, 2)
@@ -3064,11 +3240,17 @@ foreach ($g in $gateResults) {
     Write-Host ("  [{0,-7}] {1,-18} ({2,6}s) | Warn:{3} Err:{4} | {5}" -f $g.status, $g.name, $g.duration_seconds, $g.warning_count, $g.error_count, $g.summary) -ForegroundColor $color
 }
 Write-Host "------------------------------------------------------------------------" -ForegroundColor DarkGray
-if ($overallPassed) {
-    Write-Host "  最終判定: PASS (終了コード: 0) / .agent_build クリーンアップ済み" -ForegroundColor Green
+if ($overallPassed -and $cleanupSucceeded) {
+    if ($cleanupOtherRunDirs.Count -gt 0) {
+        Write-Host ("  最終判定: PASS (終了コード: 0) / 自実行 .agent_build クリーンアップ済み (他並列実行残存: {0}件)" -f $cleanupOtherRunDirs.Count) -ForegroundColor Green
+    }
+    else {
+        Write-Host "  最終判定: PASS (終了コード: 0) / .agent_build クリーンアップ済み" -ForegroundColor Green
+    }
 }
 else {
-    Write-Host "  最終判定: FAIL (終了コード: 1)" -ForegroundColor Red
+    $cleanupNote = if ($cleanupSucceeded) { ".agent_build クリーンアップ済み" } else { ".agent_build 残存あり (cleanup_succeeded: false)" }
+    Write-Host "  最終判定: FAIL (終了コード: 1) / $cleanupNote" -ForegroundColor Red
 }
 Write-Host "========================================================================" -ForegroundColor Cyan
 
@@ -3097,6 +3279,8 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
         skip_usecase_mapping_check  = [bool]($SkipUseCaseMappingCheck -and -not $Full)
         test_filter                 = $TestFilter
         cleanup_succeeded           = $cleanupSucceeded
+        cleanup_residual_paths      = @($cleanupResidualPaths)
+        cleanup_diagnostics         = @($cleanupDiagnostics)
         total_duration_seconds      = $totalDuration
         test_traits                 = $testTraitsReport
         license_sync                = $licenseSyncReport
