@@ -896,16 +896,20 @@ public sealed class TitleBarViewTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var vm = new FakeTitleBarDataContext();
-            var sut = new TitleBarView { DataContext = vm };
+            var sut = new TitleBarView { DataContext = vm, Width = 998 };
+            // 1024x768 等の低解像度 CI 環境における Win32 WM_GETMINMAXINFO の Window 幅クランプおよび
+            // ResizeMode.CanResize の非クライアント境界幅(14px)の影響を受けず、TitleBarView 実幅を厳密に再現する
+            var layoutHost = new Canvas();
+            layoutHost.Children.Add(sut);
             var hostWindow = new Window
             {
-                Width = 998,
+                Width = 800,
                 Height = 120,
                 ShowInTaskbar = false,
                 WindowStyle = WindowStyle.None,
                 Left = -20000,
                 Top = -20000,
-                Content = sut
+                Content = layoutHost
             };
             hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
 
@@ -925,6 +929,7 @@ public sealed class TitleBarViewTests
                 var rightZone = Assert.IsType<StackPanel>(sut.FindName("RightZonePanel"));
 
                 // Assert 1: 1000px 既定幅（MainWindow 枠線 2px 考慮の 998px・Light テーマ）
+                Assert.Equal(998.0, sut.ActualWidth, precision: 1);
                 Assert.Equal("グローバル検索・コマンドパレット (Ctrl+K / Ctrl+Shift+P)", triggerButton.ToolTip as string);
                 Assert.Equal(
                     "グローバル検索とコマンドパレットを開く",
@@ -942,6 +947,7 @@ public sealed class TitleBarViewTests
                 hostWindow.UpdateLayout();
 
                 // Assert 2
+                Assert.Equal(998.0, sut.ActualWidth, precision: 1);
                 Assert.Equal(Visibility.Collapsed, fullPrompt.Visibility);
                 Assert.Equal(Visibility.Visible, compactPrompt.Visibility);
                 AssertCommandCenterFitsWithinBounds(sut, commandCenterHost, triggerButton, shortcutBadge, shortcutText, rightZone, "998px+Pin(Light)");
@@ -950,12 +956,13 @@ public sealed class TitleBarViewTests
                 vm.IsAlwaysOnTop = false;
                 hostWindow.Resources.MergedDictionaries.Clear();
                 hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
-                hostWindow.Width = 1240;
+                sut.Width = 1240;
                 hostWindow.UpdateLayout();
                 WpfStaTestHelper.FlushDispatcher();
                 hostWindow.UpdateLayout();
 
                 // Assert 3: フル表示へ自動復帰し、Ctrl+K バッジが完全に収まること
+                Assert.Equal(1240.0, sut.ActualWidth, precision: 1);
                 Assert.Equal(Visibility.Visible, fullPrompt.Visibility);
                 Assert.Equal(Visibility.Collapsed, compactPrompt.Visibility);
                 AssertCommandCenterFitsWithinBounds(sut, commandCenterHost, triggerButton, shortcutBadge, shortcutText, rightZone, "1240px(Dark)");

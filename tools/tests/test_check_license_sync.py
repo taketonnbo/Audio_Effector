@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,21 @@ def _sample_notices(entries: list[tuple[str, str]]) -> str:
 class CheckLicenseSyncUnitTests(unittest.TestCase):
     """check_license_sync.py の整合検証・差分トリガー・リスク検知・CLI 出力テスト。"""
 
+    _tpl_tmp: tempfile.TemporaryDirectory[str]
+    _tpl_git_repo: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_lic_tpl_")
+        cls.addClassCleanup(tpl_tmp.cleanup)
+        cls._tpl_tmp = tpl_tmp
+        tpl_repo = Path(tpl_tmp.name) / "git_tpl"
+        tpl_repo.mkdir(parents=True, exist_ok=True)
+        _run_git(["init", "-b", "develop"], cwd=tpl_repo)
+        _run_git(["config", "user.name", "Test User"], cwd=tpl_repo)
+        _run_git(["config", "user.email", "test@example.com"], cwd=tpl_repo)
+        cls._tpl_git_repo = tpl_repo
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_lic_test_")
         self.repo = Path(self._tmp.name)
@@ -83,10 +99,8 @@ class CheckLicenseSyncUnitTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def _init_git_repo(self) -> None:
-        _run_git(["init"], cwd=self.repo)
-        _run_git(["config", "user.name", "Test User"], cwd=self.repo)
-        _run_git(["config", "user.email", "test@example.com"], cwd=self.repo)
-        _run_git(["checkout", "-b", "develop"], cwd=self.repo)
+        # 毎回 git init / config / checkout を 4 回起動する代わりにテンプレート .git を複製して高速化する
+        shutil.copytree(self._tpl_git_repo / ".git", self.repo / ".git")
 
     def _run_cli(self, argv: list[str]) -> tuple[int, str]:
         buf = io.StringIO()
