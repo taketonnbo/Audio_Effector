@@ -1110,6 +1110,7 @@ function Remove-AgentBuildDir {
     $attemptsUsed = 0
     $lastErrorMsg = ""
     $otherRunDirs = New-Object System.Collections.Generic.List[string]
+    $nonRunEntries = New-Object System.Collections.Generic.List[string]
     $residualPaths = New-Object System.Collections.Generic.List[string]
     $diagnostics = New-Object System.Collections.Generic.List[string]
 
@@ -1127,7 +1128,7 @@ function Remove-AgentBuildDir {
         return "\\?\$full"
     }
 
-    $clearReadOnlyRecursive = {
+    $clearReadOnlySingle = {
         param([string]$TargetPath)
         try {
             $rootItem = Get-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
@@ -1137,6 +1138,11 @@ function Remove-AgentBuildDir {
         }
         catch {
         }
+    }
+
+    $clearReadOnlyRecursive = {
+        param([string]$TargetPath)
+        & $clearReadOnlySingle $TargetPath
         try {
             Get-ChildItem -LiteralPath $TargetPath -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
                 try {
@@ -1177,7 +1183,14 @@ function Remove-AgentBuildDir {
                 if ($effectiveMaxAttempts -gt 1 -and $attempt -ge [Math]::Min(4, $effectiveMaxAttempts)) {
                     try {
                         $longPathArg = & $formatLongPath $RunDirToRemove
-                        & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
+                        if ($longPathArg.Contains('%')) {
+                            if ([string]::IsNullOrWhiteSpace($lastErrorMsg)) {
+                                $lastErrorMsg = "パスに '%' が含まれるため cmd.exe rmdir フォールバックをスキップしました"
+                            }
+                        }
+                        else {
+                            & cmd.exe /c "rmdir /s /q `"$longPathArg`"" 2>$null | Out-Null
+                        }
                     }
                     catch {
                         if ([string]::IsNullOrWhiteSpace($lastErrorMsg)) {
@@ -1228,7 +1241,7 @@ function Remove-AgentBuildDir {
                 $remaining = @(Get-ChildItem -LiteralPath $RootDirToPrune -Force -ErrorAction SilentlyContinue)
                 if ($remaining.Count -gt 0) {
                     $otherRunDirs.Clear()
-                    $nonRunEntries = New-Object System.Collections.Generic.List[string]
+                    $nonRunEntries.Clear()
                     foreach ($entry in $remaining) {
                         if ($entry.PSIsContainer -and $entry.Name -match '^run_\d+_[0-9a-fA-F]{8}$') {
                             $otherRunDirs.Add($entry.Name)
@@ -1241,14 +1254,16 @@ function Remove-AgentBuildDir {
                         $diagnostics.Add("他並列実行ディレクトリが残存しているため親ディレクトリ '$RootDirToPrune' の削除をスキップしました: $($otherRunDirs -join ', ')")
                     }
                     if ($nonRunEntries.Count -gt 0) {
-                        $diagnostics.Add("親ディレクトリ '$RootDirToPrune' 配下に run_* 以外の残存エントリがあります: $($nonRunEntries -join ', ')")
+                        $diagnostics.Add("親ディレクトリ '$RootDirToPrune' 配下に run_* 以外の残存エントリがあります (誤削除防止のため保持): $($nonRunEntries -join ', ')")
                     }
                     break
                 }
 
                 $rootLastError = ""
                 try {
-                    Remove-Item -Force -LiteralPath $RootDirToPrune -ErrorAction Stop
+                    # TOCTOU で他並列実行がサブディレクトリを作成した際に確認プロンプトや誤削除を起こさないよう非再帰削除を優先する
+                    $resolvedRootDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RootDirToPrune)
+                    [System.IO.Directory]::Delete($resolvedRootDir, $false)
                 }
                 catch {
                     $rootLastError = $_.Exception.Message
@@ -1258,11 +1273,19 @@ function Remove-AgentBuildDir {
                     break
                 }
 
-                & $clearReadOnlyRecursive $RootDirToPrune
+                # TOCTOU 時に他並列実行ディレクトリの属性へ触れないよう親ディレクトリ自身のみ非再帰で解除する
+                & $clearReadOnlySingle $RootDirToPrune
                 if ($effectiveMaxAttempts -gt 1 -and $pruneAttempt -ge [Math]::Min(4, $effectiveMaxAttempts)) {
                     try {
                         $longRootArg = & $formatLongPath $RootDirToPrune
-                        & cmd.exe /c "rmdir /q `"$longRootArg`"" 2>$null | Out-Null
+                        if ($longRootArg.Contains('%')) {
+                            if ([string]::IsNullOrWhiteSpace($rootLastError)) {
+                                $rootLastError = "パスに '%' が含まれるため cmd.exe rmdir フォールバックをスキップしました"
+                            }
+                        }
+                        else {
+                            & cmd.exe /c "rmdir /q `"$longRootArg`"" 2>$null | Out-Null
+                        }
                     }
                     catch {
                         if ([string]::IsNullOrWhiteSpace($rootLastError)) {
@@ -1316,6 +1339,7 @@ function Remove-AgentBuildDir {
             RootEmptyResidual = $rootEmptyResidual
             AttemptsUsed      = $attemptsUsed
             OtherRunDirs      = @($otherRunDirs.ToArray())
+            NonRunEntries     = @($nonRunEntries.ToArray())
             ResidualPaths     = @($residualPaths.ToArray())
             Diagnostics       = @($diagnostics.ToArray())
         }
@@ -2514,6 +2538,7 @@ $cleanupSucceeded = $true
 $cleanupResidualPaths = @()
 $cleanupDiagnostics = @()
 $cleanupOtherRunDirs = @()
+$cleanupNonRunEntries = @()
 $resolvedBaseRef = ""
 $resolvedBaseCommit = ""
 $buildLockWaitSeconds = 0.0
@@ -3169,6 +3194,7 @@ finally {
     # ==========================================================================
     $cleanupResult = Remove-AgentBuildDir -RunDirToRemove $agentBuildDir -RootDirToPrune $agentBuildRoot -Detailed
     $cleanupOtherRunDirs = @($cleanupResult.OtherRunDirs)
+    $cleanupNonRunEntries = @($cleanupResult.NonRunEntries)
     $residualList = New-Object System.Collections.Generic.List[string]
     foreach ($rp in @($cleanupResult.ResidualPaths)) {
         if (-not [string]::IsNullOrWhiteSpace($rp) -and -not $residualList.Contains($rp)) {
@@ -3216,9 +3242,14 @@ if (-not $cleanupSucceeded) {
         Write-Host ("    [DIAG] {0}" -f $dg) -ForegroundColor Yellow
     }
 }
-elseif ($cleanupOtherRunDirs.Count -gt 0) {
+elseif ($cleanupOtherRunDirs.Count -gt 0 -or $cleanupNonRunEntries.Count -gt 0) {
     Write-Host ""
-    Write-Host ("  [INFO] 他並列実行ディレクトリが残存しているため親 .agent_build の削除をスキップしました: {0}" -f ($cleanupOtherRunDirs -join ", ")) -ForegroundColor DarkGray
+    if ($cleanupOtherRunDirs.Count -gt 0) {
+        Write-Host ("  [INFO] 他並列実行ディレクトリが残存しているため親 .agent_build の削除をスキップしました: {0}" -f ($cleanupOtherRunDirs -join ", ")) -ForegroundColor DarkGray
+    }
+    if ($cleanupNonRunEntries.Count -gt 0) {
+        Write-Host ("  [WARN] 親 .agent_build 配下に run_* 以外の残存エントリがあります (誤削除防止のため保持): {0}" -f ($cleanupNonRunEntries -join ", ")) -ForegroundColor Yellow
+    }
 }
 
 $totalDuration = [Math]::Round($overallStopwatch.Elapsed.TotalSeconds, 2)
@@ -3241,15 +3272,39 @@ foreach ($g in $gateResults) {
 }
 Write-Host "------------------------------------------------------------------------" -ForegroundColor DarkGray
 if ($overallPassed -and $cleanupSucceeded) {
+    $keepNotes = New-Object System.Collections.Generic.List[string]
     if ($cleanupOtherRunDirs.Count -gt 0) {
-        Write-Host ("  最終判定: PASS (終了コード: 0) / 自実行 .agent_build クリーンアップ済み (他並列実行残存: {0}件)" -f $cleanupOtherRunDirs.Count) -ForegroundColor Green
+        $keepNotes.Add(("他並列実行残存: {0}件" -f $cleanupOtherRunDirs.Count))
+    }
+    if ($cleanupNonRunEntries.Count -gt 0) {
+        $keepNotes.Add(("run_* 以外の残存: {0}件" -f $cleanupNonRunEntries.Count))
+    }
+    if ($keepNotes.Count -gt 0) {
+        Write-Host ("  最終判定: PASS (終了コード: 0) / 自実行 .agent_build クリーンアップ済み ({0})" -f ($keepNotes -join ", ")) -ForegroundColor Green
     }
     else {
         Write-Host "  最終判定: PASS (終了コード: 0) / .agent_build クリーンアップ済み" -ForegroundColor Green
     }
 }
 else {
-    $cleanupNote = if ($cleanupSucceeded) { ".agent_build クリーンアップ済み" } else { ".agent_build 残存あり (cleanup_succeeded: false)" }
+    $cleanupNote = if ($cleanupSucceeded) {
+        $keepNotes = New-Object System.Collections.Generic.List[string]
+        if ($cleanupOtherRunDirs.Count -gt 0) {
+            $keepNotes.Add(("他並列実行残存: {0}件" -f $cleanupOtherRunDirs.Count))
+        }
+        if ($cleanupNonRunEntries.Count -gt 0) {
+            $keepNotes.Add(("run_* 以外の残存: {0}件" -f $cleanupNonRunEntries.Count))
+        }
+        if ($keepNotes.Count -gt 0) {
+            "自実行 .agent_build クリーンアップ済み ({0})" -f ($keepNotes -join ", ")
+        }
+        else {
+            ".agent_build クリーンアップ済み"
+        }
+    }
+    else {
+        ".agent_build 残存あり (cleanup_succeeded: false)"
+    }
     Write-Host "  最終判定: FAIL (終了コード: 1) / $cleanupNote" -ForegroundColor Red
 }
 Write-Host "========================================================================" -ForegroundColor Cyan
