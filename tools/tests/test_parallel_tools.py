@@ -30,9 +30,13 @@ _MODULE_TPL_REPO: Path | None = None
 def setUpModule() -> None:
     """テストクラス間で常駐 PowerShell セッションとテンプレート Git リポジトリを 1 回だけ構築・共有する。"""
     global _SHARED_PS_SESSION, _MODULE_TPL_TMP, _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO
-    _SHARED_PS_SESSION = PowerShellSession()
-    _MODULE_TPL_TMP = tempfile.TemporaryDirectory(prefix="ae_pt_tpl_")
-    _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO = _create_sandbox_repo(Path(_MODULE_TPL_TMP.name))
+    try:
+        _SHARED_PS_SESSION = PowerShellSession()
+        _MODULE_TPL_TMP = tempfile.TemporaryDirectory(prefix="ae_pt_tpl_")
+        _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO = _create_sandbox_repo(Path(_MODULE_TPL_TMP.name))
+    except Exception:
+        tearDownModule()
+        raise
 
 
 def tearDownModule() -> None:

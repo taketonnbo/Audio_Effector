@@ -2129,6 +2129,12 @@ $ecAfterRemove = $global:LASTEXITCODE
         other_file.parent.mkdir(parents=True, exist_ok=True)
         other_file.write_text("other", encoding="utf-8")
 
+        # Case 1b: 親 .agent_build/ に run_* 以外の残存 (bin/) のみある場合、NonRunEntries に記録して誤削除しないこと
+        build_root_nonrun = self.base_dir / "nonrun_cleanup" / ".agent_build"
+        nonrun_bin = build_root_nonrun / "bin"
+        nonrun_bin.mkdir(parents=True, exist_ok=True)
+        (nonrun_bin / "manual.dll").write_text("manual", encoding="utf-8")
+
         # Case 2: 別プロセスがファイルハンドルを保持して削除不能な場合、
         # リトライ後に Succeeded=False・ResidualPaths・Diagnostics を返し、非 Detailed も false を返すこと
         build_root_locked = self.base_dir / "locked_cleanup" / ".agent_build"
@@ -2138,23 +2144,29 @@ $ecAfterRemove = $global:LASTEXITCODE
         locked_file.write_text("locked", encoding="utf-8")
         ready_flag = self.base_dir / "file_lock_ready.flag"
         lock_code = (
-            "import pathlib, time; "
-            f"f = open(r'{locked_file}', 'r+b'); "
-            f"pathlib.Path(r'{ready_flag}').write_text('ready', encoding='utf-8'); "
-            "time.sleep(30)"
+            "import pathlib, sys; "
+            "f = open(sys.argv[1], 'r+b'); "
+            "pathlib.Path(sys.argv[2]).write_text('ready', encoding='utf-8'); "
+            "sys.stdin.read(); "
+            "f.close()"
         )
-        lock_proc = subprocess.Popen([sys.executable, "-c", lock_code])
+        lock_proc = subprocess.Popen(
+            [sys.executable, "-c", lock_code, str(locked_file), str(ready_flag)],
+            stdin=subprocess.PIPE,
+        )
         try:
             self.assertTrue(_wait_for_file(ready_flag, timeout_sec=10.0), "ファイルロック保持プロセスの起動に失敗しました。")
 
             ps_script = loader + f"""
 $global:LASTEXITCODE = 0
 $rParallel = Remove-AgentBuildDir -RunDirToRemove '{str(my_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_parallel).replace("'", "''")}' -MaxAttempts 2 -Detailed
+$rNonRun = Remove-AgentBuildDir -RunDirToRemove '' -RootDirToPrune '{str(build_root_nonrun).replace("'", "''")}' -MaxAttempts 2 -Detailed
 $rLockedDetailed = Remove-AgentBuildDir -RunDirToRemove '{str(locked_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_locked).replace("'", "''")}' -MaxAttempts 2 -Detailed
 $rLockedBool = Remove-AgentBuildDir -RunDirToRemove '{str(locked_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_locked).replace("'", "''")}' -MaxAttempts 2
 $ecAfter = $global:LASTEXITCODE
 [PSCustomObject]@{{
     parallel        = $rParallel
+    non_run         = $rNonRun
     locked_detailed = $rLockedDetailed
     locked_bool     = $rLockedBool
     ec_after        = $ecAfter
@@ -2175,6 +2187,13 @@ $ecAfter = $global:LASTEXITCODE
             self.assertFalse(my_run.exists())
             self.assertTrue(other_file.is_file())
 
+            # Assert Case 1b
+            nr_res = payload["non_run"]
+            self.assertTrue(nr_res["Succeeded"])
+            self.assertTrue(nr_res["RootDirExists"])
+            self.assertIn("bin", nr_res["NonRunEntries"])
+            self.assertTrue((nonrun_bin / "manual.dll").is_file())
+
             # Assert Case 2
             l_res = payload["locked_detailed"]
             self.assertFalse(l_res["Succeeded"])
@@ -2186,9 +2205,14 @@ $ecAfter = $global:LASTEXITCODE
             self.assertFalse(payload["locked_bool"])
             self.assertEqual(payload["ec_after"], 0)
         finally:
+            if lock_proc.stdin is not None and not lock_proc.stdin.closed:
+                lock_proc.stdin.close()
             if lock_proc.poll() is None:
-                lock_proc.kill()
-                lock_proc.wait(timeout=10)
+                try:
+                    lock_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    lock_proc.kill()
+                    lock_proc.wait(timeout=10)
 
         # Case 3: ロック解放後に再実行するとリトライ削除が成功しルートディレクトリも消えること
         cleanup_res = _run_ps_command(
@@ -2219,11 +2243,15 @@ $rClean | ConvertTo-Json -Depth 4
         build_root.mkdir(parents=True, exist_ok=True)
         ready_flag = self.base_dir / "cwd_lock_ready.flag"
         holder_code = (
-            "import pathlib, time; "
-            f"pathlib.Path(r'{ready_flag}').write_text('ready', encoding='utf-8'); "
-            "time.sleep(30)"
+            "import pathlib, sys; "
+            "pathlib.Path(sys.argv[1]).write_text('ready', encoding='utf-8'); "
+            "sys.stdin.read()"
         )
-        holder_proc = subprocess.Popen([sys.executable, "-c", holder_code], cwd=str(build_root))
+        holder_proc = subprocess.Popen(
+            [sys.executable, "-c", holder_code, str(ready_flag)],
+            cwd=str(build_root),
+            stdin=subprocess.PIPE,
+        )
         json_out = self.base_dir / "cleanup_fail_report.json"
         try:
             self.assertTrue(_wait_for_file(ready_flag, timeout_sec=10.0), "CWD ロックプロセスの起動に失敗しました。")
@@ -2254,9 +2282,38 @@ $rClean | ConvertTo-Json -Depth 4
             )
             self.assertGreater(len(report["cleanup_diagnostics"]), 0)
         finally:
+            if holder_proc.stdin is not None and not holder_proc.stdin.closed:
+                holder_proc.stdin.close()
             if holder_proc.poll() is None:
-                holder_proc.kill()
-                holder_proc.wait(timeout=10)
+                try:
+                    holder_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    holder_proc.kill()
+                    holder_proc.wait(timeout=10)
+            if build_root.exists():
+                shutil.rmtree(build_root, ignore_errors=True)
+
+        # Act 2: 親 .agent_build/ に run_* 以外の残存 (bin/) のみがある場合、
+        # コンソールへ [WARN] が出力されサマリに「run_* 以外の残存: 1件」が含まれて誤表示されないこと
+        nonrun_bin = build_root / "bin"
+        nonrun_bin.mkdir(parents=True, exist_ok=True)
+        (nonrun_bin / "manual.dll").write_text("manual", encoding="utf-8")
+        json_nonrun = self.base_dir / "cleanup_nonrun_report.json"
+        try:
+            res_nonrun = _run_ps1_file(
+                wt_script,
+                ["-Full", "-TestFilter", "DummyFilter", "-JsonOut", str(json_nonrun)],
+                cwd=wt_dir,
+                timeout=60,
+            )
+            self.assertEqual(res_nonrun.returncode, 1, msg=res_nonrun.stdout + "\n" + res_nonrun.stderr)
+            self.assertIn("[WARN]", res_nonrun.stdout)
+            self.assertIn("run_* 以外の残存", res_nonrun.stdout)
+            self.assertNotIn("/ .agent_build クリーンアップ済み", res_nonrun.stdout)
+            self.assertTrue((nonrun_bin / "manual.dll").is_file())
+            rep_nonrun = json.loads(json_nonrun.read_text(encoding="utf-8"))
+            self.assertTrue(rep_nonrun["cleanup_succeeded"])
+        finally:
             if build_root.exists():
                 shutil.rmtree(build_root, ignore_errors=True)
 
