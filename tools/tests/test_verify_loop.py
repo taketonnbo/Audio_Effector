@@ -337,16 +337,16 @@ if ($null -ne $pyGateFunc -and $null -ne $pyGateFunc.Body.ParamBlock) {{
             "StrictAllUseCaseMapping",
         ):
             self.assertIn(expected, params, msg=f"パラメータ -{expected} が未定義です。")
-        self.assertEqual(params["TestTimeoutSeconds"], "300")
+        self.assertEqual(params["TestTimeoutSeconds"], "480")
         self.assertEqual(params["BuildTimeoutSeconds"], "180")
         self.assertEqual(params["BuildLockTimeoutSeconds"], "300")
-        self.assertEqual(params["PythonTestTimeoutSeconds"], "360")
-        self.assertEqual(data["py_gate_params"].get("TimeoutSeconds"), "360")
+        self.assertEqual(params["PythonTestTimeoutSeconds"], "600")
+        self.assertEqual(data["py_gate_params"].get("TimeoutSeconds"), "600")
 
         # Assert: コメントベースヘルプ (.PARAMETER) の既定値記載が実装値と一致すること
-        self.assertIn(".PARAMETER TestTimeoutSeconds\r\n    dotnet test のタイムアウト秒数 (既定: 300)", decoded)
+        self.assertIn(".PARAMETER TestTimeoutSeconds\r\n    dotnet test のタイムアウト秒数 (既定: 480)", decoded)
         self.assertIn(".PARAMETER BuildTimeoutSeconds\r\n    dotnet build のタイムアウト秒数 (既定: 180)", decoded)
-        self.assertIn(".PARAMETER PythonTestTimeoutSeconds\r\n    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 360)", decoded)
+        self.assertIn(".PARAMETER PythonTestTimeoutSeconds\r\n    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 600)", decoded)
 
     def test_比較ベース解決が通常リポジトリとワークツリーおよびフォールバックで正しく動作すること(self) -> None:
         # Arrange
@@ -928,8 +928,8 @@ $global:LASTEXITCODE = 0
         # Assert 1: 既定タイムアウト値
         params = summary["params"]
         self.assertEqual(params["BuildTimeoutSeconds"], "180")
-        self.assertEqual(params["TestTimeoutSeconds"], "300")
-        self.assertEqual(params["PythonTestTimeoutSeconds"], "360")
+        self.assertEqual(params["TestTimeoutSeconds"], "480")
+        self.assertEqual(params["PythonTestTimeoutSeconds"], "600")
 
         # Assert 2: 各タイムアウトの 0 以下指定で Preflight エラーとなること
         for case_name, expected_param, _ in invalid_cases:
@@ -2112,6 +2112,153 @@ $ecAfterRemove = $global:LASTEXITCODE
             self.assertNotEqual(Path(after_loc.stdout.strip()).resolve(), other_dir.resolve())
         finally:
             session.close()
+
+    def test_RemoveAgentBuildDirがDetailedでリトライ削除と他並列実行保護およびロック残存診断を厳密判定すること(self) -> None:
+        loader = _ps_loader_snippet(VERIFY_LOOP, ["Remove-AgentBuildDir"])
+
+        # Case 1: 他並列実行ディレクトリ (run_99999_11223344) が共存する場合、
+        # 自実行 (run_12345_abcdef01, ReadOnly 含む) のみ削除し、他実行は保持して Succeeded=True を返すこと
+        build_root_parallel = self.base_dir / "parallel_cleanup" / ".agent_build"
+        my_run = build_root_parallel / "run_12345_abcdef01"
+        other_run = build_root_parallel / "run_99999_11223344"
+        my_ro = my_run / "bin" / "app.dll"
+        my_ro.parent.mkdir(parents=True, exist_ok=True)
+        my_ro.write_text("mine", encoding="utf-8")
+        os.chmod(my_ro, 0o444)
+        other_file = other_run / "bin" / "other.dll"
+        other_file.parent.mkdir(parents=True, exist_ok=True)
+        other_file.write_text("other", encoding="utf-8")
+
+        # Case 2: 別プロセスがファイルハンドルを保持して削除不能な場合、
+        # リトライ後に Succeeded=False・ResidualPaths・Diagnostics を返し、非 Detailed も false を返すこと
+        build_root_locked = self.base_dir / "locked_cleanup" / ".agent_build"
+        locked_run = build_root_locked / "run_54321_deadbeef"
+        locked_file = locked_run / "locked.bin"
+        locked_file.parent.mkdir(parents=True, exist_ok=True)
+        locked_file.write_text("locked", encoding="utf-8")
+        ready_flag = self.base_dir / "file_lock_ready.flag"
+        lock_code = (
+            "import pathlib, time; "
+            f"f = open(r'{locked_file}', 'r+b'); "
+            f"pathlib.Path(r'{ready_flag}').write_text('ready', encoding='utf-8'); "
+            "time.sleep(30)"
+        )
+        lock_proc = subprocess.Popen([sys.executable, "-c", lock_code])
+        try:
+            self.assertTrue(_wait_for_file(ready_flag, timeout_sec=10.0), "ファイルロック保持プロセスの起動に失敗しました。")
+
+            ps_script = loader + f"""
+$global:LASTEXITCODE = 0
+$rParallel = Remove-AgentBuildDir -RunDirToRemove '{str(my_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_parallel).replace("'", "''")}' -MaxAttempts 2 -Detailed
+$rLockedDetailed = Remove-AgentBuildDir -RunDirToRemove '{str(locked_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_locked).replace("'", "''")}' -MaxAttempts 2 -Detailed
+$rLockedBool = Remove-AgentBuildDir -RunDirToRemove '{str(locked_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_locked).replace("'", "''")}' -MaxAttempts 2
+$ecAfter = $global:LASTEXITCODE
+[PSCustomObject]@{{
+    parallel        = $rParallel
+    locked_detailed = $rLockedDetailed
+    locked_bool     = $rLockedBool
+    ec_after        = $ecAfter
+}} | ConvertTo-Json -Depth 5
+"""
+            res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=30)
+            self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+            payload = json.loads(res.stdout)
+
+            # Assert Case 1
+            p_res = payload["parallel"]
+            self.assertTrue(p_res["Succeeded"])
+            self.assertTrue(p_res["RunDirRemoved"])
+            self.assertFalse(p_res["RunDirExists"])
+            self.assertTrue(p_res["RootDirExists"])
+            self.assertFalse(p_res["RootEmptyResidual"])
+            self.assertIn("run_99999_11223344", p_res["OtherRunDirs"])
+            self.assertFalse(my_run.exists())
+            self.assertTrue(other_file.is_file())
+
+            # Assert Case 2
+            l_res = payload["locked_detailed"]
+            self.assertFalse(l_res["Succeeded"])
+            self.assertFalse(l_res["RunDirRemoved"])
+            self.assertTrue(l_res["RunDirExists"])
+            self.assertEqual(l_res["AttemptsUsed"], 2)
+            self.assertTrue(any("locked.bin" in p for p in l_res["ResidualPaths"]), msg=f"ResidualPaths={l_res['ResidualPaths']}")
+            self.assertTrue(any("2 回試行" in d for d in l_res["Diagnostics"]), msg=f"Diagnostics={l_res['Diagnostics']}")
+            self.assertFalse(payload["locked_bool"])
+            self.assertEqual(payload["ec_after"], 0)
+        finally:
+            if lock_proc.poll() is None:
+                lock_proc.kill()
+                lock_proc.wait(timeout=10)
+
+        # Case 3: ロック解放後に再実行するとリトライ削除が成功しルートディレクトリも消えること
+        cleanup_res = _run_ps_command(
+            loader
+            + f"""
+$rClean = Remove-AgentBuildDir -RunDirToRemove '{str(locked_run).replace("'", "''")}' -RootDirToPrune '{str(build_root_locked).replace("'", "''")}' -Detailed
+$rClean | ConvertTo-Json -Depth 4
+""",
+            cwd=REPO_ROOT,
+            timeout=30,
+        )
+        self.assertEqual(cleanup_res.returncode, 0, msg=cleanup_res.stdout + "\n" + cleanup_res.stderr)
+        clean_payload = json.loads(cleanup_res.stdout)
+        self.assertTrue(clean_payload["Succeeded"])
+        self.assertFalse(clean_payload["RunDirExists"])
+        self.assertFalse(clean_payload["RootDirExists"])
+        self.assertFalse(build_root_locked.exists())
+
+    def test_verify_loopがagent_build残存時にcleanup_succeeded_falseと診断ログを出力しクリーンアップ済み表示を出さないこと(self) -> None:
+        # Arrange: 空の .agent_build/ を別プロセスの CWD としてロックし、削除不能状態を確実に再現する
+        wt_dir = self._create_minimal_local_repo("cleanup_fail_repo")
+        wt_tools = wt_dir / "tools"
+        wt_tools.mkdir(parents=True, exist_ok=True)
+        wt_script = wt_tools / "verify_loop.ps1"
+        shutil.copy2(VERIFY_LOOP, wt_script)
+
+        build_root = wt_dir / ".agent_build"
+        build_root.mkdir(parents=True, exist_ok=True)
+        ready_flag = self.base_dir / "cwd_lock_ready.flag"
+        holder_code = (
+            "import pathlib, time; "
+            f"pathlib.Path(r'{ready_flag}').write_text('ready', encoding='utf-8'); "
+            "time.sleep(30)"
+        )
+        holder_proc = subprocess.Popen([sys.executable, "-c", holder_code], cwd=str(build_root))
+        json_out = self.base_dir / "cleanup_fail_report.json"
+        try:
+            self.assertTrue(_wait_for_file(ready_flag, timeout_sec=10.0), "CWD ロックプロセスの起動に失敗しました。")
+
+            # Act: Preflight 失敗経由で finally クリーンアップを高速実行
+            run_res = _run_ps1_file(
+                wt_script,
+                ["-Full", "-TestFilter", "DummyFilter", "-JsonOut", str(json_out)],
+                cwd=wt_dir,
+                timeout=60,
+            )
+
+            # Assert: cleanup_succeeded=false・診断ログ出力・非残留表示が出ないこと
+            self.assertEqual(run_res.returncode, 1, msg=run_res.stdout + "\n" + run_res.stderr)
+            self.assertIn("cleanup_succeeded: false", run_res.stdout)
+            self.assertIn("[RESIDUAL]", run_res.stdout)
+            self.assertIn("[DIAG]", run_res.stdout)
+            self.assertNotIn(".agent_build クリーンアップ済み", run_res.stdout)
+
+            self.assertTrue(json_out.is_file(), msg=f"JSON レポートが生成されていません: {json_out}")
+            report = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertFalse(report["overall_passed"])
+            self.assertEqual(report["exit_code"], 1)
+            self.assertFalse(report["cleanup_succeeded"])
+            self.assertTrue(
+                any(".agent_build" in p for p in report["cleanup_residual_paths"]),
+                msg=f"cleanup_residual_paths={report.get('cleanup_residual_paths')}",
+            )
+            self.assertGreater(len(report["cleanup_diagnostics"]), 0)
+        finally:
+            if holder_proc.poll() is None:
+                holder_proc.kill()
+                holder_proc.wait(timeout=10)
+            if build_root.exists():
+                shutil.rmtree(build_root, ignore_errors=True)
 
 
 if __name__ == "__main__":

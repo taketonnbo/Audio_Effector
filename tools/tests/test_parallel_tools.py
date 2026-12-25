@@ -22,13 +22,29 @@ WORKTREE_MANAGER = REPO_ROOT / "tools" / "worktree_manager.ps1"
 SYNC_BRANCH = REPO_ROOT / "tools" / "sync_branch.ps1"
 
 _SHARED_PS_SESSION: PowerShellSession | None = None
+_MODULE_TPL_TMP: tempfile.TemporaryDirectory[str] | None = None
+_MODULE_TPL_ORIGIN: Path | None = None
+_MODULE_TPL_REPO: Path | None = None
 
 
-def _cleanup_shared_ps_session(session: PowerShellSession) -> None:
-    global _SHARED_PS_SESSION
-    session.close()
-    if _SHARED_PS_SESSION is session:
+def setUpModule() -> None:
+    """テストクラス間で常駐 PowerShell セッションとテンプレート Git リポジトリを 1 回だけ構築・共有する。"""
+    global _SHARED_PS_SESSION, _MODULE_TPL_TMP, _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO
+    _SHARED_PS_SESSION = PowerShellSession()
+    _MODULE_TPL_TMP = tempfile.TemporaryDirectory(prefix="ae_pt_tpl_")
+    _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO = _create_sandbox_repo(Path(_MODULE_TPL_TMP.name))
+
+
+def tearDownModule() -> None:
+    global _SHARED_PS_SESSION, _MODULE_TPL_TMP, _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO
+    if _SHARED_PS_SESSION is not None:
+        _SHARED_PS_SESSION.close()
         _SHARED_PS_SESSION = None
+    if _MODULE_TPL_TMP is not None:
+        _MODULE_TPL_TMP.cleanup()
+        _MODULE_TPL_TMP = None
+    _MODULE_TPL_ORIGIN = None
+    _MODULE_TPL_REPO = None
 
 
 def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -90,27 +106,12 @@ def _clone_sandbox_from_template(
 class WorktreeManagerTests(unittest.TestCase):
     """tools/worktree_manager.ps1 の作成・上限ガード・一覧・削除・整理テスト。"""
 
-    _tpl_tmp: tempfile.TemporaryDirectory[str]
-    _tpl_origin: Path
-    _tpl_repo: Path
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        global _SHARED_PS_SESSION
-        session = PowerShellSession()
-        _SHARED_PS_SESSION = session
-        cls.addClassCleanup(_cleanup_shared_ps_session, session)
-
-        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_wt_tpl_")
-        cls.addClassCleanup(tpl_tmp.cleanup)
-        cls._tpl_tmp = tpl_tmp
-        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(tpl_tmp.name))
-
     def setUp(self) -> None:
+        assert _MODULE_TPL_ORIGIN is not None and _MODULE_TPL_REPO is not None
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_wt_test_")
         self.base_dir = Path(self._tmp.name)
         self.origin_dir, self.repo_dir = _clone_sandbox_from_template(
-            self._tpl_origin, self._tpl_repo, self.base_dir
+            _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO, self.base_dir
         )
 
     def tearDown(self) -> None:
@@ -309,27 +310,12 @@ class WorktreeManagerTests(unittest.TestCase):
 class SyncBranchTests(unittest.TestCase):
     """tools/sync_branch.ps1 の UP_TO_DATE / DRY_RUN / MERGED / CONFLICT / ABORTED テスト。"""
 
-    _tpl_tmp: tempfile.TemporaryDirectory[str]
-    _tpl_origin: Path
-    _tpl_repo: Path
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        global _SHARED_PS_SESSION
-        session = PowerShellSession()
-        _SHARED_PS_SESSION = session
-        cls.addClassCleanup(_cleanup_shared_ps_session, session)
-
-        tpl_tmp = tempfile.TemporaryDirectory(prefix="ae_sync_tpl_")
-        cls.addClassCleanup(tpl_tmp.cleanup)
-        cls._tpl_tmp = tpl_tmp
-        cls._tpl_origin, cls._tpl_repo = _create_sandbox_repo(Path(tpl_tmp.name))
-
     def setUp(self) -> None:
+        assert _MODULE_TPL_ORIGIN is not None and _MODULE_TPL_REPO is not None
         self._tmp = tempfile.TemporaryDirectory(prefix="ae_sync_test_")
         self.base_dir = Path(self._tmp.name)
         self.origin_dir, self.repo_dir = _clone_sandbox_from_template(
-            self._tpl_origin, self._tpl_repo, self.base_dir
+            _MODULE_TPL_ORIGIN, _MODULE_TPL_REPO, self.base_dir
         )
 
     def tearDown(self) -> None:
