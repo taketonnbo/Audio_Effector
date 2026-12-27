@@ -24,6 +24,7 @@ public class TagLibMetadataExtractor : IMetadataExtractor
     private static readonly Encoding ShiftJisEncoding;
     private static readonly string[] RiffInfoAlbumTagIds = ["IPRD", "IALB"];
     private readonly IAudioContentHashCalculator _contentHashCalculator;
+    private readonly IAppLogger? _logger;
 
     static TagLibMetadataExtractor()
     {
@@ -35,9 +36,13 @@ public class TagLibMetadataExtractor : IMetadataExtractor
     /// TagLibMetadataExtractor を初期化します
     /// </summary>
     /// <param name="contentHashCalculator">音声コンテンツハッシュ計算器（未指定時は既定実装）</param>
-    public TagLibMetadataExtractor(IAudioContentHashCalculator? contentHashCalculator = null)
+    /// <param name="logger">アプリケーションロガー（任意。未指定時は既定の NLog ロガーへ出力）</param>
+    public TagLibMetadataExtractor(
+        IAudioContentHashCalculator? contentHashCalculator = null,
+        IAppLogger? logger = null)
     {
         _contentHashCalculator = contentHashCalculator ?? FastAudioContentHashCalculator.Instance;
+        _logger = logger;
     }
     /// <summary>
     /// TagLibのタグ情報から表示・識別用の基本メタデータ（タイトル・アーティスト・アルバム・ジャンル）を統一ルールで抽出します。
@@ -339,8 +344,14 @@ public class TagLibMetadataExtractor : IMetadataExtractor
         return Task.Run(() =>
         {
             var fileInfo = new FileInfo(filePath.Value);
-            if (!fileInfo.Exists || fileInfo.Length == 0)
+            if (!fileInfo.Exists)
             {
+                return null;
+            }
+
+            if (fileInfo.Length == 0)
+            {
+                LogWarning($"0 バイトの破損または空の音声ファイルを検出したためメタデータ抽出をスキップしました (file={FormatSafeFileName(filePath.Value)})。");
                 return null;
             }
 
@@ -402,8 +413,11 @@ public class TagLibMetadataExtractor : IMetadataExtractor
 
                 return track;
             }
-            catch
+            catch (Exception ex)
             {
+                LogWarning(
+                    $"音声ファイルのメタデータ解析に失敗したためファイル名ベースの情報へフォールバックします (file={FormatSafeFileName(filePath.Value)}, reason={ex.GetType().Name})。");
+
                 // メタデータ読み込み失敗時はファイル名ベース＋拡張子解決フォーマットの最小限のTrackを生成
                 string format = AudioQualityClassifier.ResolveFormatName(filePath.Value, Array.Empty<string>());
                 return new Track(
@@ -455,5 +469,23 @@ public class TagLibMetadataExtractor : IMetadataExtractor
 
             return null;
         }, cancellationToken);
+    }
+
+    private void LogWarning(string message)
+    {
+        if (_logger != null)
+        {
+            _logger.Warn(message);
+        }
+        else
+        {
+            Logger.Warn(message);
+        }
+    }
+
+    private static string FormatSafeFileName(string filePath)
+    {
+        string fileName = Path.GetFileName(filePath);
+        return string.IsNullOrWhiteSpace(fileName) ? "<unknown>" : fileName;
     }
 }
