@@ -1212,11 +1212,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
 
             EqualizerPreset? nextSelected;
+            bool hadPreviousSelection;
             _isReloadingPresets = true;
             try
             {
                 lock (_presetsSyncLock)
                 {
+                    hadPreviousSelection = _selectedPreset != null;
                     Presets.Clear();
                     foreach (var p in presets)
                     {
@@ -1226,6 +1228,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     nextSelected = Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.Ordinal))
                         ?? Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.OrdinalIgnoreCase))
                         ?? Presets.FirstOrDefault();
+                    _selectedPreset = null;
                 }
             }
             finally
@@ -1233,7 +1236,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isReloadingPresets = false;
             }
 
-            SelectedPreset = nextSelected;
+            if (nextSelected != null)
+            {
+                SelectedPreset = nextSelected;
+            }
+            else if (hadPreviousSelection)
+            {
+                OnPropertyChanged(nameof(SelectedPreset));
+                OnPropertyChanged(nameof(HeaderStatusToolTip));
+                NotifySelectedPresetActionStatesChanged();
+            }
         });
     }
 
