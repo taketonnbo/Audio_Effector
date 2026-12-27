@@ -264,7 +264,7 @@ function Read-LogLinesShared {
             $FilePath,
             [System.IO.FileMode]::Open,
             [System.IO.FileAccess]::Read,
-            [System.IO.FileShare]::ReadWrite
+            ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
         )
         $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $true)
         while (-not $reader.EndOfStream) {
