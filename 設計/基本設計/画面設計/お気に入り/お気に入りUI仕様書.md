@@ -1,7 +1,7 @@
 # お気に入り UI仕様書
 
 - **対応する原典（Canon）**: [楽曲ライブラリ管理 原典](../../../原典/機能要件/03_楽曲ライブラリ管理.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md)
-- **実装ファイル**: `FavoritesView.xaml` / `FavoritesView.xaml.cs` / `FavoritesViewModel.cs`
+- **実装ファイル**: `FavoritesView.xaml` / `FavoritesView.xaml.cs` / `TrackListColumnLayout.cs` / `FavoritesViewModel.cs`
 
 ## 1. 概要
 
@@ -27,9 +27,9 @@
 
 - **配置位置**: `MainWindow` 中央ワークスペース（`CurrentViewType = ViewType.Favorites`、独立キャッシュビュー）。
 - **レイアウト構造（ルート 3 行 `Grid`, `Background="Transparent"`）**:
-  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。4 列構成（再生アクション `Auto`、検索ボックス `*` `MaxWidth="360"`、ソート操作 `Auto`、件数・総時間サマリー `Auto`）。
-  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（11 列：`4` / `Auto`〔転送選択スペーサー `26px`〕 / `32` / `36` / `34` / `2.5*` / `1.6*` / `1.6*` / `62` / `64` / `100`）。縦スクロールバー表示幅に応じて右余白を自動補正する。
-  - `Row 2 (*)`: 楽曲リスト `TracksListBox`（行高 `36px`）および Empty State 表示。
+  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。通常幅（`>= 760px`）は 1 行 4 列構成（再生アクション `Auto`、検索ボックス `*` `MaxWidth="360"`、ソート操作 `Auto`、件数・総時間サマリー `Auto`）。狭幅（`< 760px`）では 2 段配置（上段: 再生アクション＋サマリー、下段: 検索ボックス＋ソート操作）へ自動切替する。
+  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（11 列：`4` / `Auto`〔転送選択スペーサー `26px`〕 / `32` / `36` / `34` / `2.5*` / `1.6*` / `1.6*` / `62` / `64` / `100`）。`TrackListColumnState`（`Profile="Standard"`）によりヘッダーと全行の列幅・表示状態を同期し、表示幅 `< 760px` でジャンル列、`< 600px` でアルバム・形式列、`< 440px` でアーティスト列を段階的に非表示化してタイトル列の表示幅を確保する。縦スクロールバー表示幅に応じて右余白を自動補正する。
+  - `Row 2 (*)`: 楽曲リスト `TracksListBox`（行高 `36px`）および Empty State 表示（`Margin="24"`, `TextWrapping="Wrap"`, `TextAlignment="Center"`）。
 
 ## 4. 適用するデザインシステム要素
 

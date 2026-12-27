@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using AudioEffector.Presentation.AttachedProperties;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -17,13 +18,22 @@ public partial class PlaylistSelectorView : UserControl
     private const double DefaultVerticalScrollBarWidth = 8.0;
     private const double AutoScrollEdgeMargin = 28.0;
     private const double AutoScrollStep = 14.0;
+    private const double CompactLeftPaneBreakpoint = 720.0;
+    private const double DefaultLeftPaneMaxWidth = 420.0;
+    private const double CompactLeftPaneMaxWidth = 220.0;
+    private const double LeftPaneMinWidth = 160.0;
+    private const double StackedHeaderBreakpoint = 480.0;
+    private const double NormalHeroCoverSize = 84.0;
+    private const double CompactHeroCoverSize = 56.0;
     private const string PlaylistDragFormat = "AudioEffector.PlaylistTrackReorderToken";
 
+    private readonly TrackListColumnState _columnState;
     private ScrollViewer? _tracksScrollViewer;
     private Point _dragStartPoint;
     private int _dragSourceIndex = -1;
     private string? _activeDragToken;
     private bool _isDragging;
+    private bool _isHeaderStacked;
     private QueueInsertionAdorner? _insertionAdorner;
 
     /// <summary>
@@ -32,13 +42,17 @@ public partial class PlaylistSelectorView : UserControl
     public PlaylistSelectorView()
     {
         InitializeComponent();
+        _columnState = (TrackListColumnState)Resources["ColumnState"];
         Loaded += OnViewLoaded;
         Unloaded += OnViewUnloaded;
+        SizeChanged += OnViewSizeChanged;
     }
 
     private void OnViewLoaded(object sender, RoutedEventArgs e)
     {
         AttachScrollViewer();
+        UpdateLeftPaneConstraints(ActualWidth);
+        UpdateResponsiveDetailLayout(DetailPaneGrid.ActualWidth);
         UpdateColumnHeaderMargin();
         if (DataContext is PlaylistViewModel viewModel)
         {
@@ -51,6 +65,93 @@ public partial class PlaylistSelectorView : UserControl
         RemoveInsertionAdorner();
         ResetDragState();
         DetachScrollViewer();
+    }
+
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateLeftPaneConstraints(e.NewSize.Width);
+        }
+    }
+
+    private void DetailPaneGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateResponsiveDetailLayout(e.NewSize.Width);
+        }
+    }
+
+    private void UpdateLeftPaneConstraints(double totalWidth)
+    {
+        if (!double.IsFinite(totalWidth) || totalWidth <= 0.0)
+        {
+            return;
+        }
+
+        double maxWidth = totalWidth < CompactLeftPaneBreakpoint
+            ? Math.Clamp(totalWidth * 0.34, LeftPaneMinWidth, CompactLeftPaneMaxWidth)
+            : DefaultLeftPaneMaxWidth;
+
+        if (LeftPaneColumn.MaxWidth != maxWidth)
+        {
+            LeftPaneColumn.MaxWidth = maxWidth;
+        }
+    }
+
+    private void UpdateResponsiveDetailLayout(double detailWidth)
+    {
+        if (!double.IsFinite(detailWidth) || detailWidth <= 0.0)
+        {
+            return;
+        }
+
+        _columnState.UpdateWidth(detailWidth);
+
+        bool shouldStack = detailWidth < StackedHeaderBreakpoint;
+        if (_isHeaderStacked == shouldStack)
+        {
+            return;
+        }
+
+        _isHeaderStacked = shouldStack;
+        if (shouldStack)
+        {
+            HeroCoverBorder.Width = CompactHeroCoverSize;
+            HeroCoverBorder.Height = CompactHeroCoverSize;
+            HeroCoverBorder.Margin = new Thickness(0, 0, 12, 0);
+            HeroPlaylistTitleText.FontSize = 16;
+            HeroPlaylistSummaryText.Margin = new Thickness(0, 2, 0, 0);
+            HeroHeaderBorder.Padding = new Thickness(12, 10, 12, 10);
+
+            if (HeroToolbarWideHost.Child == HeroToolbarPanel)
+            {
+                HeroToolbarWideHost.Child = null;
+                HeroToolbarNarrowHost.Child = HeroToolbarPanel;
+            }
+
+            HeroToolbarWideHost.Visibility = Visibility.Collapsed;
+            HeroToolbarNarrowHost.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            HeroCoverBorder.Width = NormalHeroCoverSize;
+            HeroCoverBorder.Height = NormalHeroCoverSize;
+            HeroCoverBorder.Margin = new Thickness(0, 0, 16, 0);
+            HeroPlaylistTitleText.FontSize = 20;
+            HeroPlaylistSummaryText.Margin = new Thickness(0, 3, 0, 10);
+            HeroHeaderBorder.Padding = new Thickness(16, 12, 16, 12);
+
+            if (HeroToolbarNarrowHost.Child == HeroToolbarPanel)
+            {
+                HeroToolbarNarrowHost.Child = null;
+                HeroToolbarWideHost.Child = HeroToolbarPanel;
+            }
+
+            HeroToolbarNarrowHost.Visibility = Visibility.Collapsed;
+            HeroToolbarWideHost.Visibility = Visibility.Visible;
+        }
     }
 
     private void AttachScrollViewer()

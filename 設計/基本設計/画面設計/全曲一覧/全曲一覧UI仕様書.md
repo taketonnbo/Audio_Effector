@@ -1,7 +1,7 @@
 # 全曲一覧 UI仕様書
 
 - **対応する原典（Canon）**: [楽曲ライブラリ管理 原典](../../../原典/機能要件/03_楽曲ライブラリ管理.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md)
-- **実装ファイル**: `AllSongsView.xaml` / `AllSongsView.xaml.cs` / `AllSongsViewModel.cs` / `AllSongsTrackItem.cs`
+- **実装ファイル**: `AllSongsView.xaml` / `AllSongsView.xaml.cs` / `TrackListColumnLayout.cs` / `AllSongsViewModel.cs` / `AllSongsTrackItem.cs`
 
 ## 1. 概要
 
@@ -28,9 +28,9 @@
 
 - **配置位置**: `MainWindow` 中央ワークスペース（`CurrentViewType = ViewType.AllSongs`）。
 - **レイアウト構造（ルート 3 行 `Grid`, `Background="Transparent"`）**:
-  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。4 列構成（再生アクション `Auto`、検索ボックス `*` `MaxWidth="360"`、ソート操作 `Auto`、サマリー `Auto`）。
-  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（10 列：`4` / `32` / `36` / `34` / `2.5*` / `1.6*` / `1.6*` / `62` / `64` / `100`）。縦スクロールバー表示時は `ColumnHeaderGrid` の右マージンをスクロールバー幅へ自動追従させ列ズレを防止する。
-  - `Row 2 (*)`: 楽曲リスト `TracksListBox`（行高 `36px`）および 0 件時の Empty State オーバーレイ。
+  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。通常幅（`>= 760px`）は 1 行 4 列構成（再生アクション `Auto`、検索ボックス `*` `MaxWidth="360"`、ソート操作 `Auto`、サマリー `Auto`）。狭幅（`< 760px`）では 2 段配置（上段: 再生アクション＋サマリー、下段: 検索ボックス＋ソート操作）へ自動切替する。
+  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（10 列：`4` / `32` / `36` / `34` / `2.5*` / `1.6*` / `1.6*` / `62` / `64` / `100`）。`TrackListColumnState`（`Profile="Standard"`）によりヘッダーと全行の列幅・表示状態を同期し、表示幅 `< 760px` でジャンル列、`< 600px` でアルバム・形式列、`< 440px` でアーティスト列を段階的に非表示化してタイトル列の表示幅を確保する。縦スクロールバー表示時は `ColumnHeaderGrid` の右マージンをスクロールバー幅へ自動追従させ列ズレを防止する。
+  - `Row 2 (*)`: 楽曲リスト `TracksListBox`（行高 `36px`）および 0 件時の Empty State オーバーレイ（`Margin="24"`, `TextWrapping="Wrap"`, `TextAlignment="Center"`）。
 
 ## 4. 適用するデザインシステム要素
 

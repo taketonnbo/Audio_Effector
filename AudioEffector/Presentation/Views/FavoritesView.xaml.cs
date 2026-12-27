@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using AudioEffector.Presentation.AttachedProperties;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -14,7 +15,9 @@ public partial class FavoritesView : UserControl
 {
     private const double DefaultVerticalScrollBarWidth = 8.0;
 
+    private readonly TrackListColumnState _columnState;
     private ScrollViewer? _tracksScrollViewer;
+    private bool _isToolbarWrapped;
 
     /// <summary>
     /// インスタンスを初期化します
@@ -22,19 +25,82 @@ public partial class FavoritesView : UserControl
     public FavoritesView()
     {
         InitializeComponent();
+        _columnState = (TrackListColumnState)Resources["ColumnState"];
         Loaded += OnViewLoaded;
         Unloaded += OnViewUnloaded;
+        SizeChanged += OnViewSizeChanged;
     }
 
     private void OnViewLoaded(object sender, RoutedEventArgs e)
     {
         AttachScrollViewer();
+        UpdateResponsiveLayout(ActualWidth);
         UpdateColumnHeaderMargin();
     }
 
     private void OnViewUnloaded(object sender, RoutedEventArgs e)
     {
         DetachScrollViewer();
+    }
+
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateResponsiveLayout(e.NewSize.Width);
+        }
+    }
+
+    private void UpdateResponsiveLayout(double viewWidth)
+    {
+        if (!double.IsFinite(viewWidth) || viewWidth <= 0.0)
+        {
+            return;
+        }
+
+        _columnState.UpdateWidth(viewWidth);
+
+        bool shouldWrap = viewWidth < TrackListColumnLayout.StandardHideGenreWidth;
+        if (_isToolbarWrapped == shouldWrap)
+        {
+            return;
+        }
+
+        _isToolbarWrapped = shouldWrap;
+        if (shouldWrap)
+        {
+            Grid.SetRow(ToolbarSummaryText, 0);
+            Grid.SetColumn(ToolbarSummaryText, 2);
+            Grid.SetColumnSpan(ToolbarSummaryText, 2);
+
+            Grid.SetRow(ToolbarSearchBorder, 1);
+            Grid.SetColumn(ToolbarSearchBorder, 0);
+            Grid.SetColumnSpan(ToolbarSearchBorder, 2);
+            ToolbarSearchBorder.MaxWidth = double.PositiveInfinity;
+            ToolbarSearchBorder.Margin = new Thickness(0, 8, 8, 0);
+
+            Grid.SetRow(ToolbarSortPanel, 1);
+            Grid.SetColumn(ToolbarSortPanel, 2);
+            Grid.SetColumnSpan(ToolbarSortPanel, 2);
+            ToolbarSortPanel.Margin = new Thickness(0, 8, 0, 0);
+        }
+        else
+        {
+            Grid.SetRow(ToolbarSearchBorder, 0);
+            Grid.SetColumn(ToolbarSearchBorder, 1);
+            Grid.SetColumnSpan(ToolbarSearchBorder, 1);
+            ToolbarSearchBorder.MaxWidth = 360.0;
+            ToolbarSearchBorder.Margin = new Thickness(0, 0, 12, 0);
+
+            Grid.SetRow(ToolbarSortPanel, 0);
+            Grid.SetColumn(ToolbarSortPanel, 2);
+            Grid.SetColumnSpan(ToolbarSortPanel, 1);
+            ToolbarSortPanel.Margin = new Thickness(0, 0, 12, 0);
+
+            Grid.SetRow(ToolbarSummaryText, 0);
+            Grid.SetColumn(ToolbarSummaryText, 3);
+            Grid.SetColumnSpan(ToolbarSummaryText, 1);
+        }
     }
 
     private void AttachScrollViewer()
