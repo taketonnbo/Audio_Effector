@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Infrastructure.Tests.Library;
@@ -624,6 +626,62 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
         Assert.Equal("Direct IPRD Album", albumFromIprd);
         Assert.Equal("Direct IALB Album", albumFromIalb);
         Assert.Equal("Explicit Tag Album", albumFromExplicit);
+    }
+
+    /// <summary>
+    /// 0 バイトの破損ファイルに対して ExtractMetadataAsync を実行した際、null を返しつつファイル名（フルパス非露出）と理由を含む WARN ログを出力することを検証します（#1253）。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_0バイト破損ファイル指定時_nullを返しファイル名付きのWARNログを出力すること()
+    {
+        // Arrange
+        string zeroBytePath = Path.Combine(_tempDirectory, "corrupted_zero_byte.wav");
+        await File.WriteAllBytesAsync(zeroBytePath, Array.Empty<byte>());
+
+        var warnings = new List<string>();
+        var loggerMock = new Mock<IAppLogger>();
+        loggerMock.Setup(l => l.Warn(It.IsAny<string>(), It.IsAny<Exception?>()))
+            .Callback<string, Exception?>((msg, _) => warnings.Add(msg));
+
+        var sut = new TagLibMetadataExtractor(logger: loggerMock.Object);
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(zeroBytePath));
+
+        // Assert
+        Assert.Null(actual);
+        string logged = Assert.Single(warnings);
+        Assert.Contains("corrupted_zero_byte.wav", logged, StringComparison.Ordinal);
+        Assert.Contains("0 バイト", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(_tempDirectory, logged, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 破損した非空ファイルのメタデータ解析に失敗してフォールバックした際、最小限トラックを返しつつファイル名付きの WARN ログを出力することを検証します（#1253）。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_破損バイナリファイル解析失敗時_フォールバックトラックを返しWARNログを出力すること()
+    {
+        // Arrange
+        string corruptPath = Path.Combine(_tempDirectory, "corrupted_payload.mp3");
+        await File.WriteAllBytesAsync(corruptPath, [0x00, 0x01, 0x02, 0x03, 0x04]);
+
+        var warnings = new List<string>();
+        var loggerMock = new Mock<IAppLogger>();
+        loggerMock.Setup(l => l.Warn(It.IsAny<string>(), It.IsAny<Exception?>()))
+            .Callback<string, Exception?>((msg, _) => warnings.Add(msg));
+
+        var sut = new TagLibMetadataExtractor(logger: loggerMock.Object);
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(corruptPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("MP3", actual.Format);
+        string logged = Assert.Single(warnings);
+        Assert.Contains("corrupted_payload.mp3", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(_tempDirectory, logged, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class FakeAudioCodec : TagLib.IAudioCodec

@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Text;
+using System.Xml.Linq;
 using AudioEffector.Infrastructure.Logging;
 using NLog;
 using NLog.Config;
@@ -259,6 +262,113 @@ public sealed class LogConfigurationManagerTests : IDisposable
         Assert.True(sut.IsCustomLogDirectory);
         Assert.Equal(validCustomDir, sut.CurrentLogDirectory);
         Assert.Equal(Path.Combine(validCustomDir, "app.log"), scope.FileTarget.FileName.Render(LogEventInfo.CreateNullEvent()));
+    }
+
+    /// <summary>
+    /// ApplyConfiguration 適用時に日次ローテーション・日付付きアーカイブサフィックス・UTF-8・KeepFileOpen=false・保持世代数が設定され、
+    /// 日付跨ぎ後も前日の INFO/WARN/ERROR ログが上書き・欠落せず保全されることを検証します（#1253）。
+    /// </summary>
+    [Fact]
+    public void ApplyConfiguration_日付跨ぎローテーション発生時_前日のINFOとWARNログが日付付きアーカイブへ保全されること()
+    {
+        // Arrange
+        string defaultLogsDir = Path.Combine(_tempRoot, "DefaultLogsRollover");
+        string customLogsDir = Path.Combine(_tempRoot, "RolloverLogs");
+        using var logFactory = new LogFactory();
+        var config = new LoggingConfiguration(logFactory);
+        using var fileTarget = new FileTarget("logfile")
+        {
+            FileName = "logs/app.log",
+            Layout = "${longdate} | ${level:uppercase=true} | ${logger} | ${message} ${exception:format=tostring}",
+        };
+        config.AddTarget(fileTarget);
+        config.AddRule(LogLevel.Info, LogLevel.Fatal, fileTarget);
+        logFactory.Configuration = config;
+
+        var sut = new LogConfigurationManager(defaultLogsDir, () => logFactory.Configuration, logFactory.ReconfigExistingLoggers);
+
+        // Act 1: 構成を適用し、1 日目の INFO / WARN ログを出力
+        var result = sut.ApplyConfiguration("Info", customLogsDir);
+        Assert.True(result.Succeeded);
+        Assert.Equal(FileArchivePeriod.Day, fileTarget.ArchiveEvery);
+        Assert.Equal("_{1:yyyyMMdd}_{0:00}", fileTarget.ArchiveSuffixFormat);
+        Assert.False(fileTarget.KeepFileOpen);
+        Assert.Equal(Encoding.UTF8, fileTarget.Encoding);
+        Assert.True(fileTarget.MaxArchiveFiles >= 14);
+
+        var logger = logFactory.GetLogger("RolloverTest");
+        logger.Info("起動テストログ");
+        logger.Warn("0 バイト破損ファイルスキップ (file=corrupted_zero_byte.wav)");
+        logFactory.Flush();
+
+        string activeLogPath = Path.Combine(customLogsDir, "app.log");
+        Assert.True(File.Exists(activeLogPath));
+
+        // 1 日目のログファイルのタイムスタンプを前日へ設定しつつ、翌日タイムスタンプのイベントで日付跨ぎを模擬
+        DateTime baseNow = DateTime.Now;
+        DateTime yesterdayUtc = baseNow.Date.AddDays(-1).AddHours(23).AddMinutes(55).ToUniversalTime();
+        File.SetCreationTimeUtc(activeLogPath, yesterdayUtc);
+        File.SetLastWriteTimeUtc(activeLogPath, yesterdayUtc);
+
+        // Act 2: 翌日タイムスタンプのログを出力して日次ローテーションを発火させる
+        var nextDayEvent = new LogEventInfo(LogLevel.Info, "RolloverTest", "終了テストログ")
+        {
+            TimeStamp = baseNow.Date.AddDays(1).AddHours(1).AddMinutes(16),
+        };
+        logger.Log(nextDayEvent);
+        logFactory.Flush();
+
+        // Assert: 当日ログは app.log に、前日の INFO / WARN ログは日付付きアーカイブに上書き・欠落なく残ること
+        string activeContent = File.ReadAllText(activeLogPath, Encoding.UTF8);
+        Assert.Contains("終了テストログ", activeContent, StringComparison.Ordinal);
+
+        string[] archivedFiles = Directory.GetFiles(customLogsDir, "app_*.log");
+        Assert.NotEmpty(archivedFiles);
+        Assert.All(archivedFiles, path =>
+            Assert.Matches(@"^app_\d{8}_\d{2}\.log$", Path.GetFileName(path)));
+        string archivedContent = string.Join(Environment.NewLine, archivedFiles.Select(path => File.ReadAllText(path, Encoding.UTF8)));
+        Assert.Contains("起動テストログ", archivedContent, StringComparison.Ordinal);
+        Assert.Contains("corrupted_zero_byte.wav", archivedContent, StringComparison.Ordinal);
+        Assert.Contains("| WARN |", archivedContent, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 製品同梱の AudioEffector/NLog.config が UTF-8・KeepFileOpen=false・日次日付付きアーカイブ設定を備えていることを検証します（#1253）。
+    /// </summary>
+    [Fact]
+    public void NLogConfig_製品設定ファイル_日付付きローテーションと非ロック設定が構成されていること()
+    {
+        // Arrange
+        string? dir = AppContext.BaseDirectory;
+        string? nlogConfigPath = null;
+        while (!string.IsNullOrWhiteSpace(dir))
+        {
+            string candidate = Path.Combine(dir, "AudioEffector", "NLog.config");
+            if (File.Exists(candidate))
+            {
+                nlogConfigPath = candidate;
+                break;
+            }
+
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        Assert.NotNull(nlogConfigPath);
+
+        // Act
+        XDocument doc = XDocument.Load(nlogConfigPath!);
+        XElement? fileTarget = doc
+            .Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "target" && string.Equals((string?)e.Attribute("name"), "logfile", StringComparison.Ordinal));
+
+        // Assert
+        Assert.NotNull(fileTarget);
+        Assert.Equal("logs/app.log", (string?)fileTarget!.Attribute("fileName"));
+        Assert.Equal("utf-8", (string?)fileTarget.Attribute("encoding"));
+        Assert.Equal("false", (string?)fileTarget.Attribute("keepFileOpen"));
+        Assert.Equal("Day", (string?)fileTarget.Attribute("archiveEvery"));
+        Assert.Equal("_{1:yyyyMMdd}_{0:00}", (string?)fileTarget.Attribute("archiveSuffixFormat"));
+        Assert.True(int.TryParse((string?)fileTarget.Attribute("maxArchiveFiles"), out int maxArchives) && maxArchives >= 14);
     }
 
     public void Dispose()
