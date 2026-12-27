@@ -770,6 +770,59 @@ class SystemTestEnvTests(unittest.TestCase):
 
             self.assertIn("3 回試行", str(ctx.exception))
 
+    def test_remove_tree_safelyが不正なmax_attemptsと非PermissionErrorのOSErrorを適切に送出すること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "fixtures_oserr"
+            target.mkdir()
+
+            # Act & Assert: max_attempts < 1
+            with self.assertRaises(ValueError):
+                fixture_gen._remove_tree_safely(target, max_attempts=0)
+
+            # Act & Assert: PermissionError 以外の OSError は元型を維持して再送出
+            with mock.patch.object(
+                fixture_gen.shutil,
+                "rmtree",
+                side_effect=OSError(28, "No space left on device"),
+            ), mock.patch.object(fixture_gen.time, "sleep"):
+                with self.assertRaises(OSError) as ctx:
+                    fixture_gen._remove_tree_safely(target, max_attempts=2, retry_delay_sec=0.01)
+
+            self.assertIs(type(ctx.exception), OSError)
+
+    def test_ReadLogLinesSharedが書き込みハンドル保持中のログを共有読込できること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "locked_app.log"
+            log_path.write_text("", encoding="utf-8")
+            escaped_script = str(ENV_SCRIPT).replace("'", "''")
+            escaped_log = str(log_path).replace("'", "''")
+            ps_code = (
+                f"$tokens = $null; $errors = $null; "
+                f"$ast = [System.Management.Automation.Language.Parser]::ParseFile('{escaped_script}', [ref]$tokens, [ref]$errors); "
+                f"$fnDef = $ast.Find({{ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-LogLinesShared' }}, $true); "
+                f"Invoke-Expression $fnDef.Extent.Text; "
+                f"$writerStream = [System.IO.File]::Open('{escaped_log}', [System.IO.FileMode]::Open, [System.IO.FileAccess]::Write, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)); "
+                f"$writer = New-Object System.IO.StreamWriter($writerStream, (New-Object System.Text.UTF8Encoding($false))); "
+                f"try {{ "
+                f"  $writer.WriteLine('2026-12-26 00:00:01.0000 | WARN | AudioEffector.Test | 共有読込テスト'); "
+                f"  $writer.Flush(); "
+                f"  $lines = Read-LogLinesShared -FilePath '{escaped_log}'; "
+                f"  ConvertTo-Json -InputObject @($lines) -Compress "
+                f"}} finally {{ $writer.Dispose() }}"
+            )
+
+            # Act
+            assert _SHARED_PS_SESSION is not None
+            proc = _SHARED_PS_SESSION.run_command(ps_code, cwd=REPO_ROOT)
+
+            # Assert
+            self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr} stdout={proc.stdout}")
+            lines = json.loads(proc.stdout.strip())
+            self.assertEqual(len(lines), 1)
+            self.assertIn("共有読込テスト", lines[0])
+
     def test_Teardownで日付跨ぎローテーションやサブフォルダ配下の全NLogログが上書きなく回収集計されること(self) -> None:
         # Arrange
         with tempfile.TemporaryDirectory() as tmp:
