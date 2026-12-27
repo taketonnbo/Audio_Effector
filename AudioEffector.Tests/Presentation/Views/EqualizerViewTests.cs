@@ -13,9 +13,14 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Ipc;
+using AudioEffector.Presentation.Controls;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using DomainTrack = AudioEffector.Domain.Entities.Track;
 using AudioEffector.Tests.Presentation.Diagnostics;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -723,5 +728,162 @@ public sealed class EqualizerViewTests
         Assert.True(
             bounds.Top >= -0.5 && bounds.Bottom <= scrollViewer.ViewportHeight + 0.5,
             $"{label} がビューポート外にはみ出しています: Top={bounds.Top:F1}, Bottom={bounds.Bottom:F1}, ViewportHeight={scrollViewer.ViewportHeight:F1}");
+    }
+
+    /// <summary>
+    /// AutoEQ プリセット適用後に CachedViewHost でイコライザー画面からフォルダ画面へ遷移してスキャンを実行しても、
+    /// EqualizerViewModel・ComboBox 選択・全 10 バンド・プリアンプ値が Flat へ戻らず維持されることを検証します（#1252）。
+    /// </summary>
+    [Fact]
+    public Task EqualizerView_AutoEQ適用後にCachedViewHostでフォルダ画面へ遷移してスキャン完了してもFlatへ戻らないこと()
+    {
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var scrollBarDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerLimiterEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string?)null);
+
+            var persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistedSettings);
+            settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+                .Returns(Task.CompletedTask);
+
+            var uiSettingsMock = new Mock<IUiSettingsService>();
+            uiSettingsMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
+
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<DomainTrack>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var metadataExtractorMock = new Mock<IMetadataExtractor>();
+            var fileSystemMock = new Mock<IFileSystemService>();
+            fileSystemMock.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(true);
+            fileSystemMock.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+            fileSystemMock.Setup(f => f.GetFileLength(It.IsAny<string>())).Returns(4096L);
+            fileSystemMock.Setup(f => f.TryGetFileMetadata(It.IsAny<string>())).Returns((DateTime.UtcNow, (long?)4096L));
+
+            var eqAppService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepoMock.Object, eventBus, legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(audioEngineMock.Object, trackRepoMock.Object, eventBus, playbackOrderStrategy: null, legacyAudioService: legacyAudioMock.Object);
+            var libraryAppService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, metadataExtractorMock.Object, eventBus, fileSystemService: fileSystemMock.Object);
+
+            using var eqVm = new EqualizerViewModel(eqAppService, audioAppService, eventBus, settingsMock.Object, legacyAudioMock.Object, uiSettingsService: uiSettingsMock.Object);
+            await eqVm.InitializationTask;
+
+            using var libraryVm = new LibraryViewModel(
+                libraryAppService,
+                legacyAudioMock.Object,
+                settingsMock.Object,
+                playlistViewModel: null,
+                trackMetadataLoader: path => new DomainTrack(TrackId.New(), path, title: "Sine 440Hz", artist: "Test", album: "Alpha", duration: TimeSpan.FromSeconds(5)),
+                fileEnumerator: _ => [@"C:\Music\Fixtures\01_Sine_440Hz.wav"],
+                fileSystemService: fileSystemMock.Object,
+                uiSettingsService: uiSettingsMock.Object,
+                audioApplicationService: audioAppService);
+
+            var eqView = new EqualizerView { DataContext = eqVm };
+            eqView.Resources.MergedDictionaries.Add(themeDict);
+            eqView.Resources.MergedDictionaries.Add(commonStylesDict);
+            eqView.Resources.MergedDictionaries.Add(scrollBarDict);
+
+            var cachedHost = new CachedViewHost { CurrentViewType = ViewType.Equalizer };
+            cachedHost.Entries.Add(new CachedViewEntry
+            {
+                ViewType = ViewType.Equalizer,
+                Template = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) }
+            });
+            cachedHost.Entries.Add(new CachedViewEntry
+            {
+                ViewType = ViewType.Folders,
+                Template = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(Border)) }
+            });
+
+            Window? hostWindow = null;
+            try
+            {
+                hostWindow = new Window
+                {
+                    Width = 1000,
+                    Height = 700,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = cachedHost
+                };
+
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var eqHostPresenter = Assert.IsType<ContentPresenter>(cachedHost.GetCachedView(ViewType.Equalizer));
+                eqHostPresenter.Content = eqView;
+                hostWindow.UpdateLayout();
+
+                // Act 1: AutoEQ プリセット適用
+                string autoEqText = """
+                    Preamp: -2.0 dB
+                    Filter 1: ON PK Fc 62.5 Hz Gain 3.0 dB Q 1.41
+                    Filter 2: ON PK Fc 1000 Hz Gain -1.5 dB Q 1.41
+                    """;
+                var importResult = await eqVm.ImportAutoEqProfileTextAsync(autoEqText, "ST_AutoEQ_Test");
+                Assert.True(importResult.IsSuccess);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                var comboBox = FindVisualDescendants<ComboBox>(eqView).Single();
+                Assert.Equal("ST_AutoEQ_Test", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                float[] expectedGains = eqVm.Bands.Select(b => b.Gain).ToArray();
+
+                // Act 2: CachedViewHost で Folders ビューへ遷移し、フォルダスキャンを実行・完了
+                cachedHost.CurrentViewType = ViewType.Folders;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                LibrarySyncResult scanResult = await libraryVm.LoadLibraryAsync(@"C:\Music\Fixtures");
+                WpfStaTestHelper.FlushDispatcher();
+
+                // Act 3: Equalizer ビューへ戻る
+                cachedHost.CurrentViewType = ViewType.Equalizer;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert: スキャン・ビュー切替後も ST_AutoEQ_Test と全バンド・プリアンプ・ComboBox 表示が維持されること
+                Assert.Equal(1, scanResult.TotalTrackCount);
+                Assert.Equal("ST_AutoEQ_Test", eqVm.SelectedPreset?.Name);
+                Assert.Equal("ST_AutoEQ_Test", eqVm.ResolveDisplayPresetName());
+                Assert.Equal("ST_AutoEQ_Test", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                Assert.Equal(expectedGains, eqVm.Bands.Select(b => b.Gain).ToArray());
+                Assert.Equal(-2.0f, eqVm.PreampDb, 3);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
     }
 }
