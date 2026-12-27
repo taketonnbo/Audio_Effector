@@ -59,6 +59,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly object _spectrumLock = new();
     private readonly object _presetsSyncLock = new();
+    private readonly object _slotDspSyncLock = new();
     private readonly ExplicitRelayCommand _savePresetCommand;
     private readonly ExplicitRelayCommand _renamePresetCommand;
     private readonly ExplicitRelayCommand _deletePresetCommand;
@@ -72,6 +73,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _isReloadingPresets;
     private int _suppressSelfPresetEventCount;
     private int _suppressSelfParameterEventCount;
+    private int _slotApplyVersion;
+    private Task _slotDspTaskChain = Task.CompletedTask;
     private double _volume;
     private bool _isEqualizerEnabled = true;
     private string _activeSlot = "A";
@@ -359,6 +362,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             float normalized = EqualizerSettings.NormalizePreampDb(value);
             if (SetProperty(ref _preampDb, normalized))
             {
+                Interlocked.Increment(ref _slotApplyVersion);
                 UpdateActiveSlotPreamp(normalized);
                 OnPropertyChanged(nameof(PreampDbText));
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
@@ -1243,37 +1247,29 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task ApplySlotStateToBandsAndDspAsync(float[] gains, float preampDb, string presetName)
     {
-        var bands = new FrequencyBand[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
-        for (int i = 0; i < bands.Length; i++)
+        if (_disposed)
         {
-            float gain = i < gains.Length ? gains[i] : 0.0f;
-            bands[i] = new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(gain));
+            return;
         }
 
+        float[] gainsSnapshot = (float[])gains.Clone();
         float normalizedPreamp = EqualizerSettings.NormalizePreampDb(preampDb);
-        var slotPreset = new EqualizerPreset(presetName, bands, isCustom: true);
+        int applyVersion = Interlocked.Increment(ref _slotApplyVersion);
 
-        Interlocked.Increment(ref _suppressSelfPresetEventCount);
-        try
-        {
-            await _equalizerService.ApplyPresetAsync(slotPreset);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _suppressSelfPresetEventCount);
-        }
-
-        await ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalizedPreamp));
-        await _settingsService.UpdateSettingsAsync(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalizedPreamp)));
-
+        // await より前に UI 状態を同期確定させ、A/B 連続切替時の ActiveSlot と Bands/PreampDb の不整合ウィンドウをなくす
         RunOnUiThread(() =>
         {
+            if (_disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion)
+            {
+                return;
+            }
+
             _isApplyingPreset = true;
             try
             {
-                for (int i = 0; i < Math.Min(Bands.Count, gains.Length); i++)
+                for (int i = 0; i < Math.Min(Bands.Count, gainsSnapshot.Length); i++)
                 {
-                    Bands[i].Gain = gains[i];
+                    Bands[i].Gain = gainsSnapshot[i];
                 }
 
                 if (SetProperty(ref _preampDb, normalizedPreamp, nameof(PreampDb)))
@@ -1291,6 +1287,69 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             NotifyCurveUpdated();
         });
+
+        var bands = new FrequencyBand[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            float gain = i < gainsSnapshot.Length ? gainsSnapshot[i] : 0.0f;
+            bands[i] = new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(gain));
+        }
+
+        var slotPreset = new EqualizerPreset(presetName, bands, isCustom: true);
+
+        Task dspTask;
+        lock (_slotDspSyncLock)
+        {
+            Task previousDsp = _slotDspTaskChain;
+            dspTask = ExecuteSlotDspAsync(previousDsp, slotPreset, normalizedPreamp, applyVersion);
+            _slotDspTaskChain = dspTask;
+        }
+
+        await dspTask;
+
+        if (_disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion)
+        {
+            return;
+        }
+
+        await _settingsService.UpdateSettingsAsync(settings =>
+            _disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion
+                ? settings
+                : settings.WithEqualizer(eq => eq.WithPreampDb(normalizedPreamp)));
+    }
+
+    private async Task ExecuteSlotDspAsync(Task previousDsp, EqualizerPreset slotPreset, float normalizedPreamp, int applyVersion)
+    {
+        try
+        {
+            await previousDsp.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 先行スロット適用の失敗で後続スロット適用チェーンを中断させない
+        }
+
+        if (_disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _suppressSelfPresetEventCount);
+        try
+        {
+            await _equalizerService.ApplyPresetAsync(slotPreset).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressSelfPresetEventCount);
+        }
+
+        if (_disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion)
+        {
+            return;
+        }
+
+        await ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalizedPreamp)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1431,6 +1490,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task ApplyPresetAsync(EqualizerPreset preset, float? explicitPreampDb = null)
     {
+        Interlocked.Increment(ref _slotApplyVersion);
         Interlocked.Increment(ref _suppressSelfPresetEventCount);
         try
         {
@@ -2005,6 +2065,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <returns>解析・適用結果</returns>
     public async Task<Result<AutoEqParseResult>> ImportAutoEqProfileTextAsync(string profileText, string presetName)
     {
+        Interlocked.Increment(ref _slotApplyVersion);
         Result<AutoEqParseResult> result;
         Interlocked.Increment(ref _suppressSelfPresetEventCount);
         Interlocked.Increment(ref _suppressSelfParameterEventCount);
@@ -2520,6 +2581,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         _disposed = true;
+        Interlocked.Increment(ref _slotApplyVersion);
         _peakMeterTimer?.Dispose();
         _peakMeterTimer = null;
         if (_autoSwitchService != null)
