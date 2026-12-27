@@ -454,8 +454,9 @@ public sealed class BreadcrumbBarViewModel : ViewModelBase, IDisposable
         foreach (var preset in presets)
         {
             var captured = preset;
-            bool isSelected = ReferenceEquals(captured, current)
-                || (current != null && string.Equals(captured.Name, current.Name, StringComparison.Ordinal));
+            bool isSelected = !_context.IsEqualizerUnsavedCustom
+                && (ReferenceEquals(captured, current)
+                    || (current != null && string.Equals(captured.Name, current.Name, StringComparison.Ordinal)));
             list.Add(new BreadcrumbSiblingItemViewModel(
                 captured.Name,
                 () =>
