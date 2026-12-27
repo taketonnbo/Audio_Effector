@@ -7,6 +7,14 @@
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900">
 
+    <UserControl.Resources>
+        <services:TrackListColumnState x:Key="ColumnState"
+                                       Profile="Recent"
+                                       PlayedAtNormalWidth="125"
+                                       ArtistNormalWidth="1.6*"
+                                       AlbumNormalWidth="1.6*"/>
+    </UserControl.Resources>
+
     <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -19,7 +27,11 @@
                 Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
-            <Grid>
+            <Grid x:Name="ToolbarGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -27,7 +39,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Actions -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel x:Name="ToolbarActionsPanel" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="▶ 履歴から再生"
                             Style="{DynamicResource PrimaryButtonStyle}"
                             Command="{Binding PlayFromHistoryCommand}"
@@ -37,15 +49,17 @@
                             IsEnabled="{Binding HasHistory}"
                             Click="ClearHistoryButton_Click"
                             Margin="0,0,12,0"/>
-                </StackPanel>
+                </WrapPanel>
 
                 <!-- Search Box -->
-                <Border Grid.Column="1"
+                <Border x:Name="ToolbarSearchBorder"
+                        Grid.Row="0"
+                        Grid.Column="1"
                         Style="{DynamicResource SearchBoxBorderStyle}"
                         Margin="0,0,12,0"
                         MaxWidth="360"
                         HorizontalAlignment="Left"
-                        MinWidth="200">
+                        MinWidth="120">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -96,10 +110,13 @@
                 </Border>
 
                 <!-- Summary -->
-                <TextBlock Grid.Column="2"
+                <TextBlock x:Name="ToolbarSummaryText"
+                           Grid.Row="0"
+                           Grid.Column="2"
                            Text="{Binding SummaryText}"
                            Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                            FontSize="12"
+                           HorizontalAlignment="Right"
                            VerticalAlignment="Center"/>
             </Grid>
         </Border>
@@ -114,19 +131,19 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="4"/>
                     <ColumnDefinition Width="32"/>
-                    <ColumnDefinition Width="125"/>
+                    <ColumnDefinition Width="{Binding PlayedAtWidth, Source={StaticResource ColumnState}}"/>
                     <ColumnDefinition Width="34"/>
                     <ColumnDefinition Width="2.5*"/>
-                    <ColumnDefinition Width="1.6*"/>
-                    <ColumnDefinition Width="1.6*"/>
+                    <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                    <ColumnDefinition Width="{Binding AlbumWidth, Source={StaticResource ColumnState}}"/>
                     <ColumnDefinition Width="80"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="2" Text="再生日時" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                <TextBlock Grid.Column="2" Text="再生日時" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding PlayedAtVisibility, Source={StaticResource ColumnState}}"/>
                 <TextBlock Grid.Column="3" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                 <TextBlock Grid.Column="4" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
-                <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="6" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
+                <TextBlock Grid.Column="6" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding AlbumVisibility, Source={StaticResource ColumnState}}"/>
                 <TextBlock Grid.Column="7" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,28,0"/>
             </Grid>
         </Border>
@@ -189,11 +206,11 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="32"/>
-                                <ColumnDefinition Width="125"/>
+                                <ColumnDefinition Width="{Binding PlayedAtWidth, Source={StaticResource ColumnState}}"/>
                                 <ColumnDefinition Width="34"/>
                                 <ColumnDefinition Width="2.5*"/>
-                                <ColumnDefinition Width="1.6*"/>
-                                <ColumnDefinition Width="1.6*"/>
+                                <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                                <ColumnDefinition Width="{Binding AlbumWidth, Source={StaticResource ColumnState}}"/>
                                 <ColumnDefinition Width="80"/>
                             </Grid.ColumnDefinitions>
 
@@ -227,7 +244,8 @@
                                        Foreground="{DynamicResource MutedTextForegroundBrush}"
                                        FontSize="11"
                                        VerticalAlignment="Center"
-                                       Margin="4,0"/>
+                                       Margin="4,0"
+                                       Visibility="{Binding PlayedAtVisibility, Source={StaticResource ColumnState}}"/>
 
                             <!-- Favorite Toggle -->
                             <Button Grid.Column="3"
@@ -281,7 +299,8 @@
                                        FontSize="11"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"
-                                       Margin="4,0"/>
+                                       Margin="4,0"
+                                       Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
 
                             <!-- Album -->
                             <TextBlock Grid.Column="6"
@@ -290,7 +309,8 @@
                                        FontSize="11"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"
-                                       Margin="4,0"/>
+                                       Margin="4,0"
+                                       Visibility="{Binding AlbumVisibility, Source={StaticResource ColumnState}}"/>
 
                             <!-- Duration -->
                             <TextBlock Grid.Column="7"
@@ -308,11 +328,14 @@
             <!-- Empty State -->
             <StackPanel HorizontalAlignment="Center"
                         VerticalAlignment="Center"
+                        Margin="24"
                         Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
                 <TextBlock Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                            FontSize="16"
                            FontWeight="SemiBold"
-                           HorizontalAlignment="Center">
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Text" Value="再生履歴がありません"/>
@@ -327,7 +350,9 @@
                 <TextBlock Foreground="{DynamicResource MutedTextForegroundBrush}"
                            FontSize="12"
                            Margin="0,6,0,0"
-                           HorizontalAlignment="Center">
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Text" Value="楽曲を再生すると、ここに最新の再生履歴が表示されます"/>

@@ -4,9 +4,17 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
+             xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
              mc:Ignorable="d"
              d:DesignHeight="640" d:DesignWidth="960"
              d:DataContext="{d:DesignInstance vm:AlbumDetailViewModel}">
+
+    <UserControl.Resources>
+        <services:TrackListColumnState x:Key="ColumnState"
+                                       Profile="AlbumDetail"
+                                       ArtistNormalWidth="1.2*"
+                                       FormatNormalWidth="130"/>
+    </UserControl.Resources>
 
     <Grid Background="Transparent">
         <Grid.RowDefinitions>
@@ -35,13 +43,18 @@
                 BorderThickness="0,0,0,1"
                 Padding="16,8,16,16">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 左列: 大判高精細アルバムアート (200x200px) -->
+                <!-- 左列: 大判高精細アルバムアート (通常 200x200px / 狭幅時縮小) -->
                 <Border x:Name="AlbumArtBorder"
+                        Grid.Row="0"
                         Grid.Column="0"
                         Width="200"
                         Height="200"
@@ -54,7 +67,7 @@
                         Margin="0,0,24,0">
                     <Grid ClipToBounds="True">
                         <Grid.Clip>
-                            <RectangleGeometry Rect="0,0,198,198" RadiusX="7" RadiusY="7"/>
+                            <RectangleGeometry x:Name="AlbumCoverClipGeometry" Rect="0,0,198,198" RadiusX="7" RadiusY="7"/>
                         </Grid.Clip>
                         <!-- フォールバック画像 (CoverImage が null の場合のみ表示) -->
                         <Image x:Name="FallbackCoverImage"
@@ -82,37 +95,47 @@
                 </Border>
 
                 <!-- 右列: メタデータ + クイックアクションボタン群 -->
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <Grid Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <!-- アルバムタイトル -->
                     <TextBlock x:Name="AlbumTitleText"
+                               Grid.Row="0"
                                Text="{Binding AlbumTitle}"
                                ToolTip="{Binding AlbumTitle}"
                                Foreground="{DynamicResource TextForegroundBrush}"
                                FontSize="20"
                                FontWeight="Bold"
-                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap"
                                Margin="0,0,0,4"/>
 
                     <!-- アーティスト名 -->
                     <TextBlock x:Name="AlbumArtistText"
+                               Grid.Row="1"
                                Text="{Binding Artist}"
                                ToolTip="{Binding Artist}"
                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                FontSize="14"
                                FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap"
                                Margin="0,0,0,8"/>
 
                     <!-- メタデータ行（リリース年・ジャンル・曲数・総再生時間） -->
                     <TextBlock x:Name="MetadataSummaryText"
+                               Grid.Row="2"
                                Text="{Binding MetadataSummary}"
                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                FontSize="13"
-                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap"
                                Margin="0,0,0,8"/>
 
                     <!-- 音質・フォーマットバッジ -->
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,16">
                         <Border x:Name="HeroFormatBadge"
                                 Style="{DynamicResource FormatBadgeBorderStyle}"
                                 Tag="{Binding AudioFormatSummary, TargetNullValue=''}"
@@ -160,10 +183,11 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                    </StackPanel>
+                    </WrapPanel>
 
-                    <!-- クイックアクションボタン群 -->
-                    <WrapPanel Orientation="Horizontal">
+                    <!-- クイックアクションボタン群 (通常幅ホスト) -->
+                    <Border x:Name="HeroActionsWideHost" Grid.Row="4">
+                        <WrapPanel x:Name="HeroActionButtonsPanel" Orientation="Horizontal">
                         <Button x:Name="PlayAllButton"
                                 Content="▶ 全曲再生"
                                 Style="{DynamicResource PrimaryButtonStyle}"
@@ -208,8 +232,17 @@
                                 Padding="12,8"
                                 Command="{Binding DeleteAlbumCommand}"
                                 Margin="0,0,0,8"/>
-                    </WrapPanel>
-                </StackPanel>
+                        </WrapPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 狭幅時全幅クイックアクションボタン群ホスト -->
+                <Border x:Name="HeroActionsNarrowHost"
+                        Grid.Row="1"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="2"
+                        Margin="0,12,0,0"
+                        Visibility="Collapsed"/>
             </Grid>
         </Border>
 
@@ -233,8 +266,8 @@
                         <ColumnDefinition Width="36"/>
                         <ColumnDefinition Width="32"/>
                         <ColumnDefinition Width="2*"/>
-                        <ColumnDefinition Width="1.2*"/>
-                        <ColumnDefinition Width="130"/>
+                        <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                        <ColumnDefinition Width="{Binding FormatWidth, Source={StaticResource ColumnState}}"/>
                         <ColumnDefinition Width="64"/>
                         <ColumnDefinition Width="36"/>
                     </Grid.ColumnDefinitions>
@@ -247,8 +280,8 @@
                     <TextBlock Grid.Column="2" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                     <TextBlock Grid.Column="3" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                     <TextBlock Grid.Column="4" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
-                    <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                    <TextBlock Grid.Column="6" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
+                    <TextBlock Grid.Column="6" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center" Visibility="{Binding FormatVisibility, Source={StaticResource ColumnState}}"/>
                     <TextBlock Grid.Column="7" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
                     <TextBlock Grid.Column="8" Text="操作" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                 </Grid>
@@ -342,8 +375,8 @@
                                 <ColumnDefinition Width="36"/>
                                 <ColumnDefinition Width="32"/>
                                 <ColumnDefinition Width="2*"/>
-                                <ColumnDefinition Width="1.2*"/>
-                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                                <ColumnDefinition Width="{Binding FormatWidth, Source={StaticResource ColumnState}}"/>
                                 <ColumnDefinition Width="64"/>
                                 <ColumnDefinition Width="36"/>
                             </Grid.ColumnDefinitions>
@@ -471,7 +504,8 @@
                                        FontSize="13"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"
-                                       Margin="4,0"/>
+                                       Margin="4,0"
+                                       Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
 
                             <!-- 形式 / 音質バッジ -->
                             <StackPanel x:Name="TrackQualityPanel"
@@ -479,7 +513,8 @@
                                         Orientation="Horizontal"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
-                                        ToolTip="{Binding QualityInfo}">
+                                        ToolTip="{Binding QualityInfo}"
+                                        Visibility="{Binding FormatVisibility, Source={StaticResource ColumnState}}">
                                 <Border x:Name="TrackFormatBadge"
                                         Style="{DynamicResource FormatBadgeBorderStyle}"
                                         Tag="{Binding Format, TargetNullValue=''}">

@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.AttachedProperties;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -14,10 +15,17 @@ namespace AudioEffector.Presentation.Views;
 public partial class AlbumDetailView : UserControl
 {
     private const double DefaultVerticalScrollBarWidth = 8.0;
+    private const double CompactHeroBreakpoint = 640.0;
+    private const double VeryNarrowHeroBreakpoint = 480.0;
+    private const double NormalAlbumArtSize = 200.0;
+    private const double CompactAlbumArtSize = 120.0;
+    private const double VeryNarrowAlbumArtSize = 84.0;
 
+    private readonly TrackListColumnState _columnState;
     private ScrollViewer? _tracksScrollViewer;
     private ScrollBar? _verticalScrollBar;
     private Border? _pressedTrackRow;
+    private bool _isHeroActionsStacked;
 
     /// <summary>
     /// インスタンスを初期化します
@@ -25,13 +33,16 @@ public partial class AlbumDetailView : UserControl
     public AlbumDetailView()
     {
         InitializeComponent();
+        _columnState = (TrackListColumnState)Resources["ColumnState"];
         Loaded += OnViewLoaded;
         Unloaded += OnViewUnloaded;
+        SizeChanged += OnViewSizeChanged;
     }
 
     private void OnViewLoaded(object sender, RoutedEventArgs e)
     {
         AttachScrollViewer();
+        UpdateResponsiveLayout(ActualWidth);
         UpdateColumnHeaderMargin();
     }
 
@@ -39,6 +50,74 @@ public partial class AlbumDetailView : UserControl
     {
         DetachScrollViewer();
         _pressedTrackRow = null;
+    }
+
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateResponsiveLayout(e.NewSize.Width);
+        }
+    }
+
+    private void UpdateResponsiveLayout(double viewWidth)
+    {
+        if (!double.IsFinite(viewWidth) || viewWidth <= 0.0)
+        {
+            return;
+        }
+
+        _columnState.UpdateWidth(viewWidth);
+
+        double artSize = viewWidth < VeryNarrowHeroBreakpoint
+            ? VeryNarrowAlbumArtSize
+            : viewWidth < CompactHeroBreakpoint
+                ? CompactAlbumArtSize
+                : NormalAlbumArtSize;
+        double artMarginRight = viewWidth < VeryNarrowHeroBreakpoint
+            ? 12.0
+            : viewWidth < CompactHeroBreakpoint
+                ? 16.0
+                : 24.0;
+
+        if (AlbumArtBorder.Width != artSize)
+        {
+            AlbumArtBorder.Width = artSize;
+            AlbumArtBorder.Height = artSize;
+            AlbumArtBorder.Margin = new Thickness(0, 0, artMarginRight, 0);
+            double clipSize = Math.Max(0.0, artSize - 2.0);
+            AlbumCoverClipGeometry.Rect = new Rect(0, 0, clipSize, clipSize);
+        }
+
+        bool shouldStackActions = viewWidth < CompactHeroBreakpoint;
+        if (_isHeroActionsStacked == shouldStackActions)
+        {
+            return;
+        }
+
+        _isHeroActionsStacked = shouldStackActions;
+        if (shouldStackActions)
+        {
+            if (HeroActionsWideHost.Child == HeroActionButtonsPanel)
+            {
+                HeroActionsWideHost.Child = null;
+                HeroActionsNarrowHost.Child = HeroActionButtonsPanel;
+            }
+
+            HeroActionsWideHost.Visibility = Visibility.Collapsed;
+            HeroActionsNarrowHost.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            if (HeroActionsNarrowHost.Child == HeroActionButtonsPanel)
+            {
+                HeroActionsNarrowHost.Child = null;
+                HeroActionsWideHost.Child = HeroActionButtonsPanel;
+            }
+
+            HeroActionsNarrowHost.Visibility = Visibility.Collapsed;
+            HeroActionsWideHost.Visibility = Visibility.Visible;
+        }
     }
 
     private void AttachScrollViewer()
