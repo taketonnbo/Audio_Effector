@@ -282,6 +282,21 @@ public sealed class StatusBarViewModelTests
         sut.ToggleEqualizerCommand.Execute(null);
         Assert.Equal("EQ: OFF", sut.EqualizerStatusText);
         Assert.Contains("ST_Custom_EQ", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+
+        // Act & Assert 7: 有効化してプリアンプ手動変更 -> 3箇所とも Custom / カスタム へ同期、元値へ戻すと復帰
+        sut.ToggleEqualizerCommand.Execute(null);
+        float baselinePreamp = eq.PreampDb;
+        eq.PreampDb = baselinePreamp - 2.5f;
+        Assert.True(eq.HasUnsavedChanges);
+        Assert.Equal("EQ: Custom", sut.EqualizerStatusText);
+        Assert.Equal("Custom", eq.DisplayPresetName);
+        Assert.Equal("カスタム", breadcrumb.Items[^1].Label);
+
+        eq.PreampDb = baselinePreamp;
+        Assert.False(eq.HasUnsavedChanges);
+        Assert.Equal("EQ: ST_Custom_EQ", sut.EqualizerStatusText);
+        Assert.Equal("ST_Custom_EQ", eq.DisplayPresetName);
+        Assert.Equal("ST_Custom_EQ", breadcrumb.Items[^1].Label);
     }
 
     /// <summary>

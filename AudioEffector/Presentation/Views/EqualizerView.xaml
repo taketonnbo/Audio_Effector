@@ -671,15 +671,44 @@
                    HorizontalAlignment="Center"
                    Margin="0,4,0,2"
                    SizeChanged="OnLayoutElementSizeChanged">
-            <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,2,10,2"
-                      Style="{DynamicResource NeonComboBoxStyle}"
-                      AutomationProperties.Name="プリセット選択">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextForegroundBrush}"/>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
+            <Grid Width="200" Height="30" Margin="0,2,10,2">
+                <ComboBox x:Name="PresetComboBox"
+                          ItemsSource="{Binding Presets}"
+                          SelectedItem="{Binding SelectedPreset}"
+                          Style="{DynamicResource NeonComboBoxStyle}"
+                          DropDownOpened="OnPresetComboBoxDropDownOpened"
+                          PreviewMouseLeftButtonDown="OnPresetComboBoxPreviewMouseLeftButtonDown"
+                          PreviewKeyDown="OnPresetComboBoxPreviewKeyDown"
+                          AutomationProperties.Name="プリセット選択">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Border x:Name="PresetCustomDisplayOverlay"
+                        Margin="1,1,20,1"
+                        Padding="6,3,5,3"
+                        CornerRadius="3,0,0,3"
+                        Background="{DynamicResource ControlBackgroundBrush}"
+                        IsHitTestVisible="False">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowCustomPresetDisplay}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock x:Name="PresetCustomDisplayText"
+                               Text="{Binding DisplayPresetName}"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </Border>
+            </Grid>
             <Button x:Name="SavePresetButton"
                     Content="SAVE"
                     Command="{Binding SavePresetCommand}"
