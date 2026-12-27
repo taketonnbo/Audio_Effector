@@ -224,11 +224,62 @@ function Clear-ExeDirTransientLogs {
     }
     $exeLogsDir = Join-Path $ExeDir "logs"
     if (Test-Path -LiteralPath $exeLogsDir -PathType Container) {
-        $oldLogs = @(Get-ChildItem -LiteralPath $exeLogsDir -Filter "*.log" -File -ErrorAction SilentlyContinue)
+        $oldLogs = @(Get-ChildItem -LiteralPath $exeLogsDir -Filter "*.log" -File -Recurse -ErrorAction SilentlyContinue)
         foreach ($oldLog in $oldLogs) {
             Remove-Item -LiteralPath $oldLog.FullName -Force -ErrorAction SilentlyContinue
         }
     }
+}
+
+function Get-UniqueDestinationPath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][string]$FileName
+    )
+    $candidate = Join-Path $Directory $FileName
+    if (-not (Test-Path -LiteralPath $candidate)) {
+        return $candidate
+    }
+    $baseName = [System.IO.Path]::GetFileNameWithoutExtension($FileName)
+    $ext = [System.IO.Path]::GetExtension($FileName)
+    $suffix = 2
+    while ($true) {
+        $candidate = Join-Path $Directory "${baseName}_${suffix}${ext}"
+        if (-not (Test-Path -LiteralPath $candidate)) {
+            return $candidate
+        }
+        $suffix++
+    }
+}
+
+function Read-LogLinesShared {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath
+    )
+    $lines = New-Object System.Collections.Generic.List[string]
+    $stream = $null
+    $reader = $null
+    try {
+        $stream = [System.IO.File]::Open(
+            $FilePath,
+            [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read,
+            [System.IO.FileShare]::ReadWrite
+        )
+        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $true)
+        while (-not $reader.EndOfStream) {
+            $lines.Add($reader.ReadLine())
+        }
+    }
+    finally {
+        if ($null -ne $reader) {
+            $reader.Dispose()
+        }
+        elseif ($null -ne $stream) {
+            $stream.Dispose()
+        }
+    }
+    return ,($lines.ToArray())
 }
 
 function Get-FileSha256Hex {
@@ -590,42 +641,39 @@ function Collect-TestLogsAndSummarize {
 
     $collectedFiles = New-Object System.Collections.Generic.List[string]
     $seenDestPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $resolvedDst = Resolve-FullPath -Path $DestinationLogDir
 
-    # 既に DestinationLogDir 配下に直接出力された NLog ファイルを登録
-    $existingLogs = @(Get-ChildItem -LiteralPath $DestinationLogDir -Filter "*.log" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    # 既に DestinationLogDir 配下（ローテーション・サブフォルダ含む）に出力された NLog ファイルを登録
+    $existingLogs = @(Get-ChildItem -LiteralPath $resolvedDst -Filter "*.log" -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)
     foreach ($f in $existingLogs) {
         if ($seenDestPaths.Add($f.FullName)) {
             $collectedFiles.Add($f.FullName)
         }
     }
 
-    # 追加ログディレクトリ（ExeDir\logs や AppData\*\logs 等）から回収
+    # 追加ログディレクトリ（ExeDir\logs や AppData\*\logs 等）からサブフォルダ含め網羅回収
     $sourceIndex = 0
     foreach ($srcDir in $AdditionalLogDirs) {
         if ([string]::IsNullOrWhiteSpace($srcDir) -or -not (Test-Path -LiteralPath $srcDir -PathType Container)) {
             continue
         }
         $resolvedSrc = Resolve-FullPath -Path $srcDir
-        $resolvedDst = Resolve-FullPath -Path $DestinationLogDir
         if ([string]::Equals($resolvedSrc.TrimEnd('\'), $resolvedDst.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
             continue
         }
 
         $sourceIndex++
-        $srcLogs = @(Get-ChildItem -LiteralPath $resolvedSrc -Filter "*.log" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+        $srcLogs = @(Get-ChildItem -LiteralPath $resolvedSrc -Filter "*.log" -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)
         foreach ($logFile in $srcLogs) {
-            $targetName = if ($logFile.Name -match '^nlog_|^binding_errors') {
-                $logFile.Name
+            $relLogPath = Get-RelativePathNormalized -BaseDir $resolvedSrc -TargetPath $logFile.FullName
+            $flattenedName = $relLogPath.Replace('/', '_')
+            $targetName = if ($flattenedName -match '^nlog_|^binding_errors') {
+                $flattenedName
             }
             else {
-                "nlog_collected_${sourceIndex}_$($logFile.Name)"
+                "nlog_collected_${sourceIndex}_${flattenedName}"
             }
-            $destPath = Join-Path $resolvedDst $targetName
-            if (Test-Path -LiteralPath $destPath) {
-                $baseName = [System.IO.Path]::GetFileNameWithoutExtension($targetName)
-                $ext = [System.IO.Path]::GetExtension($targetName)
-                $destPath = Join-Path $resolvedDst "${baseName}_${sourceIndex}${ext}"
-            }
+            $destPath = Get-UniqueDestinationPath -Directory $resolvedDst -FileName $targetName
             [System.IO.File]::Copy($logFile.FullName, $destPath, $true)
             if ($seenDestPaths.Add($destPath)) {
                 $collectedFiles.Add($destPath)
@@ -640,7 +688,6 @@ function Collect-TestLogsAndSummarize {
             continue
         }
         $resolvedCand = Resolve-FullPath -Path $candPath
-        $resolvedDst = Resolve-FullPath -Path $DestinationLogDir
         $candParent = (Split-Path -Parent $resolvedCand).TrimEnd('\')
         if ([string]::Equals($candParent, $resolvedDst.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
             if ($seenDestPaths.Add($resolvedCand)) {
@@ -650,22 +697,26 @@ function Collect-TestLogsAndSummarize {
         }
 
         $bindingIndex++
-        $destName = if ($bindingIndex -eq 1) { "binding_errors.log" } else { "binding_errors_${bindingIndex}.log" }
-        $destPath = Join-Path $resolvedDst $destName
+        $baseDestName = if ($bindingIndex -eq 1) { "binding_errors.log" } else { "binding_errors_${bindingIndex}.log" }
+        $destPath = Get-UniqueDestinationPath -Directory $resolvedDst -FileName $baseDestName
         [System.IO.File]::Copy($resolvedCand, $destPath, $true)
         if ($seenDestPaths.Add($destPath)) {
             $collectedFiles.Add($destPath)
         }
     }
 
-    # ERROR / WARN / BindingError 抽出
+    # ERROR / WARN / BindingError 抽出および回収ファイル詳細記録
     $nlogErrors = New-Object System.Collections.Generic.List[string]
     $nlogWarnings = New-Object System.Collections.Generic.List[string]
     $bindingErrors = New-Object System.Collections.Generic.List[string]
+    $collectedDetails = New-Object System.Collections.Generic.List[string]
 
     foreach ($filePath in ($collectedFiles | Sort-Object)) {
+        $relDisplayName = Get-RelativePathNormalized -BaseDir $resolvedDst -TargetPath $filePath
         $fileName = Split-Path -Leaf $filePath
-        $lines = [System.IO.File]::ReadAllLines($filePath, [System.Text.Encoding]::UTF8)
+        $fileInfo = Get-Item -LiteralPath $filePath -ErrorAction Stop
+        $lines = Read-LogLinesShared -FilePath $filePath
+        $collectedDetails.Add("${relDisplayName} (size=$($fileInfo.Length) bytes, lines=$($lines.Count))")
         $lineNo = 0
         if ($fileName -match '^binding_errors') {
             foreach ($line in $lines) {
@@ -676,7 +727,7 @@ function Collect-TestLogsAndSummarize {
                 if ($line -match '^===\s*DataBinding Error Trace (Started|Stopped):') {
                     continue
                 }
-                $bindingErrors.Add("${fileName}:${lineNo}: $line")
+                $bindingErrors.Add("${relDisplayName}:${lineNo}: $line")
             }
         }
         else {
@@ -686,13 +737,13 @@ function Collect-TestLogsAndSummarize {
                     continue
                 }
                 if ($line -match '\|\s*(ERROR|FATAL)\s*\|') {
-                    $nlogErrors.Add("${fileName}:${lineNo}: $line")
+                    $nlogErrors.Add("${relDisplayName}:${lineNo}: $line")
                 }
                 elseif ($line -match '\|\s*WARN\s*\|') {
-                    $nlogWarnings.Add("${fileName}:${lineNo}: $line")
+                    $nlogWarnings.Add("${relDisplayName}:${lineNo}: $line")
                 }
                 elseif ($line -match '\[BindingError\]|System\.Windows\.Data Error:') {
-                    $bindingErrors.Add("${fileName}:${lineNo}: $line")
+                    $bindingErrors.Add("${relDisplayName}:${lineNo}: $line")
                 }
             }
         }
@@ -705,6 +756,16 @@ function Collect-TestLogsAndSummarize {
     $summaryLines.Add("NLogErrorCount: $($nlogErrors.Count)")
     $summaryLines.Add("NLogWarnCount: $($nlogWarnings.Count)")
     $summaryLines.Add("BindingErrorCount: $($bindingErrors.Count)")
+    $summaryLines.Add("")
+    $summaryLines.Add("## Collected Log Files")
+    if ($collectedDetails.Count -eq 0) {
+        $summaryLines.Add("(none)")
+    }
+    else {
+        foreach ($detail in $collectedDetails) {
+            $summaryLines.Add($detail)
+        }
+    }
     $summaryLines.Add("")
     $summaryLines.Add("## NLog ERROR / FATAL")
     if ($nlogErrors.Count -eq 0) {
