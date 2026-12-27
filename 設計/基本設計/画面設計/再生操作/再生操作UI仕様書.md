@@ -43,7 +43,7 @@
   - **透過対象サーフェス**: 上部コンパクトプレイヤーバー（`SurfacePanelBrush`）、右側 Player Pod（`MetallicCardBackgroundBrush` / `MetallicCardBorderBrush`、角丸 `12px`＋`CardDropShadowEffect`）。
   - **不透明維持サーフェス**: サムネイル枠背景（`ControlBackgroundBrush`）、操作ボタン・シークバー。
 - **主要カラートークン**:
-  - `NeonCyanBrush`（上部・最大化再生ボタン背景、右側コンパクト再生ボタン枠線、アクティブなシャッフル／リピート／お気に入り `★`、シークバー再生済みトラック・サム枠線、Player Pod 曲名）
+  - `NeonCyanBrush`（上部・最大化再生ボタン背景、右側コンパクト再生ボタン枠線、アクティブなシャッフル／リピート／お気に入り `★`、シークバー再生済みトラック・サム枠線、Player Pod 曲名。なお再生キュー開閉先の `PlayQueueSidePanel` も含め通常テーマ背景上の強調色はテーマ追従の `NeonCyanBrush` で統一する）
   - `InverseTextForegroundBrush`（`NeonCyanBrush` 塗り再生ボタン上の `▶` / `⏸` アイコン色）
   - `TextForegroundBrush`（曲名、通常時アイコン）、`SecondaryTextForegroundBrush`（アーティスト名）、`MutedTextForegroundBrush`（経過・総時間、非アクティブトグル、ミュート時スピーカーアイコン）
   - `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（`NeonSliderStyle` のシークバートラック背景〔非ホバー用途として維持〕・枠線・サム塗り）
