@@ -1851,7 +1851,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
                 lock (_presetsSyncLock)
                 {
-                    Presets.Remove(preset);
+                    RemoveMatchingCustomPresetsLocked(preset);
+                }
+
+                // 万一コレクション変更通知により選択参照が外れた場合でも ComboBox の空欄化を防ぐ
+                if (flatPresetToApply != null && !ReferenceEquals(_selectedPreset, flatPresetToApply))
+                {
+                    _selectedPreset = flatPresetToApply;
+                    OnPropertyChanged(nameof(SelectedPreset));
+                    NotifyPresetDisplayStateChanged();
+                    NotifySelectedPresetActionStatesChanged();
                 }
             });
 
@@ -1863,6 +1872,21 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
 
             _toastService?.ShowInfo($"プリセット「{preset.Name}」を削除しました");
+        }
+    }
+
+    private void RemoveMatchingCustomPresetsLocked(EqualizerPreset targetPreset)
+    {
+        for (int i = Presets.Count - 1; i >= 0; i--)
+        {
+            EqualizerPreset item = Presets[i];
+            if (ReferenceEquals(item, targetPreset)
+                || (item.IsCustom
+                    && (item.Id == targetPreset.Id
+                        || string.Equals(item.Name, targetPreset.Name, StringComparison.OrdinalIgnoreCase))))
+            {
+                Presets.RemoveAt(i);
+            }
         }
     }
 
