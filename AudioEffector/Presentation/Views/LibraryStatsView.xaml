@@ -366,9 +366,11 @@
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Text" Value="よく聴くアーティスト TOP 10"/>
+                                                <Setter Property="ToolTip" Value="累計再生時間順（同値時は再生回数・アーティスト名順）"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsAlbumRankingSelected}" Value="True">
                                                         <Setter Property="Text" Value="よく聴くアルバム TOP 10"/>
+                                                        <Setter Property="ToolTip" Value="累計再生時間順（同値時は再生回数・アルバム名・アーティスト名順）"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -443,13 +445,15 @@
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
 
+                                                    <!-- 累計再生時間 -->
                                                     <TextBlock Grid.Column="3" Grid.Row="0"
-                                                               Text="{Binding PlayCountDisplay}"
+                                                               Text="{Binding TotalListeningTimeDisplay}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextForegroundBrush}"
                                                                VerticalAlignment="Center"/>
 
+                                                    <!-- 累計再生時間ゲージバー -->
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
@@ -512,13 +516,15 @@
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
 
+                                                    <!-- 累計再生時間 -->
                                                     <TextBlock Grid.Column="3" Grid.Row="0"
-                                                               Text="{Binding PlayCountDisplay}"
+                                                               Text="{Binding TotalListeningTimeDisplay}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextForegroundBrush}"
                                                                VerticalAlignment="Center"/>
 
+                                                    <!-- 累計再生時間ゲージバー -->
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
