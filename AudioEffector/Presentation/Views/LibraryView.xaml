@@ -1192,15 +1192,49 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <!-- Empty Search Result Message (#687) -->
-                <TextBlock x:Name="EmptyAlbumSearchMessage"
-                           Text="一致するアルバムが見つかりません"
-                           Foreground="{DynamicResource MutedTextForegroundBrush}"
-                           FontSize="13"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           IsHitTestVisible="False"
-                           Visibility="{Binding IsAlbumSearchEmpty, Converter={StaticResource BoolToVis}}"/>
+                <!-- Empty State (#687, #1244) -->
+                <StackPanel x:Name="AlbumEmptyStatePanel"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="420"
+                            Margin="24"
+                            Visibility="{Binding IsAlbumListEmpty, Converter={StaticResource BoolToVis}}">
+                    <Path x:Name="AlbumEmptyStateIcon"
+                          Data="{DynamicResource IconLibraryMusic}"
+                          Fill="{DynamicResource MutedTextForegroundBrush}"
+                          Stretch="Uniform"
+                          Width="40"
+                          Height="40"
+                          Opacity="0.65"
+                          HorizontalAlignment="Center"
+                          Margin="0,0,0,12"/>
+                    <TextBlock x:Name="EmptyAlbumMessageTitle"
+                               Text="{Binding AlbumEmptyTitle}"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyAlbumMessageSubtitle"
+                               Text="{Binding AlbumEmptySubtitle}"
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="12"
+                               Margin="0,6,0,0"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center"/>
+                    <Button x:Name="EmptyAlbumScanFolderButton"
+                            Content="フォルダをスキャン"
+                            Command="{Binding OpenFolderScanCommand}"
+                            Style="{DynamicResource AccentOutlineButtonStyle}"
+                            FontSize="12"
+                            Padding="16,7"
+                            Margin="0,16,0,0"
+                            HorizontalAlignment="Center"
+                            Visibility="{Binding HasNoAlbums, Converter={StaticResource BoolToVis}}"
+                            ToolTip="フォルダ画面を開いて楽曲をスキャンします"/>
+                </StackPanel>
 
             </Grid>
     </Grid>

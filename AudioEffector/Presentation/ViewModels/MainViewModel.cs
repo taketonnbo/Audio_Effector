@@ -1558,6 +1558,7 @@ namespace AudioEffector.Presentation.ViewModels
                     }
                 };
                 Library.AlbumDetailRequested += OnLibraryAlbumDetailRequested;
+                Library.FolderScanRequested += OnLibraryFolderScanRequested;
             }
 
             var resolvedAlbumDetail = App.ServiceProvider != null
@@ -5467,6 +5468,11 @@ namespace AudioEffector.Presentation.ViewModels
             NavigateToAlbumDetail(album);
         }
 
+        private void OnLibraryFolderScanRequested()
+        {
+            ScanFolderFromMenu();
+        }
+
         private void OnAlbumDetailPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
             ApplyPlaybackList(tracks, name, subtitle, startTrack);
@@ -6243,6 +6249,7 @@ namespace AudioEffector.Presentation.ViewModels
                     if (Library != null)
                     {
                         Library.AlbumDetailRequested -= OnLibraryAlbumDetailRequested;
+                        Library.FolderScanRequested -= OnLibraryFolderScanRequested;
                     }
                     if (AlbumDetail != null)
                     {
