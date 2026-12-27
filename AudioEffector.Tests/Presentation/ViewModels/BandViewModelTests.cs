@@ -111,4 +111,32 @@ public class BandViewModelTests
         // Assert
         Assert.Equal(expectedLabel, label);
     }
+
+    /// <summary>
+    /// 標準 10 バンド各周波数の場合、UIA 識別名に周波数単位とバンドゲインを含む一意な文字列を返すことを検証します
+    /// </summary>
+    /// <param name="frequency">周波数（Hz）</param>
+    /// <param name="expectedName">期待される UIA 識別名</param>
+    [Theory]
+    [InlineData(31.25f, "31.25Hz バンドゲイン")]
+    [InlineData(62.5f, "62.5Hz バンドゲイン")]
+    [InlineData(125f, "125Hz バンドゲイン")]
+    [InlineData(250f, "250Hz バンドゲイン")]
+    [InlineData(500f, "500Hz バンドゲイン")]
+    [InlineData(1000f, "1kHz バンドゲイン")]
+    [InlineData(2000f, "2kHz バンドゲイン")]
+    [InlineData(4000f, "4kHz バンドゲイン")]
+    [InlineData(8000f, "8kHz バンドゲイン")]
+    [InlineData(16000f, "16kHz バンドゲイン")]
+    public void AutomationName_標準10バンド周波数_周波数別の識別名を返す(float frequency, string expectedName)
+    {
+        // Arrange
+        var sut = new BandViewModel { Frequency = frequency };
+
+        // Act
+        var automationName = sut.AutomationName;
+
+        // Assert
+        Assert.Equal(expectedName, automationName);
+    }
 }
