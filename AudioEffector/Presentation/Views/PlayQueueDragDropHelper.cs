@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Windows;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -177,6 +178,7 @@ public static class PlayQueueDragDropHelper
     /// <summary>
     /// ドロップ時点のコレクション状態から、ドラッグ元トラックの最新インデックスを再解決します
     /// ドラッグ中の非同期キュー変化により元の位置がずれた場合は、最も近い一致要素のインデックスを返します
+    /// <see cref="Track"/> 直接格納および <see cref="TrackItemViewModel"/> 等のラッパー格納コレクションの両方に対応します
     /// </summary>
     /// <param name="currentItems">ドロップ時点の移動元コレクション</param>
     /// <param name="originalIndex">ドラッグ開始時のインデックス</param>
@@ -189,7 +191,9 @@ public static class PlayQueueDragDropHelper
             return -1;
         }
 
-        if (originalIndex >= 0 && originalIndex < currentItems.Count && ReferenceEquals(currentItems[originalIndex], draggedTrack))
+        if (originalIndex >= 0 &&
+            originalIndex < currentItems.Count &&
+            ReferenceEquals(LibraryViewModel.UnwrapTrack(currentItems[originalIndex]), draggedTrack))
         {
             return originalIndex;
         }
@@ -198,7 +202,7 @@ public static class PlayQueueDragDropHelper
         int bestDistance = int.MaxValue;
         for (int i = 0; i < currentItems.Count; i++)
         {
-            if (ReferenceEquals(currentItems[i], draggedTrack))
+            if (ReferenceEquals(LibraryViewModel.UnwrapTrack(currentItems[i]), draggedTrack))
             {
                 int distance = Math.Abs(i - originalIndex);
                 if (distance < bestDistance)
