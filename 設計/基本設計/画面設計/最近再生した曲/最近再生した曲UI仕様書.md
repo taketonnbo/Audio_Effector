@@ -1,7 +1,7 @@
 # 最近再生した曲 UI仕様書
 
 - **対応する原典（Canon）**: [リスニング統計 原典](../../../原典/機能要件/09_リスニング統計.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md)
-- **実装ファイル**: `RecentView.xaml` / `RecentView.xaml.cs` / `RecentViewModel.cs` / `RecentTrackItemViewModel.cs`
+- **実装ファイル**: `RecentView.xaml` / `RecentView.xaml.cs` / `TrackListColumnLayout.cs` / `RecentViewModel.cs` / `RecentTrackItemViewModel.cs`
 
 ## 1. 概要
 
@@ -28,9 +28,9 @@
 
 - **配置位置**: `MainWindow` 中央ワークスペース（`CurrentViewType = ViewType.Recent`）。
 - **レイアウト構造（ルート 3 行 `Grid`, `Background="Transparent"`）**:
-  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。操作ボタン群（`Auto`）、検索ボックス（`*`, `MinWidth="200"`, `MaxWidth="360"`）、件数サマリー（`Auto`）。
-  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（`Padding="2,0"`, 8 列：`4` / `32` / `125` / `34` / `2.5*` / `1.6*` / `1.6*` / `80`）。WPF 既定 `ListBox` テンプレート内 `Border` の `Padding="1"`（1px、`BorderThickness="0"` 指定時も残存）および `StandardListBoxItemStyle` の `BorderThickness="1"`（1px）と列位置を一致させるため左右 `2px` パディングを設け、右端「時間」列は右側にオーバーレイされる右側パネル開閉ハンドル `<`（通常幅 `18px`・ホバー時 `24px`）との重なりを回避するため、ヘッダ・行とも右余白 **`28px`**（`Margin="4,0,28,0"`）を確保し、テキスト表示領域 `48px` を維持する。また縦スクロールバー表示幅に応じてヘッダー右マージンを自動同期する。
-  - `Row 2 (*)`: 履歴リスト `RecentListBox`（行高 `36px`）および 0 件時の Empty State 表示。
+  - `Row 0 (Auto)`: ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。通常幅（`>= 700px`）は 1 行 3 列構成（操作ボタン群 `Auto`、検索ボックス `*` `MinWidth="120"` `MaxWidth="360"`、件数サマリー `Auto`）。狭幅（`< 700px`）では 2 段配置（上段: 操作ボタン群＋サマリー、下段: 検索ボックス全幅）へ自動切替する。
+  - `Row 1 (Auto, Height="30")`: 固定カラムヘッダー（`Padding="2,0"`, 8 列：`4` / `32` / `125` / `34` / `2.5*` / `1.6*` / `1.6*` / `80`）。`TrackListColumnState`（`Profile="Recent"`）によりヘッダーと全行の列幅・表示状態を同期し、表示幅 `< 700px` でアルバム列、`< 560px` で再生日時列、`< 440px` でアーティスト列を段階的に非表示化してタイトル列の表示幅を確保する。WPF 既定 `ListBox` テンプレート内 `Border` の `Padding="1"`（1px、`BorderThickness="0"` 指定時も残存）および `StandardListBoxItemStyle` の `BorderThickness="1"`（1px）と列位置を一致させるため左右 `2px` パディングを設け、右端「時間」列は右側にオーバーレイされる右側パネル開閉ハンドル `<`（通常幅 `18px`・ホバー時 `24px`）との重なりを回避するため、ヘッダ・行とも右余白 **`28px`**（`Margin="4,0,28,0"`）を確保し、テキスト表示領域 `48px` を維持する。また縦スクロールバー表示幅に応じてヘッダー右マージンを自動同期する。
+  - `Row 2 (*)`: 履歴リスト `RecentListBox`（行高 `36px`）および 0 件時の Empty State 表示（`Margin="24"`, `TextWrapping="Wrap"`, `TextAlignment="Center"`）。
 
 ## 4. 適用するデザインシステム要素
 
