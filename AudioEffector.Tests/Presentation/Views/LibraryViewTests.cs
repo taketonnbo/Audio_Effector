@@ -1374,7 +1374,8 @@ public sealed class LibraryViewTests
             var searchTextBox = FindVisualChildren<TextBox>(sut).Single(tb => tb.Name == "AlbumSearchTextBox");
             var placeholder = FindVisualChildren<TextBlock>(sut).Single(tb => tb.Name == "AlbumSearchPlaceholder");
             var clearButton = FindVisualChildren<Button>(sut).Single(b => b.Name == "ClearAlbumSearchButton");
-            var emptyMessage = FindVisualChildren<TextBlock>(sut).Single(tb => tb.Name == "EmptyAlbumSearchMessage");
+            var emptyMessage = FindVisualChildren<StackPanel>(sut).Single(sp => sp.Name == "AlbumEmptyStatePanel");
+            var emptyTitle = FindVisualChildren<TextBlock>(emptyMessage).Single(tb => tb.Name == "EmptyAlbumMessageTitle");
             var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
             var listListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumListBox");
 
@@ -1396,6 +1397,7 @@ public sealed class LibraryViewTests
             Assert.Equal(Visibility.Collapsed, placeholder.Visibility);
             Assert.Equal(Visibility.Visible, clearButton.Visibility);
             Assert.Equal(Visibility.Visible, emptyMessage.Visibility);
+            Assert.Equal("一致するアルバムが見つかりません", emptyTitle.Text);
 
             // Act 2: クリアボタンのコマンドを実行
             clearButton.Command.Execute(null);
@@ -2373,6 +2375,92 @@ public sealed class LibraryViewTests
             var container = Assert.IsAssignableFrom<ListBoxItem>(gridListBox.ItemContainerGenerator.ContainerFromItem(item));
             var tray = FindVisualChildren<Border>(container).Single(b => b.Name == "SocketTray");
             Assert.Equal(-LibraryView.SocketTrayHeight, Canvas.GetTop(tray));
+        });
+    }
+
+    /// <summary>
+    /// ダーク・ライト両テーマおよびグリッド・リスト両表示モードで、
+    /// アルバム 0 件時は空状態パネル（アイコン・見出し・補足・フォルダスキャンボタン）が表示され、
+    /// アルバム追加時は非表示になり、検索一致 0 件時はスキャンボタンなしで検索用文言が表示され、
+    /// バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml", true)]
+    [InlineData("DarkTheme.xaml", false)]
+    [InlineData("LightTheme.xaml", true)]
+    [InlineData("LightTheme.xaml", false)]
+    public void AlbumEmptyStatePanel_空状態と通常状態と検索0件_表示と文言とボタンが切り替わりバインディングエラーがないこと(
+        string themeFileName,
+        bool isGridView)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = isGridView;
+            vm.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+            var folderScanRequested = false;
+            vm.FolderScanRequested += () => folderScanRequested = true;
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            sut.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            });
+            using var host = new HostWindowScope(sut);
+
+            // Act 1: 初期状態（アルバム 0 件）
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var emptyPanel = FindVisualChildren<StackPanel>(sut).Single(sp => sp.Name == "AlbumEmptyStatePanel");
+            var emptyIcon = FindVisualChildren<System.Windows.Shapes.Path>(emptyPanel).Single(p => p.Name == "AlbumEmptyStateIcon");
+            var titleText = FindVisualChildren<TextBlock>(emptyPanel).Single(tb => tb.Name == "EmptyAlbumMessageTitle");
+            var subtitleText = FindVisualChildren<TextBlock>(emptyPanel).Single(tb => tb.Name == "EmptyAlbumMessageSubtitle");
+            var scanButton = FindVisualChildren<Button>(emptyPanel).Single(b => b.Name == "EmptyAlbumScanFolderButton");
+
+            // Assert 1: ライブラリ空状態の表示・リソース解決・コマンド動作
+            Assert.Equal(Visibility.Visible, emptyPanel.Visibility);
+            Assert.NotNull(emptyIcon.Data);
+            Assert.Equal("表示するアルバムがありません", titleText.Text);
+            Assert.Equal("フォルダをスキャンして楽曲を追加してください", subtitleText.Text);
+            Assert.Equal(Visibility.Visible, scanButton.Visibility);
+            Assert.IsType<SolidColorBrush>(titleText.Foreground);
+            Assert.IsType<SolidColorBrush>(subtitleText.Foreground);
+
+            var windowBg = Assert.IsType<SolidColorBrush>(sut.FindResource("WindowBackgroundBrush")).Color;
+            var titleFg = ((SolidColorBrush)titleText.Foreground).Color;
+            Assert.True(
+                CalculateContrastRatio(titleFg, windowBg) >= 4.5,
+                $"({themeFileName}) 空状態見出しのコントラスト比が不足しています: {CalculateContrastRatio(titleFg, windowBg):F2}");
+
+            scanButton.Command.Execute(scanButton.CommandParameter);
+            Assert.True(folderScanRequested);
+
+            // Act 2: アルバムを 1 件追加
+            var album = new Album("Sample Album", "Sample Artist");
+            album.AddTrack(new Track { Title = "Sample Track", Artist = "Sample Artist", Album = "Sample Album", FilePath = string.Empty });
+            vm.Albums.Add(album);
+            host.UpdateLayout();
+
+            // Assert 2: 通常状態では空状態パネルが非表示
+            Assert.Equal(Visibility.Collapsed, emptyPanel.Visibility);
+
+            // Act 3: 検索一致 0 件
+            vm.AlbumSearchKeyword = "NoMatchKeyword";
+            host.UpdateLayout();
+
+            // Assert 3: 検索一致 0 件時は文言が切り替わり、フォルダスキャンボタンは非表示
+            Assert.Equal(Visibility.Visible, emptyPanel.Visibility);
+            Assert.Equal("一致するアルバムが見つかりません", titleText.Text);
+            Assert.Equal("検索キーワードを変更またはクリアしてください", subtitleText.Text);
+            Assert.Equal(Visibility.Collapsed, scanButton.Visibility);
+            Assert.False(listener.HasErrors, $"LibraryView ({themeFileName}, Grid={isGridView}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
     }
 

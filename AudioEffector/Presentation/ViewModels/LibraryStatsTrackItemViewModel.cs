@@ -78,7 +78,10 @@ public sealed class LibraryStatsArtistItemViewModel
     /// <summary>再生回数表示文字列</summary>
     public string PlayCountDisplay { get; }
 
-    /// <summary>サブ情報表示文字列（ユニーク曲数・累計時間）</summary>
+    /// <summary>累計再生時間表示文字列</summary>
+    public string TotalListeningTimeDisplay { get; }
+
+    /// <summary>サブ情報表示文字列（ユニーク曲数・再生回数）</summary>
     public string SubInfoDisplay { get; }
 
     /// <summary>サムネイル表示用の代表楽曲ファイルパス</summary>
@@ -108,11 +111,12 @@ public sealed class LibraryStatsArtistItemViewModel
         ArtistName = stat.ArtistName;
         PlayCount = stat.PlayCount;
         PlayCountDisplay = string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", stat.PlayCount);
+        TotalListeningTimeDisplay = ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration);
         SubInfoDisplay = string.Format(
             CultureInfo.InvariantCulture,
-            "{0:N0} 曲 • {1}",
+            "{0:N0} 曲・{1:N0} 回再生",
             stat.UniqueTrackCount,
-            ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration));
+            stat.PlayCount);
         RepresentativeFilePath = representativeFilePath;
         RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }
@@ -138,7 +142,10 @@ public sealed class LibraryStatsAlbumItemViewModel
     /// <summary>再生回数表示文字列</summary>
     public string PlayCountDisplay { get; }
 
-    /// <summary>サブ情報表示文字列（アーティスト名・再生曲数）</summary>
+    /// <summary>累計再生時間表示文字列</summary>
+    public string TotalListeningTimeDisplay { get; }
+
+    /// <summary>サブ情報表示文字列（アーティスト名・再生曲数・再生回数）</summary>
     public string SubInfoDisplay { get; }
 
     /// <summary>カバーアート表示用の代表楽曲ファイルパス</summary>
@@ -169,11 +176,13 @@ public sealed class LibraryStatsAlbumItemViewModel
         ArtistName = stat.ArtistName;
         PlayCount = stat.PlayCount;
         PlayCountDisplay = string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", stat.PlayCount);
+        TotalListeningTimeDisplay = ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration);
         SubInfoDisplay = string.Format(
             CultureInfo.InvariantCulture,
-            "{0} • {1:N0} 曲",
+            "{0}・{1:N0} 曲・{2:N0} 回再生",
             stat.ArtistName,
-            stat.UniqueTrackCount);
+            stat.UniqueTrackCount,
+            stat.PlayCount);
         RepresentativeFilePath = representativeFilePath;
         RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }

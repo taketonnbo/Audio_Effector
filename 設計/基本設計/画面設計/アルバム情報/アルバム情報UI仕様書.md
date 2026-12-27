@@ -1,7 +1,7 @@
 # アルバム情報 UI仕様書
 
 - **対応する原典（Canon）**: [楽曲ライブラリ管理 原典](../../../原典/機能要件/03_楽曲ライブラリ管理.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md)
-- **実装ファイル**: `AlbumDetailView.xaml` / `AlbumDetailView.xaml.cs` / `AlbumDetailViewModel.cs`
+- **実装ファイル**: `AlbumDetailView.xaml` / `AlbumDetailView.xaml.cs` / `TrackListColumnLayout.cs` / `AlbumDetailViewModel.cs`
 
 ## 1. 概要
 
@@ -38,8 +38,8 @@
 - **配置位置**: `MainWindow` 中央ワークスペース（`CurrentViewType = ViewType.AlbumDetail`）。表示中も左サイドバーの「アルバム」をアクティブ状態に維持する。
 - **レイアウト構造（ルート 3 行 `Grid`, `Background="Transparent"`）**:
   - `Row 0 (Auto)`: 上部ナビゲーションバー（`Padding="16,12,16,8"`、「← アルバム一覧に戻る」左寄せ配置）。
-  - `Row 1 (Auto)`: Hero セクション（`Padding="16,8,16,16"`, 下部 `1px` 境界線）。2 列構成：`Column 0 (Auto)` 高精細カバーアート（`200×200px`, 右余白 `24px`）、`Column 1 (*)` メタデータ群＋`WrapPanel` 折り返し対応クイックアクションボタン群。
-  - `Row 2 (*)`: 収録曲リスト領域（2 行：`Row 0` 固定列ヘッダー 高 `32px`、`Row 1` 収録曲 `TracksListBox` 各行 `MinHeight="40"`）。9 列構成（`4` / `Auto` / `36` / `32` / `2*` / `1.2*` / `130` / `64` / `36`）をヘッダーとデータ行で共有し、縦スクロールバー表示幅に応じて列ヘッダー右余白を自動補正する。
+  - `Row 1 (Auto)`: Hero セクション（`Padding="16,8,16,16"`, 下部 `1px` 境界線）。2 列構成：`Column 0 (Auto)` 高精細カバーアート（通常 `200×200px`／`< 640px` で `120×120px`／`< 480px` で `84×84px`、角丸クリップ矩形も同期更新）、`Column 1 (*)` メタデータ群（タイトル・アーティスト・メタデータに `TextWrapping="Wrap"`）＋`WrapPanel` 折り返し対応クイックアクションボタン群（`< 640px` ではカバーアート下の全幅行 `Grid.Row="1", Grid.ColumnSpan="2"` へ移動）。
+  - `Row 2 (*)`: 収録曲リスト領域（2 行：`Row 0` 固定列ヘッダー 高 `32px`、`Row 1` 収録曲 `TracksListBox` 各行 `MinHeight="40"`）。9 列構成（`4` / `Auto` / `36` / `32` / `2*` / `1.2*` / `130` / `64` / `36`）をヘッダーとデータ行で共有し、`TrackListColumnState`（`Profile="AlbumDetail"`）により `< 600px` で形式列、`< 440px` でアーティスト列を段階的に非表示化してタイトル列の表示幅を確保する。縦スクロールバー表示幅に応じて列ヘッダー右余白を自動補正する。
 
 ## 4. 適用するデザインシステム要素
 

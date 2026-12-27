@@ -4297,4 +4297,92 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.True(replacedItem.IsTracksExpanded);
         Assert.True(replacedItem.IsTrayFlippedUp);
     }
+
+    /// <summary>
+    /// アルバム 0 件・アルバム追加・検索 0 件・検索クリア・検索中にアルバム全削除の各遷移で
+    /// 空状態プロパティ（IsAlbumListEmpty / HasNoAlbums / IsAlbumSearchEmpty / AlbumEmptyTitle / AlbumEmptySubtitle）と
+    /// PropertyChanged 通知が正確に更新されることを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void AlbumEmptyState_初期状態と追加と検索0件とクリアと削除_空状態プロパティと通知が正確に更新されること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+        var changedProps = new List<string?>();
+        sut.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        // Assert 1: 初期状態（アルバム 0 件）
+        Assert.True(sut.IsAlbumListEmpty);
+        Assert.True(sut.HasNoAlbums);
+        Assert.False(sut.IsAlbumSearchEmpty);
+        Assert.Equal("表示するアルバムがありません", sut.AlbumEmptyTitle);
+        Assert.Equal("フォルダをスキャンして楽曲を追加してください", sut.AlbumEmptySubtitle);
+
+        // Act 2: アルバムを 1 件追加
+        var album = new Album("Discovery", "Daft Punk");
+        sut.Albums.Add(album);
+
+        // Assert 2: 通常一覧表示状態
+        Assert.False(sut.IsAlbumListEmpty);
+        Assert.False(sut.HasNoAlbums);
+        Assert.False(sut.IsAlbumSearchEmpty);
+        Assert.Contains(nameof(LibraryViewModel.IsAlbumListEmpty), changedProps);
+        Assert.Contains(nameof(LibraryViewModel.HasNoAlbums), changedProps);
+        Assert.Contains(nameof(LibraryViewModel.AlbumEmptyTitle), changedProps);
+        Assert.Contains(nameof(LibraryViewModel.AlbumEmptySubtitle), changedProps);
+
+        // Act 3: 検索一致 0 件
+        changedProps.Clear();
+        sut.AlbumSearchKeyword = "NoMatchKeyword";
+
+        // Assert 3: 検索結果 0 件状態
+        Assert.True(sut.IsAlbumListEmpty);
+        Assert.False(sut.HasNoAlbums);
+        Assert.True(sut.IsAlbumSearchEmpty);
+        Assert.Equal("一致するアルバムが見つかりません", sut.AlbumEmptyTitle);
+        Assert.Equal("検索キーワードを変更またはクリアしてください", sut.AlbumEmptySubtitle);
+        Assert.Contains(nameof(LibraryViewModel.IsAlbumListEmpty), changedProps);
+        Assert.Contains(nameof(LibraryViewModel.IsAlbumSearchEmpty), changedProps);
+
+        // Act 4: 検索クリア
+        sut.ClearAlbumSearchCommand.Execute(null);
+
+        // Assert 4: 復元
+        Assert.False(sut.IsAlbumListEmpty);
+        Assert.False(sut.HasNoAlbums);
+        Assert.False(sut.IsAlbumSearchEmpty);
+
+        // Act 5: アルバム 0 件かつ検索キーワードあり
+        sut.AlbumSearchKeyword = "NoMatchKeyword";
+        sut.Albums.Remove(album);
+
+        // Assert 5: ライブラリ自体が空の文言・ボタン表示条件が優先される
+        Assert.True(sut.IsAlbumListEmpty);
+        Assert.True(sut.HasNoAlbums);
+        Assert.True(sut.IsAlbumSearchEmpty);
+        Assert.Equal("表示するアルバムがありません", sut.AlbumEmptyTitle);
+        Assert.Equal("フォルダをスキャンして楽曲を追加してください", sut.AlbumEmptySubtitle);
+    }
+
+    /// <summary>
+    /// OpenFolderScanCommand 実行時に FolderScanRequested イベントが 1 回発火することを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void OpenFolderScanCommand_実行時_FolderScanRequestedイベントが発火すること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var callCount = 0;
+        sut.FolderScanRequested += () => callCount++;
+
+        // Act
+        Assert.True(sut.OpenFolderScanCommand.CanExecute(null));
+        sut.OpenFolderScanCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(1, callCount);
+    }
 }

@@ -1,7 +1,7 @@
 # プレイリスト内楽曲 UI仕様書
 
 - **対応する原典（Canon）**: [プレイリスト管理 原典](../../../原典/機能要件/04_プレイリスト管理.md) / [楽曲再生・再生制御 原典](../../../原典/機能要件/01_楽曲再生・再生制御.md)
-- **実装ファイル**: `PlaylistSelectorView.xaml` / `PlaylistSelectorView.xaml.cs` / `ResponsiveToolbarPanel.cs` / `PlaylistViewModel.cs`
+- **実装ファイル**: `PlaylistSelectorView.xaml` / `PlaylistSelectorView.xaml.cs` / `TrackListColumnLayout.cs` / `ResponsiveToolbarPanel.cs` / `PlaylistViewModel.cs`
 
 ## 1. 概要
 
@@ -40,8 +40,8 @@
 
 - **配置位置**: `PlaylistSelectorView` の右ペイン（`Column 2`, `*`）。`HasSelectedPlaylist == false` のときは中央に未選択案内（「プレイリストを選択してください」）を表示する。
 - **レイアウト構造（選択中コンテンツ 3 行 `Grid`）**:
-  - `Row 0 (Auto)`: コンパクト Hero ヘッダー（`Padding="16,12"`, 下部 `1px` 境界線）。左に `84×84px` 2×2 カバーアート、右にタイトル・サマリー・レスポンシブツールバー（`ResponsiveToolbarPanel`, `HorizontalSpacing="12"`, `VerticalSpacing="8"`）。ツールバーは操作ボタン群（`WrapPanel` 4 ボタン）と楽曲内検索ボックス（`MinWidth="160"`, `MaxWidth="280"`）で構成され、十分な幅がある場合は 1 行配置（左: ボタン群、右: 検索欄右寄せ、中間幅では `MinWidth="160"` まで縮小）、狭幅（例: 1000px ウィンドウ＋左サイドバー展開時）では自動で 2 段配置（上段: ボタン群、下段: 検索欄左寄せ・最大 `280px`）へ切り替わる。
-  - `Row 1 (Auto, Height="30")`: 固定列ヘッダー（12 列：`4` / `24` / `Auto` / `32` / `34` / `32` / `2.4*` / `1.5*` / `1.4*` / `58` / `60` / `38`）。縦スクロールバー表示幅に応じて右余白を自動補正する。
+  - `Row 0 (Auto)`: コンパクト Hero ヘッダー（通常 `Padding="16,12"`, 下部 `1px` 境界線）。左に 2×2 カバーアート（通常 `84×84px`／右ペイン幅 `< 480px` 時 `56×56px`）、右にタイトル（`TextWrapping="Wrap"`, 通常 `20pt`／狭幅 `16pt`）・サマリー（`TextWrapping="Wrap"`）・レスポンシブツールバー（`ResponsiveToolbarPanel`, `HorizontalSpacing="12"`, `VerticalSpacing="8"`）。ツールバーは操作ボタン群（`WrapPanel` 4 ボタン）と楽曲内検索ボックス（`MinWidth="160"`, `MaxWidth="280"`）で構成され、十分な幅がある場合は 1 行配置（左: ボタン群、右: 検索欄右寄せ、中間幅では `MinWidth="160"` まで縮小）、狭幅（例: 1000px ウィンドウ＋左サイドバー展開時）では自動で 2 段配置（上段: ボタン群、下段: 検索欄左寄せ・最大 `280px`）へ切り替わる。さらに右ペイン幅 `< 480px` の狭幅時はツールバーをカバーアート下の全幅行（`Grid.Row="1", Grid.ColumnSpan="2"`）へ移動する。
+  - `Row 1 (Auto, Height="30")`: 固定列ヘッダー（12 列：`4` / `24` / `Auto` / `32` / `34` / `32` / `2.4*` / `1.5*` / `1.4*` / `58` / `60` / `38`）。`TrackListColumnState`（`Profile="Playlist"`）によりヘッダーと全行の列幅・表示状態を同期し、右ペイン幅 `< 680px` でアルバム列、`< 560px` で形式列、`< 440px` でアーティスト列を段階的に非表示化してタイトル列の表示幅を確保する。縦スクロールバー表示幅に応じて右余白を自動補正する。
   - `Row 2 (*)`: 楽曲リスト `PlaylistTracksListBox`（行高 `36px`, `AllowDrop="True"`）および空状態オーバーレイ。
 
 ## 4. 適用するデザインシステム要素
@@ -65,7 +65,7 @@
   - 楽曲内検索ボックス（クリア `✕` ボタン付き）。1 行・2 段いずれの配置でも `MinWidth="160"` / `MaxWidth="280"` の制約下でクリアボタンの視認性・操作性を維持する。
 - **楽曲リスト行（`PlaylistTracksListBox`）**:
   - 左端 `3px` 選択／再生中アクセントバー、ドラッグハンドル `≡`（並び替え可能時 `Cursor="SizeNS"`, `Opacity="0.85"`／検索フィルタ中等 `CanReorderTracks == false` 時は `Cursor="Arrow"`, `Opacity="0.3"`）、機器転送選択 `CheckBox`（`IsSelectionMode == true` 時のみ表示・転送中無効）、`24×24px` サムネイル＋再生中暗幕 `▶`、連番、お気に入り星トグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アーティスト、アルバム、時間、形式バッジ（`FormatBadgeBorderStyle`）、プレイリスト除外 `✕` ボタン（`DangerBrush`）。
-- **空状態（Empty State）**: `IsTrackListEmpty == true` 時は `TrackListEmptyTitle` / `TrackListEmptySubtitle` を中央表示する（空プレイリスト時と検索 0 件時を出し分け）。
+- **空状態（Empty State）**: `IsTrackListEmpty == true` 時は `TrackListEmptyTitle` / `TrackListEmptySubtitle` を中央表示する（空プレイリスト時と検索 0 件時を出し分け）。未選択時および楽曲 0 件時のいずれの文言にも `TextWrapping="Wrap"`・`TextAlignment="Center"` を適用する。
 
 ## 6. インタラクション
 

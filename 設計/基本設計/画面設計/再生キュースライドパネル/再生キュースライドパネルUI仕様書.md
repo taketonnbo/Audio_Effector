@@ -48,8 +48,7 @@
   - **不透明維持サーフェス**: パネル本体（`WindowBackgroundBrush`, 左枠線 `BorderBrush`）、セクションヘッダー・ドロップゾーン・サムネイル枠（`ControlBackgroundBrush`）、コンテキストメニュー。
   - **透過対象サーフェス**: ヘッダー・タブバー（`SurfacePanelBorderStyle`）。
 - **主要カラートークン**:
-  - `AlwaysNeonCyanBrush`（パネル見出し・アイコン、アクティブタブ文字・下端 `2px` インジケーター、「予約をクリア」ボタン前景）
-  - `NeonCyanBrush`（D&D 挿入ライン `QueueInsertionAdorner`、空予約キュードロップゾーン枠線 `1.5px` およびガイド文字）
+  - `NeonCyanBrush`（パネル見出し・アイコン、アクティブタブ文字・下端 `2px` インジケーター、「予約をクリア」ボタン前景、D&D 挿入ライン `QueueInsertionAdorner`、空予約キュードロップゾーン枠線 `1.5px` およびガイド文字）
   - `TextForegroundBrush`（曲名 `13pt / SemiBold`・セクション見出し・閉じるボタン）、`SecondaryTextForegroundBrush`（アーティスト名 `11pt`）、`MutedTextForegroundBrush`（非選択タブ・時間・グリップアイコン・ゴミ箱・空状態文言）
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（キュー行 `ItemBorder`・履歴行 `HistoryItemBorder` 内 `StateOverlay` のホバー重ね掛け、および `IconButtonStyle` のヘッダー・削除ボタン状態表現）
   - `ControlBackgroundHighlightBrush`（空予約キュードロップゾーンのドラッグオーバー強調）

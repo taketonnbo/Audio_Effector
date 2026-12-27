@@ -208,11 +208,11 @@ public sealed class LibraryStatsViewTests
     }
 
     /// <summary>
-    /// 「よく聴く曲 TOP 10」の各行が再生回数ではなく累計再生時間（<see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/>）を表示し、
-    /// 長時間楽曲でも見切れずバインディングエラー 0 件で描画されること、およびアーティスト TOP 10 が従来通り再生回数を表示することを検証します（#1148 / CN-STAT-005）。
+    /// 「よく聴く曲／アーティスト／アルバム TOP 10」の各行が再生回数ではなく累計再生時間（<see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/> 相当）を表示し、
+    /// サブテキストに曲数および再生回数が表示され、長時間楽曲でも見切れずバインディングエラー 0 件で描画されることを検証します（#1148 / #1248 / CN-STAT-005）。
     /// </summary>
     [Fact]
-    public void TopTracksItemsControl_累計再生時間が異なる楽曲描画時_累計再生時間のみを見切れなく表示すること()
+    public void TopRankingsItemsControl_累計再生時間が異なる楽曲描画時_曲アーティストアルバムすべてで累計再生時間とサブテキストが見切れなく表示すること()
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -266,12 +266,17 @@ public sealed class LibraryStatsViewTests
             };
 
             using var bindingListener = new BindingErrorTraceListener();
-            var sut = new LibraryStatsView { DataContext = vm };
+            var sut = new LibraryStatsView
+            {
+                DataContext = vm,
+                Width = 1040,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
 
             var hostWindow = new Window
             {
-                Width = 1040,
+                Width = 1200,
                 Height = 760,
                 ShowInTaskbar = false,
                 WindowStyle = WindowStyle.None,
@@ -294,11 +299,13 @@ public sealed class LibraryStatsViewTests
                 var trackRow0 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(0);
                 var trackRow1 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(1);
                 var artistRow0 = (FrameworkElement)topArtistsControl.ItemContainerGenerator.ContainerFromIndex(0);
+                var artistRow1 = (FrameworkElement)topArtistsControl.ItemContainerGenerator.ContainerFromIndex(1);
 
                 // Assert: #1 長時間再生楽曲（1時間 23分）・#2 短時間再生楽曲（39秒）
                 TextBlock[] row0Texts = FindVisualChildren<TextBlock>(trackRow0);
                 TextBlock[] row1Texts = FindVisualChildren<TextBlock>(trackRow1);
                 TextBlock[] artistRow0Texts = FindVisualChildren<TextBlock>(artistRow0);
+                TextBlock[] artistRow1Texts = FindVisualChildren<TextBlock>(artistRow1);
 
                 TextBlock row0Duration = Assert.Single(row0Texts, tb => tb.Text == "1時間 23分");
                 Assert.DoesNotContain(row0Texts, tb => tb.Text == "1 回");
@@ -308,8 +315,39 @@ public sealed class LibraryStatsViewTests
                 Assert.DoesNotContain(row1Texts, tb => tb.Text == "3 回");
                 Assert.True(row1Duration.ActualWidth >= row1Duration.DesiredSize.Width - 0.5);
 
-                // アーティストランキングは従来の再生回数表示に退行がないこと
-                Assert.Contains(artistRow0Texts, tb => tb.Text == "1 回");
+                // アーティスト TOP 10: 累計再生時間メイン表示＋曲数・再生回数サブ表示（#1248）
+                TextBlock artistRow0Duration = Assert.Single(artistRow0Texts, tb => tb.Text == "1時間 23分");
+                Assert.DoesNotContain(artistRow0Texts, tb => tb.Text == "1 回");
+                Assert.Contains(artistRow0Texts, tb => tb.Text == "1 曲・1 回再生");
+                Assert.True(artistRow0Duration.ActualWidth >= artistRow0Duration.DesiredSize.Width - 0.5);
+
+                TextBlock artistRow1Duration = Assert.Single(artistRow1Texts, tb => tb.Text == "39秒");
+                Assert.DoesNotContain(artistRow1Texts, tb => tb.Text == "3 回");
+                Assert.Contains(artistRow1Texts, tb => tb.Text == "1 曲・3 回再生");
+                Assert.True(artistRow1Duration.ActualWidth >= artistRow1Duration.DesiredSize.Width - 0.5);
+
+                // アルバムランキングへ切替し、同様に累計再生時間メイン表示＋アーティスト・曲数・再生回数サブ表示を検証（#1248）
+                vm.SelectAlbumRankingCommand.Execute(null);
+                hostWindow.UpdateLayout();
+
+                var topAlbumsControl = Assert.IsType<ItemsControl>(sut.FindName("TopAlbumsItemsControl"));
+                Assert.Equal(2, topAlbumsControl.Items.Count);
+                var albumRow0 = (FrameworkElement)topAlbumsControl.ItemContainerGenerator.ContainerFromIndex(0);
+                var albumRow1 = (FrameworkElement)topAlbumsControl.ItemContainerGenerator.ContainerFromIndex(1);
+
+                TextBlock[] albumRow0Texts = FindVisualChildren<TextBlock>(albumRow0);
+                TextBlock[] albumRow1Texts = FindVisualChildren<TextBlock>(albumRow1);
+
+                TextBlock albumRow0Duration = Assert.Single(albumRow0Texts, tb => tb.Text == "1時間 23分");
+                Assert.DoesNotContain(albumRow0Texts, tb => tb.Text == "1 回");
+                Assert.Contains(albumRow0Texts, tb => tb.Text == "Long Artist・1 曲・1 回再生");
+                Assert.True(albumRow0Duration.ActualWidth >= albumRow0Duration.DesiredSize.Width - 0.5);
+
+                TextBlock albumRow1Duration = Assert.Single(albumRow1Texts, tb => tb.Text == "39秒");
+                Assert.DoesNotContain(albumRow1Texts, tb => tb.Text == "3 回");
+                Assert.Contains(albumRow1Texts, tb => tb.Text == "Short Artist・1 曲・3 回再生");
+                Assert.True(albumRow1Duration.ActualWidth >= albumRow1Duration.DesiredSize.Width - 0.5);
+
                 Assert.Empty(bindingListener.Errors);
             }
             finally
@@ -318,6 +356,215 @@ public sealed class LibraryStatsViewTests
                 playlistVm.Dispose();
             }
         });
+    }
+
+    /// <summary>
+    /// ビュー幅に応じて KPI サマリカード列数・ランキング／グラフ配置・カード見出し段組みが切り替わり、
+    /// 狭幅（520px）・境界幅（780px / 779px）・極狭幅（360px）のいずれでも見出しと補助文・タブが衝突せず、
+    /// 520px 狭幅時の KPI 主要値が省略されずバインディングエラー 0 件で描画されることを検証します（#1249）。
+    /// </summary>
+    [Fact]
+    public void LibraryStatsView_狭幅および通常幅切替時_KPI列数とランキンググラフ配置およびヘッダー非衝突が維持されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var now = new DateTime(2026, 5, 13, 21, 0, 0);
+            var track = new Track
+            {
+                FilePath = @"C:\music\chop_suey.flac",
+                Title = "Chop Suey!",
+                Artist = "System of a Down",
+                Album = "Toxicity",
+                Duration = TimeSpan.FromSeconds(416), // 6分 56秒
+            };
+            var records = new List<TrackPlayRecord>
+            {
+                TrackPlayRecord.FromTrack(track, now.AddMinutes(-15)),
+            };
+
+            var repo = new InMemoryListeningStatsRepository(new ListeningStatsSnapshot(Array.Empty<TrackListeningStat>(), records));
+            var audioMock = new Mock<IAudioService>();
+            var (libraryVm, playlistVm) = CreateLibraryAndPlaylist(audioMock.Object);
+            libraryVm.Tracks.Add(track);
+            var dispatcher = new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+
+            using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+            var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+            using var vm = new LibraryStatsViewModel(
+                libraryStatsSvc,
+                listeningSvc,
+                libraryVm,
+                audioMock.Object,
+                dispatcher,
+                playlistVm,
+                playlistNamePrompt: _ => null,
+                messageNotifier: (_, _, _) => { })
+            {
+                IsActiveView = true,
+            };
+
+            using var bindingListener = new BindingErrorTraceListener();
+            var sut = new LibraryStatsView
+            {
+                DataContext = vm,
+                Width = 1040,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+
+            var hostWindow = new Window
+            {
+                Width = 1200,
+                Height = 760,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut,
+            };
+            AttachThemeResources(hostWindow.Resources, "DarkTheme.xaml");
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var kpiGrid = Assert.IsType<System.Windows.Controls.Primitives.UniformGrid>(sut.FindName("KpiSummaryGrid"));
+                var topTracksCard = Assert.IsType<Border>(sut.FindName("TopTracksCard"));
+                var topArtistsAlbumsCard = Assert.IsType<Border>(sut.FindName("TopArtistsAlbumsCard"));
+                var trendChartCard = Assert.IsType<Border>(sut.FindName("TrendChartCard"));
+                var habitChartCard = Assert.IsType<Border>(sut.FindName("HabitChartCard"));
+
+                var topTracksHeaderGrid = Assert.IsType<Grid>(sut.FindName("TopTracksHeaderGrid"));
+                var topTracksTitle = Assert.IsType<TextBlock>(sut.FindName("TopTracksTitleText"));
+                var topTracksHint = Assert.IsType<TextBlock>(sut.FindName("TopTracksHintText"));
+                var topRightHeaderGrid = Assert.IsType<Grid>(sut.FindName("TopRightRankingHeaderGrid"));
+                var topRightTitle = Assert.IsType<TextBlock>(sut.FindName("TopRightRankingTitleText"));
+                var topRightTabs = Assert.IsType<StackPanel>(sut.FindName("TopRightRankingTabPanel"));
+                var trendHeaderGrid = Assert.IsType<Grid>(sut.FindName("TrendChartHeaderGrid"));
+                var trendTitle = Assert.IsType<TextBlock>(sut.FindName("TrendChartTitleText"));
+                var trendTabs = Assert.IsType<StackPanel>(sut.FindName("TrendChartTabPanel"));
+                var habitHeaderGrid = Assert.IsType<Grid>(sut.FindName("HabitChartHeaderGrid"));
+                var habitTitle = Assert.IsType<TextBlock>(sut.FindName("HabitChartTitleText"));
+                var habitTabs = Assert.IsType<StackPanel>(sut.FindName("HabitChartTabPanel"));
+
+                // Assert 1: 通常幅 (1040px) — KPI 4 列・ランキング 2 列・グラフ 2 列・ヘッダー 1 段・非衝突
+                Assert.False(sut.IsNarrowLayout);
+                Assert.Equal(4, kpiGrid.Columns);
+                Assert.Equal(0, Grid.GetRow(topTracksCard));
+                Assert.Equal(0, Grid.GetColumn(topTracksCard));
+                Assert.Equal(0, Grid.GetRow(topArtistsAlbumsCard));
+                Assert.Equal(2, Grid.GetColumn(topArtistsAlbumsCard));
+                Assert.Equal(0, Grid.GetRow(trendChartCard));
+                Assert.Equal(0, Grid.GetColumn(trendChartCard));
+                Assert.Equal(0, Grid.GetRow(habitChartCard));
+                Assert.Equal(2, Grid.GetColumn(habitChartCard));
+                Assert.Equal(0, Grid.GetRow(topTracksHint));
+                Assert.Equal(0, Grid.GetRow(topRightTabs));
+                AssertHeaderNoOverlap(topTracksHeaderGrid, topTracksTitle, topTracksHint);
+                AssertHeaderNoOverlap(topRightHeaderGrid, topRightTitle, topRightTabs);
+                AssertHeaderNoOverlap(trendHeaderGrid, trendTitle, trendTabs);
+                AssertHeaderNoOverlap(habitHeaderGrid, habitTitle, habitTabs);
+
+                // Act 2: 狭幅 (520px, 1280x820 + 右パネル展開相当)
+                sut.Width = 520;
+                hostWindow.UpdateLayout();
+
+                // Assert 2: KPI 2×2・ランキング 1 列縦積み・グラフ 1 列縦積み・非衝突・KPI 主要値非省略
+                Assert.True(sut.IsNarrowLayout);
+                Assert.Equal(2, kpiGrid.Columns);
+                Assert.Equal(0, Grid.GetRow(topTracksCard));
+                Assert.Equal(0, Grid.GetColumn(topTracksCard));
+                Assert.Equal(2, Grid.GetRow(topArtistsAlbumsCard));
+                Assert.Equal(0, Grid.GetColumn(topArtistsAlbumsCard));
+                Assert.Equal(0, Grid.GetRow(trendChartCard));
+                Assert.Equal(0, Grid.GetColumn(trendChartCard));
+                Assert.Equal(2, Grid.GetRow(habitChartCard));
+                Assert.Equal(0, Grid.GetColumn(habitChartCard));
+                AssertHeaderNoOverlap(topTracksHeaderGrid, topTracksTitle, topTracksHint);
+                AssertHeaderNoOverlap(topRightHeaderGrid, topRightTitle, topRightTabs);
+                AssertHeaderNoOverlap(trendHeaderGrid, trendTitle, trendTabs);
+                AssertHeaderNoOverlap(habitHeaderGrid, habitTitle, habitTabs);
+
+                var totalDurationText = Assert.IsType<TextBlock>(sut.FindName("TotalListeningDurationText"));
+                var topArtistNameText = Assert.IsType<TextBlock>(sut.FindName("TopArtistNameText"));
+                Assert.Equal("6分 56秒", totalDurationText.Text);
+                Assert.Equal("System of a Down", topArtistNameText.Text);
+                Assert.True(totalDurationText.ActualWidth >= totalDurationText.DesiredSize.Width - 0.5);
+                Assert.True(topArtistNameText.ActualWidth >= topArtistNameText.DesiredSize.Width - 0.5);
+
+                // Act 3: 境界幅 (780px = 通常幅下限) — ランキングヘッダーは 2 段構成となり非衝突
+                sut.Width = LibraryStatsView.NarrowLayoutWidthThreshold;
+                hostWindow.UpdateLayout();
+                Assert.False(sut.IsNarrowLayout);
+                Assert.Equal(4, kpiGrid.Columns);
+                Assert.Equal(1, Grid.GetRow(topTracksHint));
+                Assert.Equal(1, Grid.GetRow(topRightTabs));
+                AssertHeaderNoOverlap(topTracksHeaderGrid, topTracksTitle, topTracksHint);
+                AssertHeaderNoOverlap(topRightHeaderGrid, topRightTitle, topRightTabs);
+
+                // Act 4: 境界直下 (779px = 狭幅上限)
+                sut.Width = LibraryStatsView.NarrowLayoutWidthThreshold - 1;
+                hostWindow.UpdateLayout();
+                Assert.True(sut.IsNarrowLayout);
+                Assert.Equal(2, kpiGrid.Columns);
+                Assert.Equal(2, Grid.GetRow(topArtistsAlbumsCard));
+                Assert.Equal(2, Grid.GetRow(habitChartCard));
+                AssertHeaderNoOverlap(topTracksHeaderGrid, topTracksTitle, topTracksHint);
+                AssertHeaderNoOverlap(topRightHeaderGrid, topRightTitle, topRightTabs);
+
+                // Act 5: 極狭幅 (360px) — ランキング／グラフ全 4 カードのヘッダーが 2 段構成となり非衝突
+                sut.Width = 360;
+                hostWindow.UpdateLayout();
+                Assert.True(sut.IsNarrowLayout);
+                Assert.Equal(1, Grid.GetRow(topTracksHint));
+                Assert.Equal(1, Grid.GetRow(topRightTabs));
+                Assert.Equal(1, Grid.GetRow(trendTabs));
+                Assert.Equal(1, Grid.GetRow(habitTabs));
+                AssertHeaderNoOverlap(topTracksHeaderGrid, topTracksTitle, topTracksHint);
+                AssertHeaderNoOverlap(topRightHeaderGrid, topRightTitle, topRightTabs);
+                AssertHeaderNoOverlap(trendHeaderGrid, trendTitle, trendTabs);
+                AssertHeaderNoOverlap(habitHeaderGrid, habitTitle, habitTabs);
+
+                // Act 6: 通常幅 (1040px) へ復帰
+                sut.Width = 1040;
+                hostWindow.UpdateLayout();
+                Assert.False(sut.IsNarrowLayout);
+                Assert.Equal(4, kpiGrid.Columns);
+                Assert.Equal(0, Grid.GetRow(topArtistsAlbumsCard));
+                Assert.Equal(2, Grid.GetColumn(topArtistsAlbumsCard));
+                Assert.Equal(0, Grid.GetRow(habitChartCard));
+                Assert.Equal(2, Grid.GetColumn(habitChartCard));
+                Assert.Equal(0, Grid.GetRow(topTracksHint));
+                Assert.Equal(0, Grid.GetRow(topRightTabs));
+                Assert.Equal(0, Grid.GetRow(trendTabs));
+                Assert.Equal(0, Grid.GetRow(habitTabs));
+
+                Assert.Empty(bindingListener.Errors);
+            }
+            finally
+            {
+                hostWindow.Close();
+                playlistVm.Dispose();
+            }
+        });
+    }
+
+    private static void AssertHeaderNoOverlap(Grid headerGrid, FrameworkElement titleElement, FrameworkElement trailingElement)
+    {
+        Point titleOrigin = titleElement.TranslatePoint(new Point(0, 0), headerGrid);
+        Point trailingOrigin = trailingElement.TranslatePoint(new Point(0, 0), headerGrid);
+
+        var titleRect = new Rect(titleOrigin, new Size(titleElement.ActualWidth, titleElement.ActualHeight));
+        var trailingRect = new Rect(trailingOrigin, new Size(trailingElement.ActualWidth, trailingElement.ActualHeight));
+
+        bool horizontallySeparated = titleRect.Right <= trailingRect.Left + 0.5 || trailingRect.Right <= titleRect.Left + 0.5;
+        bool verticallySeparated = titleRect.Bottom <= trailingRect.Top + 0.5 || trailingRect.Bottom <= titleRect.Top + 0.5;
+
+        Assert.True(
+            horizontallySeparated || verticallySeparated,
+            $"ヘッダー要素が重なっています: {headerGrid.Name} title={titleRect}, trailing={trailingRect}");
     }
 
     private static T[] FindVisualChildren<T>(DependencyObject root)

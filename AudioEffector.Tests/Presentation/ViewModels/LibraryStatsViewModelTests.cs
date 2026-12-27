@@ -1238,4 +1238,146 @@ public sealed class LibraryStatsViewModelTests
         Assert.Equal("13秒", sut.TopTracks[1].TotalListeningTimeDisplay);
         Assert.Equal(13.0 * 100.0 / 56.0, sut.TopTracks[1].RatioPercent, precision: 2);
     }
+
+    /// <summary>
+    /// <see cref="LibraryStatsArtistItemViewModel"/> のメイン表示（<see cref="LibraryStatsArtistItemViewModel.TotalListeningTimeDisplay"/>）と
+    /// サブテキスト（<see cref="LibraryStatsArtistItemViewModel.SubInfoDisplay"/>）が期待通りに整形されることを検証します（#1248 / CN-STAT-005）。
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 1, "0分", "1 曲・1 回再生")]
+    [InlineData(27, 2, 37, "27秒", "2 曲・37 回再生")]
+    [InlineData(382, 3, 34, "6分 22秒", "3 曲・34 回再生")]
+    [InlineData(4980, 12, 1234, "1時間 23分", "12 曲・1,234 回再生")]
+    public void LibraryStatsArtistItemViewModel_統計値指定時_時間メイン表示と曲数再生回数サブ表示が期待通りに整形されること(
+        int totalSeconds,
+        int uniqueTrackCount,
+        int playCount,
+        string expectedTimeDisplay,
+        string expectedSubInfoDisplay)
+    {
+        // Arrange
+        var stat = new RankedArtistStat(
+            rank: 1,
+            artistName: "System Test Artist",
+            playCount: playCount,
+            totalListeningDuration: TimeSpan.FromSeconds(totalSeconds),
+            uniqueTrackCount: uniqueTrackCount,
+            representativeTrackId: TrackId.New());
+
+        // Act
+        var sut = new LibraryStatsArtistItemViewModel(stat, ratioPercent: 100.0);
+
+        // Assert
+        Assert.Equal(expectedTimeDisplay, sut.TotalListeningTimeDisplay);
+        Assert.Equal(expectedSubInfoDisplay, sut.SubInfoDisplay);
+    }
+
+    /// <summary>
+    /// <see cref="LibraryStatsAlbumItemViewModel"/> のメイン表示（<see cref="LibraryStatsAlbumItemViewModel.TotalListeningTimeDisplay"/>）と
+    /// サブテキスト（<see cref="LibraryStatsAlbumItemViewModel.SubInfoDisplay"/>）が期待通りに整形されることを検証します（#1248 / CN-STAT-005）。
+    /// </summary>
+    [Theory]
+    [InlineData("Artist A", 0, 1, 1, "0分", "Artist A・1 曲・1 回再生")]
+    [InlineData("Artist B", 382, 4, 34, "6分 22秒", "Artist B・4 曲・34 回再生")]
+    [InlineData("Various Artists", 4980, 12, 1234, "1時間 23分", "Various Artists・12 曲・1,234 回再生")]
+    public void LibraryStatsAlbumItemViewModel_統計値指定時_時間メイン表示とアーティスト曲数再生回数サブ表示が期待通りに整形されること(
+        string artistName,
+        int totalSeconds,
+        int uniqueTrackCount,
+        int playCount,
+        string expectedTimeDisplay,
+        string expectedSubInfoDisplay)
+    {
+        // Arrange
+        var stat = new RankedAlbumStat(
+            rank: 1,
+            albumTitle: "Sample Album",
+            artistName: artistName,
+            playCount: playCount,
+            totalListeningDuration: TimeSpan.FromSeconds(totalSeconds),
+            uniqueTrackCount: uniqueTrackCount,
+            representativeTrackId: TrackId.New());
+
+        // Act
+        var sut = new LibraryStatsAlbumItemViewModel(stat, ratioPercent: 100.0);
+
+        // Assert
+        Assert.Equal(expectedTimeDisplay, sut.TotalListeningTimeDisplay);
+        Assert.Equal(expectedSubInfoDisplay, sut.SubInfoDisplay);
+    }
+
+    /// <summary>
+    /// アーティスト・アルバム TOP 10 で再生回数順と累計再生時間順が逆転する場合、
+    /// 順位・ゲージ比率・右端累計再生時間表示が単調一致し、曲数と再生回数がサブテキストで確認できることを検証します（#1248 / CN-STAT-005）。
+    /// </summary>
+    [Fact]
+    public void TopArtistsAndAlbums_再生回数と累計再生時間の順が逆転する場合_累計再生時間表示とゲージ比率が順位と単調一致すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track longTrackA = CreateTrack("Long Song A", "System Test Artist", "Long Album", @"C:\music\long_a.wav", seconds: 191);
+        Track shortTrackB = CreateTrack("Short Song B", "テスト演奏者", "Short Album", @"C:\music\short_b.wav", seconds: 9);
+
+        var records = new List<TrackPlayRecord>();
+        // System Test Artist / Long Album: 191秒 × 2回 = 382秒 (6分 22秒)
+        for (int i = 0; i < 2; i++)
+        {
+            records.Add(TrackPlayRecord.FromTrack(longTrackA, now.AddMinutes(-20 - i)));
+        }
+
+        // テスト演奏者 / Short Album: 9秒 × 3回 = 27秒（再生回数は多いが累計時間は短い）
+        for (int i = 0; i < 3; i++)
+        {
+            records.Add(TrackPlayRecord.FromTrack(shortTrackB, now.AddMinutes(-1 - i)));
+        }
+
+        var data = new ListeningStatsSnapshot(Array.Empty<TrackListeningStat>(), records);
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [longTrackA, shortTrackB]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        // Assert: アーティスト TOP 10
+        Assert.Equal(2, sut.TopArtists.Count);
+        Assert.Equal(1, sut.TopArtists[0].Rank);
+        Assert.Equal("System Test Artist", sut.TopArtists[0].ArtistName);
+        Assert.Equal("6分 22秒", sut.TopArtists[0].TotalListeningTimeDisplay);
+        Assert.Equal("1 曲・2 回再生", sut.TopArtists[0].SubInfoDisplay);
+        Assert.Equal(100.0, sut.TopArtists[0].RatioPercent, precision: 2);
+
+        Assert.Equal(2, sut.TopArtists[1].Rank);
+        Assert.Equal("テスト演奏者", sut.TopArtists[1].ArtistName);
+        Assert.Equal("27秒", sut.TopArtists[1].TotalListeningTimeDisplay);
+        Assert.Equal("1 曲・3 回再生", sut.TopArtists[1].SubInfoDisplay);
+        Assert.Equal(27.0 * 100.0 / 382.0, sut.TopArtists[1].RatioPercent, precision: 2);
+
+        // Assert: アルバム TOP 10
+        Assert.Equal(2, sut.TopAlbums.Count);
+        Assert.Equal(1, sut.TopAlbums[0].Rank);
+        Assert.Equal("Long Album", sut.TopAlbums[0].AlbumTitle);
+        Assert.Equal("6分 22秒", sut.TopAlbums[0].TotalListeningTimeDisplay);
+        Assert.Equal("System Test Artist・1 曲・2 回再生", sut.TopAlbums[0].SubInfoDisplay);
+        Assert.Equal(100.0, sut.TopAlbums[0].RatioPercent, precision: 2);
+
+        Assert.Equal(2, sut.TopAlbums[1].Rank);
+        Assert.Equal("Short Album", sut.TopAlbums[1].AlbumTitle);
+        Assert.Equal("27秒", sut.TopAlbums[1].TotalListeningTimeDisplay);
+        Assert.Equal("テスト演奏者・1 曲・3 回再生", sut.TopAlbums[1].SubInfoDisplay);
+        Assert.Equal(27.0 * 100.0 / 382.0, sut.TopAlbums[1].RatioPercent, precision: 2);
+    }
 }

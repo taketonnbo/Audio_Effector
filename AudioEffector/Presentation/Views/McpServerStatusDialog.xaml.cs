@@ -13,7 +13,7 @@ namespace AudioEffector.Presentation.Views;
 
 /// <summary>
 /// MCP サーバー（Named Pipe IPC）の稼働状態・IPC パイプ名・連携設定サマリをテーマ準拠で表示し、
-/// パイプ名コピーおよび最新状態の再取得を提供する専用ダイアログ
+/// パイプ名・データ保存先のコピーおよび最新状態の再取得を提供する専用ダイアログ
 /// </summary>
 public partial class McpServerStatusDialog : Window
 {
@@ -36,6 +36,7 @@ public partial class McpServerStatusDialog : Window
     private readonly IToastService? _toastService;
     private readonly Func<string, bool>? _clipboardWriter;
     private string _currentPipeName = string.Empty;
+    private string _currentDataDirectory = string.Empty;
 
     /// <summary>
     /// 現在ダイアログに表示している MCP サーバースナップショットを取得します
@@ -124,27 +125,45 @@ public partial class McpServerStatusDialog : Window
 
         LaunchModeValueTextBlock.Text = FormatLaunchMode(snapshot.DefaultLaunchMode);
 
-        string dataDirectory = snapshot.DataDirectoryPath?.Trim() ?? string.Empty;
-        DataDirectoryTextBox.Text = string.IsNullOrWhiteSpace(dataDirectory) ? EmptyFallback : dataDirectory;
+        _currentDataDirectory = snapshot.DataDirectoryPath?.Trim() ?? string.Empty;
+        bool hasDataDirectory = !string.IsNullOrWhiteSpace(_currentDataDirectory);
+        DataDirectoryTextBox.Text = hasDataDirectory ? _currentDataDirectory : EmptyFallback;
+        DataDirectoryTextBox.ToolTip = hasDataDirectory ? _currentDataDirectory : null;
+        CopyDataDirectoryButton.IsEnabled = hasDataDirectory;
+        CopyDataDirectoryButton.ToolTip = hasDataDirectory
+            ? "データ保存先パスをクリップボードにコピーします"
+            : "データ保存先が未設定のためコピーできません";
     }
 
     private void CopyPipeNameButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_currentPipeName))
+        CopyToClipboardWithFeedback(_currentPipeName, "IPC パイプ名");
+    }
+
+    private void CopyDataDirectoryButton_Click(object sender, RoutedEventArgs e)
+    {
+        CopyToClipboardWithFeedback(_currentDataDirectory, "データ保存先");
+    }
+
+    private void CopyToClipboardWithFeedback(string value, string targetLabel)
+    {
+        if (string.IsNullOrWhiteSpace(value))
         {
             return;
         }
 
-        bool copied = TryCopyToClipboard(_currentPipeName);
+        bool copied = TryCopyToClipboard(value);
         if (copied)
         {
-            ShowFeedback("IPC パイプ名をクリップボードにコピーしました", isError: false);
-            _toastService?.ShowSuccess("IPC パイプ名をクリップボードにコピーしました");
+            string message = $"{targetLabel}をクリップボードにコピーしました";
+            ShowFeedback(message, isError: false);
+            _toastService?.ShowSuccess(message);
         }
         else
         {
-            ShowFeedback("IPC パイプ名のコピーに失敗しました", isError: true);
-            _toastService?.ShowError("IPC パイプ名のコピーに失敗しました");
+            string message = $"{targetLabel}のコピーに失敗しました";
+            ShowFeedback(message, isError: true);
+            _toastService?.ShowError(message);
         }
     }
 

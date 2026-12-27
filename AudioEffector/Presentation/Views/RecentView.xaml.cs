@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.AttachedProperties;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +18,9 @@ public partial class RecentView : UserControl
 {
     private const double DefaultVerticalScrollBarWidth = 8.0;
 
+    private readonly TrackListColumnState _columnState;
     private ScrollViewer? _recentScrollViewer;
+    private bool _isToolbarWrapped;
 
     /// <summary>
     /// テスト差し替え用の共通カスタムダイアログサービス（未設定時は DI コンテナまたは既定実装を使用）
@@ -30,19 +33,66 @@ public partial class RecentView : UserControl
     public RecentView()
     {
         InitializeComponent();
+        _columnState = (TrackListColumnState)Resources["ColumnState"];
         Loaded += OnViewLoaded;
         Unloaded += OnViewUnloaded;
+        SizeChanged += OnViewSizeChanged;
     }
 
     private void OnViewLoaded(object sender, RoutedEventArgs e)
     {
         AttachScrollViewer();
+        UpdateResponsiveLayout(ActualWidth);
         UpdateColumnHeaderMargin();
     }
 
     private void OnViewUnloaded(object sender, RoutedEventArgs e)
     {
         DetachScrollViewer();
+    }
+
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateResponsiveLayout(e.NewSize.Width);
+        }
+    }
+
+    private void UpdateResponsiveLayout(double viewWidth)
+    {
+        if (!double.IsFinite(viewWidth) || viewWidth <= 0.0)
+        {
+            return;
+        }
+
+        _columnState.UpdateWidth(viewWidth);
+
+        bool shouldWrap = viewWidth < TrackListColumnLayout.RecentHideAlbumWidth;
+        if (_isToolbarWrapped == shouldWrap)
+        {
+            return;
+        }
+
+        _isToolbarWrapped = shouldWrap;
+        if (shouldWrap)
+        {
+            Grid.SetRow(ToolbarSearchBorder, 1);
+            Grid.SetColumn(ToolbarSearchBorder, 0);
+            Grid.SetColumnSpan(ToolbarSearchBorder, 3);
+            ToolbarSearchBorder.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ToolbarSearchBorder.MaxWidth = double.PositiveInfinity;
+            ToolbarSearchBorder.Margin = new Thickness(0, 8, 0, 0);
+        }
+        else
+        {
+            Grid.SetRow(ToolbarSearchBorder, 0);
+            Grid.SetColumn(ToolbarSearchBorder, 1);
+            Grid.SetColumnSpan(ToolbarSearchBorder, 1);
+            ToolbarSearchBorder.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolbarSearchBorder.MaxWidth = 360.0;
+            ToolbarSearchBorder.Margin = new Thickness(0, 0, 12, 0);
+        }
     }
 
     private void AttachScrollViewer()
