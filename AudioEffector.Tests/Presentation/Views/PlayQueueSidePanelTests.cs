@@ -325,6 +325,121 @@ public sealed class PlayQueueSidePanelTests
         Assert.Equal(expectedName, actual);
     }
 
+    /// <summary>
+    /// Light / Dark 両テーマ適用時、再生キューパネルのヘッダーアイコン／タイトル、
+    /// 選択中タブ文字・カウント・下端インジケーター、および「予約をクリア」ボタンの描画色が
+    /// テーマ連動の NeonCyanBrush（Light: #0078D7 / Dark: #00FFFF）に解決されることを検証します。
+    /// （Issue #1245 再発防止）
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/LightTheme.xaml", 0x00, 0x78, 0xD7)]
+    [InlineData("Presentation/Themes/DarkTheme.xaml", 0x00, 0xFF, 0xFF)]
+    public void PlayQueueSidePanel_テーマ適用時_ヘッダーとタブと予約クリアがテーマ連動のアクセント色で解決されること(
+        string themeRelativePath,
+        byte expectedR,
+        byte expectedG,
+        byte expectedB)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            Color expectedColor = Color.FromRgb(expectedR, expectedG, expectedB);
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+            var app = WpfStaTestHelper.EnsureApplication();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themeRelativePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var iconsDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/Icons.xaml");
+
+            app.Resources.MergedDictionaries.Add(themeDict);
+            app.Resources.MergedDictionaries.Add(commonStylesDict);
+            app.Resources.MergedDictionaries.Add(iconsDict);
+
+            var sampleTrack = new Track(
+                TrackId.New(),
+                AudioPath.Create(@"C:\music\sample.flac"),
+                "Sample Track",
+                "Sample Artist",
+                "Sample Album",
+                TimeSpan.FromMinutes(3));
+
+            var vm = new PlayQueueTestViewModel(sampleTrack);
+            Window? hostWindow = null;
+
+            try
+            {
+                var sut = new PlayQueueSidePanel
+                {
+                    DataContext = vm,
+                    Visibility = Visibility.Visible,
+                    IsHitTestVisible = true
+                };
+
+                hostWindow = new Window
+                {
+                    Width = 400,
+                    Height = 600,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                // Act 1: タブ 0（再生リスト）表示
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+
+                // Assert 1: ヘッダータイトル・アイコン・「予約をクリア」ボタン
+                var textBlocks = new List<TextBlock>();
+                CollectVisualChildren(sut, textBlocks);
+                var headerTitle = Assert.Single(textBlocks, tb => tb.Text == "再生キュー");
+                Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(headerTitle.Foreground).Color);
+
+                var headerStack = Assert.IsType<StackPanel>(headerTitle.Parent);
+                var headerIcon = Assert.Single(headerStack.Children.OfType<System.Windows.Shapes.Path>());
+                Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(headerIcon.Fill).Color);
+
+                var allButtons = new List<Button>();
+                CollectVisualChildren(sut, allButtons);
+                var clearUserQueueButton = Assert.Single(allButtons, b => Equals(b.Content, "予約をクリア"));
+                Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(clearUserQueueButton.Foreground).Color);
+
+                // タブ 0 選択時のタイトル・カウント・下端インジケーター
+                var queueTabButton = Assert.Single(allButtons, b => Equals(b.CommandParameter, "0"));
+                AssertTabAccentColor(queueTabButton, expectedColor);
+
+                // Act 2: タブ 1（履歴）へ切替
+                vm.SelectedQueueTabIndex = 1;
+                hostWindow.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
+
+                // Assert 2: タブ 1 選択時のタイトル・カウント・下端インジケーター
+                var historyTabButton = Assert.Single(allButtons, b => Equals(b.CommandParameter, "1"));
+                AssertTabAccentColor(historyTabButton, expectedColor);
+            }
+            finally
+            {
+                hostWindow?.Close();
+                app.Resources.MergedDictionaries.Remove(iconsDict);
+                app.Resources.MergedDictionaries.Remove(commonStylesDict);
+                app.Resources.MergedDictionaries.Remove(themeDict);
+            }
+        });
+    }
+
+    private static void AssertTabAccentColor(Button tabButton, Color expectedColor)
+    {
+        var tabTitle = Assert.IsType<TextBlock>(tabButton.Template.FindName("TabTitle", tabButton));
+        var tabCount = Assert.IsType<TextBlock>(tabButton.Template.FindName("TabCount", tabButton));
+        var activeIndicator = Assert.IsType<Border>(tabButton.Template.FindName("ActiveIndicator", tabButton));
+
+        Assert.Equal(Visibility.Visible, activeIndicator.Visibility);
+        Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(tabTitle.Foreground).Color);
+        Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(tabCount.Foreground).Color);
+        Assert.Equal(expectedColor, Assert.IsType<SolidColorBrush>(activeIndicator.Background).Color);
+    }
+
     private static void CollectVisualChildren<T>(DependencyObject root, List<T> results)
         where T : DependencyObject
     {

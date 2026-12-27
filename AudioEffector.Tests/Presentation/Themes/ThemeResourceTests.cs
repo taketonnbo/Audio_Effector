@@ -173,11 +173,11 @@ public class ThemeResourceTests
 
     /// <summary>
     /// PlayQueueSidePanel.xamlにおいて、Issue #225に伴い再生オーバーレイが消去されていること、
-    /// およびアクセントカラーとしてテーマに依存しないAlwaysNeonCyanBrushが参照されていることを検証します。
-    /// （Issue #202, #225）
+    /// および通常テーマ背景上のアクセント表示にAlwaysNeonCyanBrushを誤用せずテーマ連動のNeonCyanBrushが参照されていることを検証します。
+    /// （Issue #202, #225, #1245 再発防止）
     /// </summary>
     [Fact]
-    public void PlayQueueSidePanel_再生オーバーレイ確認_AlwaysNeonCyanリソースを参照していること()
+    public void PlayQueueSidePanel_テーマアクセント確認_AlwaysNeonCyanを誤用せずNeonCyanリソースを参照していること()
     {
         // Arrange
         var rootDir = FindWorkspaceRoot();
@@ -196,16 +196,41 @@ public class ThemeResourceTests
 
         Assert.Empty(overlayBorders);
 
-        // パネル内のアクセント表示（ヘッダーアイコン、アクティブインジケーター、予約クリア等）でAlwaysNeonCyanBrushが参照されていること
-        Assert.Contains("{DynamicResource AlwaysNeonCyanBrush}", xamlContent);
+        // Issue #1245: 白背景になり得る通常サーフェス上のため AlwaysNeonCyanBrush を使用しないこと
+        Assert.DoesNotContain("AlwaysNeonCyanBrush", xamlContent);
+        Assert.DoesNotContain("AlwaysNeonCyanColor", xamlContent);
+
+        // タブインジケータ・選択タブ文字・「予約をクリア」ボタンが NeonCyanBrush を参照していること
+        var activeIndicators = sut.Descendants()
+            .Where(e => e.Name.LocalName == "Border" &&
+                e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "ActiveIndicator"))
+            .ToList();
+        Assert.Equal(2, activeIndicators.Count);
+        Assert.All(activeIndicators, indicator =>
+            Assert.Equal("{DynamicResource NeonCyanBrush}", indicator.Attribute("Background")?.Value));
+
+        var tabActiveSetters = sut.Descendants()
+            .Where(e => e.Name.LocalName == "Setter" &&
+                e.Attribute("Property")?.Value == "Foreground" &&
+                (e.Attribute("TargetName")?.Value == "TabTitle" || e.Attribute("TargetName")?.Value == "TabCount") &&
+                e.Parent?.Name.LocalName == "DataTrigger")
+            .ToList();
+        Assert.Equal(4, tabActiveSetters.Count);
+        Assert.All(tabActiveSetters, setter =>
+            Assert.Equal("{DynamicResource NeonCyanBrush}", setter.Attribute("Value")?.Value));
+
+        var clearUserQueueButton = sut.Descendants()
+            .Single(e => e.Name.LocalName == "Button" &&
+                e.Attribute("Content")?.Value == "予約をクリア");
+        Assert.Equal("{DynamicResource NeonCyanBrush}", clearUserQueueButton.Attribute("Foreground")?.Value);
     }
 
     /// <summary>
-    /// PlayQueueSidePanel.xamlのヘッダー（タイトルおよびアイコン）において、AlwaysNeonCyanBrushが参照されていることを検証します。
-    /// （Issue #202 再発防止）
+    /// PlayQueueSidePanel.xamlのヘッダー（タイトルおよびアイコン）において、テーマ連動のNeonCyanBrushが参照されていることを検証します。
+    /// （Issue #1245 再発防止）
     /// </summary>
     [Fact]
-    public void PlayQueueSidePanel_ヘッダー確認_AlwaysNeonCyanリソースを参照していること()
+    public void PlayQueueSidePanel_ヘッダー確認_NeonCyanリソースを参照していること()
     {
         // Arrange
         var rootDir = FindWorkspaceRoot();
@@ -222,7 +247,12 @@ public class ThemeResourceTests
                 e.Attributes().Any(a => a.Name.LocalName == "Text" && a.Value == "再生キュー"));
 
         Assert.NotNull(titleBlock);
-        Assert.Equal("{DynamicResource AlwaysNeonCyanBrush}", titleBlock.Attribute("Foreground")?.Value);
+        Assert.Equal("{DynamicResource NeonCyanBrush}", titleBlock.Attribute("Foreground")?.Value);
+
+        var headerIcon = titleBlock.Parent?.Elements()
+            .FirstOrDefault(e => e.Name.LocalName == "Path");
+        Assert.NotNull(headerIcon);
+        Assert.Equal("{DynamicResource NeonCyanBrush}", headerIcon.Attribute("Fill")?.Value);
     }
 
     /// <summary>
