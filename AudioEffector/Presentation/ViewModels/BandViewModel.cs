@@ -65,4 +65,9 @@ public class BandViewModel : ViewModelBase
     /// UI表示用のラベル（例: 1k, 500）。
     /// </summary>
     public string Label => Frequency >= 1000 ? $"{Frequency / 1000:0.#}k" : $"{Frequency}";
+
+    /// <summary>
+    /// UI Automation 識別用のバンドスライダー名（例: 62.5Hz バンドゲイン、1kHz バンドゲイン）
+    /// </summary>
+    public string AutomationName => $"{Label}Hz バンドゲイン";
 }

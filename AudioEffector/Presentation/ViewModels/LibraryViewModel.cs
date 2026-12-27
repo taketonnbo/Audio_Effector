@@ -375,6 +375,30 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public bool IsAlbumSearchEmpty => !string.IsNullOrWhiteSpace(_albumSearchKeyword) && _filteredAlbums.Count == 0;
 
     /// <summary>
+    /// 表示対象のアルバムが 0 件かどうか（ライブラリ自体が空、または検索一致 0 件）
+    /// </summary>
+    public bool IsAlbumListEmpty => _filteredAlbums.Count == 0;
+
+    /// <summary>
+    /// ライブラリ内のアルバム自体が 0 件かどうか
+    /// </summary>
+    public bool HasNoAlbums => _albums.Count == 0;
+
+    /// <summary>
+    /// アルバム一覧が空のときに表示する見出しテキスト
+    /// </summary>
+    public string AlbumEmptyTitle => HasNoAlbums
+        ? "表示するアルバムがありません"
+        : "一致するアルバムが見つかりません";
+
+    /// <summary>
+    /// アルバム一覧が空のときに表示する補足案内テキスト
+    /// </summary>
+    public string AlbumEmptySubtitle => HasNoAlbums
+        ? "フォルダをスキャンして楽曲を追加してください"
+        : "検索キーワードを変更またはクリアしてください";
+
+    /// <summary>
     /// アルバム一覧ツールバー右端に表示する作品数サマリー文字列（通常時: 全 N 作品 / 検索時: M / N 作品）
     /// </summary>
     public string AlbumSummaryText
@@ -671,6 +695,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <summary>フォルダスキャンコマンド</summary>
     public ICommand ScanFolderCommand { get; }
 
+    /// <summary>フォルダスキャン画面を開いてスキャンを開始する要求コマンド</summary>
+    public ICommand OpenFolderScanCommand { get; }
+
     /// <summary>グリッド/リスト表示切り替えコマンド</summary>
     public ICommand ToggleViewCommand { get; }
 
@@ -740,6 +767,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     /// <summary>アルバム詳細画面遷移要求イベント</summary>
     public event Action<Album>? AlbumDetailRequested;
+
+    /// <summary>フォルダスキャン導線要求イベント</summary>
+    public event Action? FolderScanRequested;
 
     /// <summary>
     /// LibraryViewModelを初期化します
@@ -823,6 +853,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 LoadLibrary(folderPath);
             }
         });
+        OpenFolderScanCommand = new RelayCommand(_ => FolderScanRequested?.Invoke());
 
         ToggleViewCommand = new RelayCommand(_ => IsGridView = !IsGridView);
         ToggleSortDirectionCommand = new RelayCommand(_ => IsAscending = !IsAscending);
@@ -2009,6 +2040,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
 
         OnPropertyChanged(nameof(IsAlbumSearchEmpty));
+        OnPropertyChanged(nameof(IsAlbumListEmpty));
+        OnPropertyChanged(nameof(HasNoAlbums));
+        OnPropertyChanged(nameof(AlbumEmptyTitle));
+        OnPropertyChanged(nameof(AlbumEmptySubtitle));
         UpdateAlbumSummaryText();
     }
 
