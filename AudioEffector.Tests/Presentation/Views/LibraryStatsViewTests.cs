@@ -208,11 +208,11 @@ public sealed class LibraryStatsViewTests
     }
 
     /// <summary>
-    /// 「よく聴く曲 TOP 10」の各行が再生回数ではなく累計再生時間（<see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/>）を表示し、
-    /// 長時間楽曲でも見切れずバインディングエラー 0 件で描画されること、およびアーティスト TOP 10 が従来通り再生回数を表示することを検証します（#1148 / CN-STAT-005）。
+    /// 「よく聴く曲／アーティスト／アルバム TOP 10」の各行が再生回数ではなく累計再生時間（<see cref="LibraryStatsTrackItemViewModel.TotalListeningTimeDisplay"/> 相当）を表示し、
+    /// サブテキストに曲数および再生回数が表示され、長時間楽曲でも見切れずバインディングエラー 0 件で描画されることを検証します（#1148 / #1248 / CN-STAT-005）。
     /// </summary>
     [Fact]
-    public void TopTracksItemsControl_累計再生時間が異なる楽曲描画時_累計再生時間のみを見切れなく表示すること()
+    public void TopRankingsItemsControl_累計再生時間が異なる楽曲描画時_曲アーティストアルバムすべてで累計再生時間とサブテキストが見切れなく表示すること()
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -294,11 +294,13 @@ public sealed class LibraryStatsViewTests
                 var trackRow0 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(0);
                 var trackRow1 = (FrameworkElement)topTracksControl.ItemContainerGenerator.ContainerFromIndex(1);
                 var artistRow0 = (FrameworkElement)topArtistsControl.ItemContainerGenerator.ContainerFromIndex(0);
+                var artistRow1 = (FrameworkElement)topArtistsControl.ItemContainerGenerator.ContainerFromIndex(1);
 
                 // Assert: #1 長時間再生楽曲（1時間 23分）・#2 短時間再生楽曲（39秒）
                 TextBlock[] row0Texts = FindVisualChildren<TextBlock>(trackRow0);
                 TextBlock[] row1Texts = FindVisualChildren<TextBlock>(trackRow1);
                 TextBlock[] artistRow0Texts = FindVisualChildren<TextBlock>(artistRow0);
+                TextBlock[] artistRow1Texts = FindVisualChildren<TextBlock>(artistRow1);
 
                 TextBlock row0Duration = Assert.Single(row0Texts, tb => tb.Text == "1時間 23分");
                 Assert.DoesNotContain(row0Texts, tb => tb.Text == "1 回");
@@ -308,8 +310,39 @@ public sealed class LibraryStatsViewTests
                 Assert.DoesNotContain(row1Texts, tb => tb.Text == "3 回");
                 Assert.True(row1Duration.ActualWidth >= row1Duration.DesiredSize.Width - 0.5);
 
-                // アーティストランキングは従来の再生回数表示に退行がないこと
-                Assert.Contains(artistRow0Texts, tb => tb.Text == "1 回");
+                // アーティスト TOP 10: 累計再生時間メイン表示＋曲数・再生回数サブ表示（#1248）
+                TextBlock artistRow0Duration = Assert.Single(artistRow0Texts, tb => tb.Text == "1時間 23分");
+                Assert.DoesNotContain(artistRow0Texts, tb => tb.Text == "1 回");
+                Assert.Contains(artistRow0Texts, tb => tb.Text == "1 曲・1 回再生");
+                Assert.True(artistRow0Duration.ActualWidth >= artistRow0Duration.DesiredSize.Width - 0.5);
+
+                TextBlock artistRow1Duration = Assert.Single(artistRow1Texts, tb => tb.Text == "39秒");
+                Assert.DoesNotContain(artistRow1Texts, tb => tb.Text == "3 回");
+                Assert.Contains(artistRow1Texts, tb => tb.Text == "1 曲・3 回再生");
+                Assert.True(artistRow1Duration.ActualWidth >= artistRow1Duration.DesiredSize.Width - 0.5);
+
+                // アルバムランキングへ切替し、同様に累計再生時間メイン表示＋アーティスト・曲数・再生回数サブ表示を検証（#1248）
+                vm.SelectAlbumRankingCommand.Execute(null);
+                hostWindow.UpdateLayout();
+
+                var topAlbumsControl = Assert.IsType<ItemsControl>(sut.FindName("TopAlbumsItemsControl"));
+                Assert.Equal(2, topAlbumsControl.Items.Count);
+                var albumRow0 = (FrameworkElement)topAlbumsControl.ItemContainerGenerator.ContainerFromIndex(0);
+                var albumRow1 = (FrameworkElement)topAlbumsControl.ItemContainerGenerator.ContainerFromIndex(1);
+
+                TextBlock[] albumRow0Texts = FindVisualChildren<TextBlock>(albumRow0);
+                TextBlock[] albumRow1Texts = FindVisualChildren<TextBlock>(albumRow1);
+
+                TextBlock albumRow0Duration = Assert.Single(albumRow0Texts, tb => tb.Text == "1時間 23分");
+                Assert.DoesNotContain(albumRow0Texts, tb => tb.Text == "1 回");
+                Assert.Contains(albumRow0Texts, tb => tb.Text == "Long Artist・1 曲・1 回再生");
+                Assert.True(albumRow0Duration.ActualWidth >= albumRow0Duration.DesiredSize.Width - 0.5);
+
+                TextBlock albumRow1Duration = Assert.Single(albumRow1Texts, tb => tb.Text == "39秒");
+                Assert.DoesNotContain(albumRow1Texts, tb => tb.Text == "3 回");
+                Assert.Contains(albumRow1Texts, tb => tb.Text == "Short Artist・1 曲・3 回再生");
+                Assert.True(albumRow1Duration.ActualWidth >= albumRow1Duration.DesiredSize.Width - 0.5);
+
                 Assert.Empty(bindingListener.Errors);
             }
             finally
