@@ -8,9 +8,17 @@
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="960">
 
-    <Grid Background="Transparent">
+    <UserControl.Resources>
+        <services:TrackListColumnState x:Key="ColumnState"
+                                       Profile="Playlist"
+                                       ArtistNormalWidth="1.5*"
+                                       AlbumNormalWidth="1.4*"
+                                       FormatNormalWidth="60"/>
+    </UserControl.Resources>
+
+    <Grid x:Name="RootLayoutGrid" Background="Transparent">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" MinWidth="200" MaxWidth="420"/>
+            <ColumnDefinition x:Name="LeftPaneColumn" Width="260" MinWidth="160" MaxWidth="420"/>
             <ColumnDefinition Width="4"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
@@ -28,12 +36,13 @@
                 </Grid.RowDefinitions>
 
                 <!-- Left Header: Create + Search + Sort -->
-                <StackPanel Grid.Row="0" Margin="10,10,10,8">
+                <StackPanel Grid.Row="0" Margin="8,10,8,8">
                     <Button Content="＋ 新規プレイリスト作成"
                             Style="{DynamicResource PrimaryButtonStyle}"
                             Command="{Binding CreatePlaylistCommand}"
                             HorizontalAlignment="Stretch"
                             Height="32"
+                            Padding="6,0"
                             Margin="0,0,0,8"/>
 
                     <!-- Playlist Search Box -->
@@ -258,10 +267,11 @@
                 <Border Grid.Row="2"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="12,8">
+                        Padding="10,8">
                     <TextBlock Text="{Binding PlaylistCountSummaryText}"
                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                               FontSize="11"/>
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis"/>
                 </Border>
             </Grid>
         </Border>
@@ -276,7 +286,7 @@
                       Cursor="SizeWE"/>
 
         <!-- Right Pane: Selected Playlist Detail -->
-        <Grid Grid.Column="2" Background="Transparent">
+        <Grid x:Name="DetailPaneGrid" Grid.Column="2" Background="Transparent" SizeChanged="DetailPaneGrid_SizeChanged">
             <!-- No Playlist Selected Empty State -->
             <StackPanel HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -286,12 +296,16 @@
                            Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                            FontSize="16"
                            FontWeight="SemiBold"
-                           HorizontalAlignment="Center"/>
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"/>
                 <TextBlock Text="左の一覧からプレイリストを選択するか、新規プレイリストを作成してください"
                            Foreground="{DynamicResource MutedTextForegroundBrush}"
                            FontSize="12"
                            Margin="0,6,0,0"
-                           HorizontalAlignment="Center"/>
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"/>
             </StackPanel>
 
             <!-- Selected Playlist Content -->
@@ -303,19 +317,28 @@
                 </Grid.RowDefinitions>
 
                 <!-- Row 0: Compact Hero Header -->
-                <Border Grid.Row="0"
+                <Border x:Name="HeroHeaderBorder"
+                        Grid.Row="0"
                         Style="{DynamicResource SurfacePanelBorderStyle}"
                         BorderThickness="0,0,0,1"
                         Padding="16,12">
-                    <Grid>
+                    <Grid x:Name="HeroHeaderGrid">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- 84x84 2x2 Cover Art with Fallback -->
-                        <Border Grid.Column="0" Width="84" Height="84" CornerRadius="6" ClipToBounds="True"
+                        <!-- 84x84 (narrow: 56x56) 2x2 Cover Art with Fallback -->
+                        <Border x:Name="HeroCoverBorder"
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                Width="84" Height="84" CornerRadius="6" ClipToBounds="True"
                                 Margin="0,0,16,0"
+                                VerticalAlignment="Top"
                                 Background="{DynamicResource ControlBackgroundBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                             <Grid>
@@ -341,109 +364,131 @@
                             </Grid>
                         </Border>
 
-                        <!-- Title, Summary, Actions & Track Search -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CurrentPlaylistName}"
+                        <!-- Title, Summary & Right-side Toolbar Host -->
+                        <Grid Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="HeroPlaylistTitleText"
+                                       Grid.Row="0"
+                                       Text="{Binding CurrentPlaylistName}"
+                                       ToolTip="{Binding CurrentPlaylistName}"
                                        Foreground="{DynamicResource TextForegroundBrush}"
                                        FontSize="20"
                                        FontWeight="Bold"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding SelectedPlaylistSummaryText}"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HeroPlaylistSummaryText"
+                                       Grid.Row="1"
+                                       Text="{Binding SelectedPlaylistSummaryText}"
                                        Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                        FontSize="12"
+                                       TextWrapping="Wrap"
                                        Margin="0,3,0,10"/>
 
-                            <controls:ResponsiveToolbarPanel x:Name="HeroToolbarPanel"
-                                                             HorizontalSpacing="12"
-                                                             VerticalSpacing="8">
-                                <!-- Quick Action Buttons -->
-                                <WrapPanel x:Name="HeroActionButtonsPanel"
-                                           Orientation="Horizontal"
-                                           VerticalAlignment="Center">
-                                    <Button x:Name="PlayPlaylistButton"
-                                            Content="▶ すべて再生"
-                                            Style="{DynamicResource PrimaryButtonStyle}"
-                                            Command="{Binding PlayPlaylistCommand}"
-                                            CommandParameter="{Binding SelectedPlaylist}"
-                                            Margin="0,0,8,0"/>
-                                    <Button x:Name="ShufflePlayPlaylistButton"
-                                            Content="シャッフル"
-                                            Style="{DynamicResource SecondaryButtonStyle}"
-                                            Command="{Binding ShufflePlayPlaylistCommand}"
-                                            CommandParameter="{Binding SelectedPlaylist}"
-                                            Margin="0,0,8,0"/>
-                                    <Button x:Name="RenamePlaylistButton"
-                                            Content="名前変更"
-                                            Style="{DynamicResource SecondaryButtonStyle}"
-                                            Command="{Binding RenamePlaylistCommand}"
-                                            CommandParameter="{Binding SelectedPlaylist}"
-                                            Margin="0,0,8,0"/>
-                                    <Button x:Name="DeletePlaylistButton"
-                                            Content="削除"
-                                            Style="{DynamicResource DestructiveButtonStyle}"
-                                            Command="{Binding DeletePlaylistCommand}"
-                                            CommandParameter="{Binding SelectedPlaylist}"/>
-                                </WrapPanel>
+                            <Border x:Name="HeroToolbarWideHost" Grid.Row="2">
+                                <controls:ResponsiveToolbarPanel x:Name="HeroToolbarPanel"
+                                                                 HorizontalSpacing="12"
+                                                                 VerticalSpacing="8">
+                                    <!-- Quick Action Buttons -->
+                                    <WrapPanel x:Name="HeroActionButtonsPanel"
+                                               Orientation="Horizontal"
+                                               VerticalAlignment="Center">
+                                        <Button x:Name="PlayPlaylistButton"
+                                                Content="▶ すべて再生"
+                                                Style="{DynamicResource PrimaryButtonStyle}"
+                                                Command="{Binding PlayPlaylistCommand}"
+                                                CommandParameter="{Binding SelectedPlaylist}"
+                                                Margin="0,0,8,4"/>
+                                        <Button x:Name="ShufflePlayPlaylistButton"
+                                                Content="シャッフル"
+                                                Style="{DynamicResource SecondaryButtonStyle}"
+                                                Command="{Binding ShufflePlayPlaylistCommand}"
+                                                CommandParameter="{Binding SelectedPlaylist}"
+                                                Margin="0,0,8,4"/>
+                                        <Button x:Name="RenamePlaylistButton"
+                                                Content="名前変更"
+                                                Style="{DynamicResource SecondaryButtonStyle}"
+                                                Command="{Binding RenamePlaylistCommand}"
+                                                CommandParameter="{Binding SelectedPlaylist}"
+                                                Margin="0,0,8,4"/>
+                                        <Button x:Name="DeletePlaylistButton"
+                                                Content="削除"
+                                                Style="{DynamicResource DestructiveButtonStyle}"
+                                                Command="{Binding DeletePlaylistCommand}"
+                                                CommandParameter="{Binding SelectedPlaylist}"
+                                                Margin="0,0,0,4"/>
+                                    </WrapPanel>
 
-                                <!-- Track Search Box -->
-                                <Border x:Name="TrackSearchBoxBorder"
-                                        Style="{DynamicResource SearchBoxBorderStyle}"
-                                        MaxWidth="280"
-                                        MinWidth="160"
-                                        HorizontalAlignment="Stretch"
-                                        VerticalAlignment="Center">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="TrackSearchTextBox"
-                                                 Grid.Column="0"
-                                                 Style="{DynamicResource SearchBoxTextBoxStyle}"
-                                                 Text="{Binding TrackSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <TextBlock Grid.Column="0"
-                                                   Text="プレイリスト内を検索..."
-                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
-                                                   FontSize="11"
-                                                   Margin="10,0,0,0"
-                                                   VerticalAlignment="Center"
-                                                   IsHitTestVisible="False">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <Button x:Name="ClearTrackSearchButton"
-                                                Grid.Column="1"
-                                                Content="✕"
-                                                Command="{Binding ClearTrackSearchCommand}"
-                                                Background="Transparent"
-                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
-                                                BorderThickness="0"
-                                                Width="26" Height="26"
-                                                Cursor="Hand"
-                                                ToolTip="検索をクリア">
-                                            <Button.Style>
-                                                <Style TargetType="Button">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                        </Button>
-                                    </Grid>
-                                </Border>
-                            </controls:ResponsiveToolbarPanel>
-                        </StackPanel>
+                                    <!-- Track Search Box -->
+                                    <Border x:Name="TrackSearchBoxBorder"
+                                            Style="{DynamicResource SearchBoxBorderStyle}"
+                                            MaxWidth="280"
+                                            MinWidth="160"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Center">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="TrackSearchTextBox"
+                                                     Grid.Column="0"
+                                                     Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                                     Text="{Binding TrackSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="プレイリスト内を検索..."
+                                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                       FontSize="11"
+                                                       Margin="10,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Button x:Name="ClearTrackSearchButton"
+                                                    Grid.Column="1"
+                                                    Content="✕"
+                                                    Command="{Binding ClearTrackSearchCommand}"
+                                                    Background="Transparent"
+                                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                    BorderThickness="0"
+                                                    Width="26" Height="26"
+                                                    Cursor="Hand"
+                                                    ToolTip="検索をクリア">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </controls:ResponsiveToolbarPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Narrow-width Full-Width Toolbar Host -->
+                        <Border x:Name="HeroToolbarNarrowHost"
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                Grid.ColumnSpan="2"
+                                Margin="0,10,0,0"
+                                Visibility="Collapsed"/>
                     </Grid>
                 </Border>
 
@@ -462,10 +507,10 @@
                             <ColumnDefinition Width="34"/>
                             <ColumnDefinition Width="32"/>
                             <ColumnDefinition Width="2.4*"/>
-                            <ColumnDefinition Width="1.5*"/>
-                            <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                            <ColumnDefinition Width="{Binding AlbumWidth, Source={StaticResource ColumnState}}"/>
                             <ColumnDefinition Width="58"/>
-                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="{Binding FormatWidth, Source={StaticResource ColumnState}}"/>
                             <ColumnDefinition Width="38"/>
                         </Grid.ColumnDefinitions>
 
@@ -475,10 +520,10 @@
                         <TextBlock Grid.Column="4" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                         <TextBlock Grid.Column="5" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                         <TextBlock Grid.Column="6" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
-                        <TextBlock Grid.Column="7" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                        <TextBlock Grid.Column="8" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                        <TextBlock Grid.Column="7" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
+                        <TextBlock Grid.Column="8" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0" Visibility="{Binding AlbumVisibility, Source={StaticResource ColumnState}}"/>
                         <TextBlock Grid.Column="9" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
-                        <TextBlock Grid.Column="10" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="10" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center" Visibility="{Binding FormatVisibility, Source={StaticResource ColumnState}}"/>
                         <TextBlock Grid.Column="11" Text="除外" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                     </Grid>
                 </Border>
@@ -563,10 +608,10 @@
                                         <ColumnDefinition Width="34"/>
                                         <ColumnDefinition Width="32"/>
                                         <ColumnDefinition Width="2.4*"/>
-                                        <ColumnDefinition Width="1.5*"/>
-                                        <ColumnDefinition Width="1.4*"/>
+                                        <ColumnDefinition Width="{Binding ArtistWidth, Source={StaticResource ColumnState}}"/>
+                                        <ColumnDefinition Width="{Binding AlbumWidth, Source={StaticResource ColumnState}}"/>
                                         <ColumnDefinition Width="58"/>
-                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="{Binding FormatWidth, Source={StaticResource ColumnState}}"/>
                                         <ColumnDefinition Width="38"/>
                                     </Grid.ColumnDefinitions>
 
@@ -693,7 +738,8 @@
                                                FontSize="11"
                                                TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center"
-                                               Margin="4,0"/>
+                                               Margin="4,0"
+                                               Visibility="{Binding ArtistVisibility, Source={StaticResource ColumnState}}"/>
 
                                     <!-- Album -->
                                     <TextBlock Grid.Column="8"
@@ -702,7 +748,8 @@
                                                FontSize="11"
                                                TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center"
-                                               Margin="4,0"/>
+                                               Margin="4,0"
+                                               Visibility="{Binding AlbumVisibility, Source={StaticResource ColumnState}}"/>
 
                                     <!-- Duration -->
                                     <TextBlock Grid.Column="9"
@@ -717,7 +764,8 @@
                                     <Border Grid.Column="10"
                                             Style="{DynamicResource FormatBadgeBorderStyle}"
                                             Padding="5,1"
-                                            HorizontalAlignment="Center">
+                                            HorizontalAlignment="Center"
+                                            Visibility="{Binding FormatVisibility, Source={StaticResource ColumnState}}">
                                         <TextBlock Text="{Binding Track.Format}"
                                                    Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                                    FontSize="10"
@@ -750,12 +798,16 @@
                                    Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                    FontSize="15"
                                    FontWeight="SemiBold"
-                                   HorizontalAlignment="Center"/>
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding TrackListEmptySubtitle}"
                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
                                    FontSize="12"
                                    Margin="0,6,0,0"
-                                   HorizontalAlignment="Center"/>
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
             </Grid>
