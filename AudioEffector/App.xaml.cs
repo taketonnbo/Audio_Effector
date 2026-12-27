@@ -112,6 +112,8 @@ public partial class App : System.Windows.Application
             Logger.Warn(logApplyResult.WarningMessage);
         }
 
+        Logger.Info("ログ構成を適用しました（Level={0}）。", logApplyResult.AppliedLogLevel);
+
         if (!string.IsNullOrWhiteSpace(systemSettings.DataDirectoryPath))
         {
             var dataDirectoryProvider = ServiceProvider.GetRequiredService<IDataDirectoryProvider>();

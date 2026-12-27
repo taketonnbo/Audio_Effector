@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using AudioEffector.Application.Common;
 using NLog;
 using NLog.Config;
@@ -31,7 +32,9 @@ public sealed class LogConfigurationManager : ILogConfigurationManager
     private const string DEFAULT_LOG_LEVEL = "Info";
     private const string LOG_FILE_TARGET_NAME = "logfile";
     private const string LOG_FILE_NAME = "app.log";
-    private const string ARCHIVE_FILE_NAME_PATTERN = "app.{#}.log";
+    private const string ARCHIVE_FILE_NAME_PATTERN = "app.log";
+    private const string ARCHIVE_SUFFIX_FORMAT = "_{1:yyyyMMdd}_{0:00}";
+    private const int DEFAULT_MAX_ARCHIVE_FILES = 14;
 
     private readonly object _sync = new();
     private readonly Func<LoggingConfiguration?> _configurationAccessor;
@@ -236,11 +239,17 @@ public sealed class LogConfigurationManager : ILogConfigurationManager
             return;
         }
 
-        fileTarget.FileName = Layout.FromLiteral(Path.Combine(effectiveDirectory, LOG_FILE_NAME));
-
-        // ArchiveFileName は NLog の {#} プレースホルダを活かしつつディレクトリ名内の ${ を NLog 正式リテラル構文でエスケープする
-        string escapedDir = effectiveDirectory.Replace("${", "${literal:text=$}{", StringComparison.Ordinal);
-        fileTarget.ArchiveFileName = new SimpleLayout(Path.Combine(escapedDir, ARCHIVE_FILE_NAME_PATTERN));
+        string activeLogPath = Path.Combine(effectiveDirectory, LOG_FILE_NAME);
+        fileTarget.FileName = Layout.FromLiteral(activeLogPath);
+        fileTarget.ArchiveFileName = Layout.FromLiteral(Path.Combine(effectiveDirectory, ARCHIVE_FILE_NAME_PATTERN));
+        fileTarget.ArchiveEvery = FileArchivePeriod.Day;
+        fileTarget.ArchiveSuffixFormat = ARCHIVE_SUFFIX_FORMAT;
+        fileTarget.Encoding = Encoding.UTF8;
+        fileTarget.KeepFileOpen = false;
+        if (fileTarget.MaxArchiveFiles <= 0)
+        {
+            fileTarget.MaxArchiveFiles = DEFAULT_MAX_ARCHIVE_FILES;
+        }
     }
 
     private static void ApplyLoggingLevel(LoggingConfiguration config, string normalizedLevel)
