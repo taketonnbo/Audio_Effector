@@ -1166,4 +1166,102 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 統計リセット結果のダイアログ内フィードバック領域が固定高さ・初期 Hidden で配置され、
+    /// 成功・失敗の切替時も閉じるボタンの位置がずれないこと、およびバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void フッター領域_統計リセットフィードバック表示切替時_ボタン位置がずれず成功失敗が視認できること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange: 成功ケース（バインディングエラー検証は意図的 TraceWarning を発する失敗呼出の外側で実施）
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
+            var audioServiceMock = new Mock<IAudioService>();
+            var statsRepo = new AudioEffector.Tests.TestDoubles.InMemoryListeningStatsRepository();
+            using var statsService = new ListeningStatsApplicationService(statsRepo, audioServiceMock.Object);
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var toastService = new FakeToastService();
+            var vm = new SettingsViewModel(
+                settingsServiceMock.Object,
+                audioServiceMock.Object,
+                listeningStatsService: statsService,
+                dialogService: dialogService,
+                toastService: toastService);
+            vm.SelectedCategory = "データ管理・その他";
+
+            using (var listener = new BindingErrorTraceListener())
+            {
+                var sut = new SettingsDialog(vm);
+                var root = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+                root.Measure(new Size(760, 560));
+                root.Arrange(new Rect(0, 0, 760, 560));
+                root.UpdateLayout();
+
+                var statusBorder = Assert.IsType<Border>(sut.FindName("ResetListeningStatsStatusBorder"));
+                var statusIcon = Assert.IsType<TextBlock>(sut.FindName("ResetListeningStatsStatusIcon"));
+                var statusText = Assert.IsType<TextBlock>(sut.FindName("ResetListeningStatsStatusTextBlock"));
+                var closeButton = Assert.IsType<Button>(sut.FindName("CloseButton"));
+
+                // Assert initial state (Hidden & fixed height)
+                Assert.Equal(30d, statusBorder.Height);
+                Assert.Equal(Visibility.Hidden, statusBorder.Visibility);
+                Point closePosBefore = closeButton.TranslatePoint(new Point(0, 0), root);
+
+                // Act: 統計リセット成功
+                vm.ResetListeningStatsCommand.Execute(null);
+                root.Measure(new Size(760, 560));
+                root.Arrange(new Rect(0, 0, 760, 560));
+                root.UpdateLayout();
+
+                // Assert success state & zero layout shift
+                Point closePosAfterSuccess = closeButton.TranslatePoint(new Point(0, 0), root);
+                Assert.Equal(Visibility.Visible, statusBorder.Visibility);
+                Assert.Equal("✓", statusIcon.Text);
+                Assert.Contains("リセットしました", statusText.Text);
+                Assert.Equal(closePosBefore, closePosAfterSuccess);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+
+            // Arrange & Act: 統計リセット失敗（失敗時の意図的 Trace.TraceWarning が BindingErrorTraceListener に誤検知されないよう分離）
+            var failingRepoMock = new Mock<IListeningStatsRepository>();
+            failingRepoMock.Setup(r => r.ClearAllAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new System.IO.IOException("Disk full"));
+            using var failingStatsService = new ListeningStatsApplicationService(failingRepoMock.Object, audioServiceMock.Object);
+            var failingVm = new SettingsViewModel(
+                settingsServiceMock.Object,
+                audioServiceMock.Object,
+                listeningStatsService: failingStatsService,
+                dialogService: dialogService,
+                toastService: toastService);
+            failingVm.SelectedCategory = "データ管理・その他";
+
+            var failingDialog = new SettingsDialog(failingVm);
+            var failingRoot = Assert.IsAssignableFrom<FrameworkElement>(failingDialog.Content);
+            failingRoot.Measure(new Size(760, 560));
+            failingRoot.Arrange(new Rect(0, 0, 760, 560));
+            failingRoot.UpdateLayout();
+
+            var failingCloseButton = Assert.IsType<Button>(failingDialog.FindName("CloseButton"));
+            Point failingCloseBefore = failingCloseButton.TranslatePoint(new Point(0, 0), failingRoot);
+
+            failingVm.ResetListeningStatsCommand.Execute(null);
+            failingRoot.Measure(new Size(760, 560));
+            failingRoot.Arrange(new Rect(0, 0, 760, 560));
+            failingRoot.UpdateLayout();
+
+            var failingBorder = Assert.IsType<Border>(failingDialog.FindName("ResetListeningStatsStatusBorder"));
+            var failingIcon = Assert.IsType<TextBlock>(failingDialog.FindName("ResetListeningStatsStatusIcon"));
+            var failingText = Assert.IsType<TextBlock>(failingDialog.FindName("ResetListeningStatsStatusTextBlock"));
+            Point failingCloseAfter = failingCloseButton.TranslatePoint(new Point(0, 0), failingRoot);
+
+            // Assert failure state & zero layout shift
+            Assert.Equal(Visibility.Visible, failingBorder.Visibility);
+            Assert.Equal("×", failingIcon.Text);
+            Assert.Contains("リセットに失敗しました", failingText.Text);
+            Assert.Equal(failingCloseBefore, failingCloseAfter);
+        });
+    }
 }
