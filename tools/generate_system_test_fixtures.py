@@ -167,6 +167,8 @@ def _remove_tree_safely(
     retry_delay_sec: float = 0.1,
 ) -> None:
     """Windows 環境での読み取り専用属性・一時ロックに耐性を持たせてディレクトリを削除する。"""
+    if max_attempts < 1:
+        raise ValueError(f"max_attempts は 1 以上で指定してください: {max_attempts}")
     if not target_dir.exists():
         return
 
@@ -199,6 +201,8 @@ def _remove_tree_safely(
                 break
             time.sleep(retry_delay_sec * (2 ** (attempt - 1)))
 
+    if last_error is not None and not isinstance(last_error, PermissionError):
+        raise last_error
     raise PermissionError(
         f"ディレクトリのクリーン削除に失敗しました ({max_attempts} 回試行): {target_dir} ({last_error})"
     ) from last_error
