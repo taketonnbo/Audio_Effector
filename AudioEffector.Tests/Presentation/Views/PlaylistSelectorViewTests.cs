@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -264,5 +266,103 @@ public sealed class PlaylistSelectorViewTests
                 Assert.Equal(Visibility.Collapsed, clearButton.Visibility);
             });
         });
+    }
+
+    /// <summary>
+    /// 狭幅・中幅・ワイド幅を切り替えた際、左ペイン幅制限・詳細ヘッダー縦積み・補助列段階的非表示・
+    /// ヘッダーと行の列幅完全同期・タイトル列確保・空状態折り返し・UI仮想化維持が機能し、
+    /// バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void ResponsiveColumns_幅変更時_左ペインとヘッダーと列幅が同期しタイトル列が潰れないこと(string themeFileName)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel(out _);
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var sut = new PlaylistSelectorView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+
+            RunWithHostWindow(sut, width: 620, hostWindow =>
+            {
+                var leftColumn = Assert.IsType<ColumnDefinition>(sut.FindName("LeftPaneColumn"));
+                var heroCover = Assert.IsType<Border>(sut.FindName("HeroCoverBorder"));
+                var heroTitle = Assert.IsType<TextBlock>(sut.FindName("HeroPlaylistTitleText"));
+                var narrowHost = Assert.IsType<Border>(sut.FindName("HeroToolbarNarrowHost"));
+                var headerGrid = Assert.IsType<Grid>(sut.FindName("ColumnHeaderGrid"));
+                var listBox = Assert.IsType<ListBox>(sut.FindName("PlaylistTracksListBox"));
+
+                // Assert 1: UI 仮想化 4 属性維持
+                Assert.True(VirtualizingPanel.GetIsVirtualizing(listBox));
+                Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listBox));
+                Assert.Equal(ScrollUnit.Pixel, VirtualizingPanel.GetScrollUnit(listBox));
+                Assert.True(ScrollViewer.GetCanContentScroll(listBox));
+
+                // Assert 2: 極狭幅（620px）では左ペイン上限が制限され、ヘッダー縦積み＋タイトル折り返しになる
+                Assert.True(leftColumn.MaxWidth <= 220.0, $"狭幅時の左ペイン MaxWidth ({leftColumn.MaxWidth:F1}) が過大です。");
+                Assert.Equal(56.0, heroCover.Width);
+                Assert.Equal(TextWrapping.Wrap, heroTitle.TextWrapping);
+                Assert.Equal(Visibility.Visible, narrowHost.Visibility);
+
+                // ヘッダーと行の列幅が同期し、アルバム・形式・アーティスト非表示でタイトル列が潰れないこと
+                Assert.Equal(0.0, headerGrid.ColumnDefinitions[7].Width.Value);
+                Assert.Equal(0.0, headerGrid.ColumnDefinitions[8].Width.Value);
+                Assert.Equal(0.0, headerGrid.ColumnDefinitions[10].Width.Value);
+                Assert.True(headerGrid.ColumnDefinitions[6].ActualWidth > 120.0, $"狭幅時のタイトル列幅 ({headerGrid.ColumnDefinitions[6].ActualWidth:F1}px) が狭すぎます。");
+
+                var firstItem = Assert.IsType<ListBoxItem>(listBox.ItemContainerGenerator.ContainerFromIndex(0));
+                var rowGrid = FindVisualDescendants<Grid>(firstItem).First(g => g.ColumnDefinitions.Count == 12);
+                Assert.Equal(headerGrid.ColumnDefinitions[7].Width, rowGrid.ColumnDefinitions[7].Width);
+                Assert.Equal(headerGrid.ColumnDefinitions[8].Width, rowGrid.ColumnDefinitions[8].Width);
+                Assert.Equal(headerGrid.ColumnDefinitions[10].Width, rowGrid.ColumnDefinitions[10].Width);
+
+                // Assert 3: ワイド幅（1280px）へ戻すと全列表示・通常ヘッダーへ可逆復帰すること
+                hostWindow.Width = 1280;
+                hostWindow.UpdateLayout();
+
+                Assert.Equal(420.0, leftColumn.MaxWidth);
+                Assert.Equal(84.0, heroCover.Width);
+                Assert.Equal(Visibility.Collapsed, narrowHost.Visibility);
+                Assert.True(headerGrid.ColumnDefinitions[7].Width.IsStar);
+                Assert.True(headerGrid.ColumnDefinitions[8].Width.IsStar);
+                Assert.Equal(60.0, headerGrid.ColumnDefinitions[10].Width.Value);
+                Assert.Equal(headerGrid.ColumnDefinitions[7].Width, rowGrid.ColumnDefinitions[7].Width);
+                Assert.Equal(headerGrid.ColumnDefinitions[8].Width, rowGrid.ColumnDefinitions[8].Width);
+                Assert.Equal(headerGrid.ColumnDefinitions[10].Width, rowGrid.ColumnDefinitions[10].Width);
+
+                // Assert 4: 空状態文言に TextWrapping.Wrap が適用されていること
+                var wrappedEmptyTexts = FindVisualDescendants<TextBlock>(sut)
+                    .Where(tb => tb.Text == "プレイリストを選択してください" || tb.Text == "左の一覧からプレイリストを選択するか、新規プレイリストを作成してください")
+                    .ToArray();
+                Assert.Equal(2, wrappedEmptyTexts.Length);
+                Assert.All(wrappedEmptyTexts, tb => Assert.Equal(TextWrapping.Wrap, tb.TextWrapping));
+
+                Assert.False(listener.HasErrors, $"PlaylistSelectorView ({themeFileName}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            });
+        });
+    }
+
+    private static IEnumerable<T> FindVisualDescendants<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var descendant in FindVisualDescendants<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 }
