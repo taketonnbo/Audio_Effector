@@ -2325,6 +2325,166 @@ public sealed class EqualizerViewModelTests
         Assert.Equal(0.0f, sut.PreampDb, 3);
     }
 
+    /// <summary>
+    /// Auto Gain OFF でプリアンプを手動変更後に同一プリセットを再選択した場合に PreampDb が基準値へ復帰すること、
+    /// 保存済み状態で Auto Gain を OFF→ON へ切り替えた後にバンド変更→元値戻しで HasUnsavedChanges / IsCustom が正しく復帰することを検証します（#1254）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task 同一プリセット再選択とAutoGain切替時_PreampDb基準値とIsCustom状態が一貫して復帰すること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = false;
+        var flatPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+        sut.SelectedPreset = flatPreset;
+        await Task.Delay(30);
+
+        // Act 1: Auto Gain OFF でプリアンプを手動変更し、同一プリセット Flat を再選択
+        sut.PreampDb = -3.5f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.True(sut.IsCustom);
+
+        sut.SelectPresetCommand.Execute(flatPreset);
+        await Task.Delay(30);
+
+        // Assert 1: PreampDb が基準値 0.0 dB へ復帰し、Flat・IsCustom=false へ戻ること
+        Assert.Equal(0.0f, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+
+        // Act 2: バンド手動変更後に元の値へ戻すと組み込みプリセットでは IsCustom も false へ復帰すること
+        sut.Bands[0].Gain = 4.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.True(sut.IsCustom);
+        sut.Bands[0].Gain = 0.0f;
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+
+        // Act 3: 保存済み Rock 選択中に Auto Gain を OFF → ON へ切替 -> バンド変更 -> 元値戻し
+        var rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+        Assert.False(sut.HasUnsavedChanges);
+
+        sut.IsAutoGainEnabled = true;
+        float expectedAutoGainPreamp = EqualizerSettings.CalculateAutoGainPreampDb(rockPreset.Bands.Select(b => b.Gain.Value));
+        Assert.Equal(expectedAutoGainPreamp, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+
+        float originalBand0 = rockPreset.Bands[0].Gain.Value;
+        sut.Bands[0].Gain = originalBand0 + 3.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.True(sut.IsCustom);
+
+        sut.Bands[0].Gain = originalBand0;
+
+        // Assert 3: 元のバンドゲインへ戻すと HasUnsavedChanges=false / IsCustom=false / Rock 表示へ正常復帰すること
+        Assert.Equal(expectedAutoGainPreamp, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+    }
+
+    /// <summary>
+    /// スマート自動切替 ON かつ次優先順位ルール（ジャンル一致）が存在する状態で、
+    /// タグ参照中のカスタムプリセットを削除した際、Flat へ上書きされず次優先順位プリセット（Rock）へフォールバック維持されることを検証します（#1254）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task DeleteSelectedPresetAsync_自動切替の次優先順位ルール存在時_Flatへ上書きせずフォールバック先を維持すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqDelAutoFallback_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var tagCustomPreset = EqualizerPreset.Create10Band(
+                "TagPriorityCustom",
+                [6.0f, 4.0f, 2.0f, 0f, -1.0f, 0f, 1.0f, 2.0f, 3.0f, 4.0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(tagCustomPreset);
+
+            _persistedSettings = AppSettings.Default.WithEqualizer(eq => eq
+                .WithEnableAutoSwitch(true)
+                .WithTagPresetMappings(new Dictionary<string, string>(StringComparer.Ordinal) { ["Night"] = "TagPriorityCustom" })
+                .WithGenrePresetMappings(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Rock"] = "Rock" }));
+
+            var currentTrack = new Track
+            {
+                FilePath = @"C:\Music\night_rock.flac",
+                Title = "Night Rock",
+                Artist = "Artist",
+                Album = "Album",
+                Genre = "Rock"
+            };
+            var tagRepoMock = new Mock<ITagRepository>();
+            tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(currentTrack.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new TagName("Night")]);
+            _legacyAudioServiceMock.SetupGet(a => a.CurrentTrack).Returns(currentTrack);
+
+            using var autoSwitchService = new EqualizerAutoSwitchService(
+                equalizerService,
+                _settingsServiceMock.Object,
+                tagRepoMock.Object,
+                audioService: _legacyAudioServiceMock.Object,
+                eventBus: _eventBus);
+
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                autoSwitchService: autoSwitchService,
+                dialogService: dialogService);
+
+            await sut.InitializationTask;
+            await autoSwitchService.EvaluateAndApplyAsync();
+            Assert.Equal("TagPriorityCustom", sut.SelectedPreset?.Name);
+            Assert.Equal("TagPriorityCustom", sut.AutoSwitchAppliedPreset);
+
+            // Act: タグ参照中のカスタムプリセットを削除
+            await sut.DeleteSelectedPresetAsync();
+
+            // Assert: Flat へ上書きされず、次優先順位のジャンル一致ルール（Rock）が維持され、削除対象のみ一覧から除去されること
+            EqualizerPreset builtInRock = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "TagPriorityCustom");
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.Equal("Rock", sut.SelectedPreset.Name);
+            Assert.Equal("Rock", sut.DisplayPresetName);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.False(sut.ShowCustomPresetDisplay);
+            Assert.Equal("Rock", sut.AutoSwitchAppliedPreset);
+            Assert.Equal(builtInRock.Bands.Select(b => b.Gain.Value).ToArray(), sut.Bands.Select(b => b.Gain).ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;

@@ -1081,4 +1081,199 @@ public sealed class EqualizerViewTests
             }
         });
     }
+
+    /// <summary>
+    /// 未保存編集状態（Custom 表示）で PresetComboBox ドロップダウンを開いた際、
+    /// マウスクリックによる同一プリセット再選択・キーボード同一項目 Enter 再選択・別項目ハイライト移動後の Enter 確定・
+    /// および Esc キャンセル閉じのすべてが意図通り動作することを検証します（#1254）。
+    /// </summary>
+    [Fact]
+    public Task EqualizerView_未保存編集中のPresetComboBoxドロップダウン操作_マウス再選択キーボード切替およびEscキャンセルが成立すること()
+    {
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var scrollBarDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerLimiterEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string?)null);
+
+            var persistedSettings = AppSettings.Default
+                .WithPlayback(p => p.WithVolume(0.5f))
+                .WithEqualizer(eq => eq.WithEnableAutoGain(false));
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistedSettings);
+            settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+                .Returns(Task.CompletedTask);
+
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+            var eqAppService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepoMock.Object, eventBus, legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(audioEngineMock.Object, trackRepoMock.Object, eventBus, playbackOrderStrategy: null, legacyAudioService: legacyAudioMock.Object);
+
+            using var vm = new EqualizerViewModel(eqAppService, audioAppService, eventBus, settingsMock.Object, legacyAudioMock.Object);
+            await vm.InitializationTask;
+
+            Window? hostWindow = null;
+            try
+            {
+                var sut = new EqualizerView { DataContext = vm };
+                sut.Resources.MergedDictionaries.Add(themeDict);
+                sut.Resources.MergedDictionaries.Add(commonStylesDict);
+                sut.Resources.MergedDictionaries.Add(scrollBarDict);
+
+                hostWindow = new Window
+                {
+                    Width = 950,
+                    Height = 700,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var comboBox = Assert.IsType<ComboBox>(sut.FindName("PresetComboBox"));
+                var customOverlay = Assert.IsType<Border>(sut.FindName("PresetCustomDisplayOverlay"));
+                var flatPreset = vm.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+                var rockPreset = vm.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+                int flatIndex = vm.Presets.IndexOf(flatPreset);
+                int rockIndex = vm.Presets.IndexOf(rockPreset);
+
+                // ケース 1: 未保存編集状態でドロップダウンを開き、同一項目 Flat をマウスクリック再選択
+                vm.Bands[0].Gain = 4.0f;
+                vm.PreampDb = -2.5f;
+                WpfStaTestHelper.FlushDispatcher();
+                Assert.Equal(Visibility.Visible, customOverlay.Visibility);
+
+                comboBox.IsDropDownOpen = true;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                var flatItem = Assert.IsType<ComboBoxItem>(comboBox.ItemContainerGenerator.ContainerFromIndex(flatIndex));
+                var clickArgs = new System.Windows.Input.MouseButtonEventArgs(
+                    System.Windows.Input.Mouse.PrimaryDevice,
+                    0,
+                    System.Windows.Input.MouseButton.Left)
+                {
+                    RoutedEvent = System.Windows.Input.Mouse.PreviewMouseDownEvent,
+                    Source = flatItem
+                };
+                flatItem.RaiseEvent(clickArgs);
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.False(comboBox.IsDropDownOpen);
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Equal(Visibility.Collapsed, customOverlay.Visibility);
+                Assert.Equal(0.0f, vm.Bands[0].Gain, 3);
+                Assert.Equal(0.0f, vm.PreampDb, 3);
+
+                // ケース 2: 未保存編集状態でドロップダウンを開き、同一項目 Flat にフォーカスがある状態で Enter 再選択
+                vm.Bands[1].Gain = 3.0f;
+                WpfStaTestHelper.FlushDispatcher();
+                Assert.True(vm.HasUnsavedChanges);
+
+                comboBox.IsDropDownOpen = true;
+                WpfStaTestHelper.FlushDispatcher();
+                flatItem = Assert.IsType<ComboBoxItem>(comboBox.ItemContainerGenerator.ContainerFromIndex(flatIndex));
+                var presentationSource = PresentationSource.FromVisual(sut);
+                Assert.NotNull(presentationSource);
+                var sameEnterArgs = new System.Windows.Input.KeyEventArgs(
+                    System.Windows.Input.Keyboard.PrimaryDevice,
+                    presentationSource!,
+                    0,
+                    System.Windows.Input.Key.Enter)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent,
+                    Source = flatItem
+                };
+                flatItem.RaiseEvent(sameEnterArgs);
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.True(sameEnterArgs.Handled);
+                Assert.False(comboBox.IsDropDownOpen);
+                Assert.False(vm.HasUnsavedChanges);
+                Assert.Equal(0.0f, vm.Bands[1].Gain, 3);
+
+                // ケース 3: 未保存編集状態でドロップダウンを開き、別項目 Rock へハイライト移動して Enter -> 握り潰されず Rock 確定可能であること
+                vm.Bands[2].Gain = 5.0f;
+                WpfStaTestHelper.FlushDispatcher();
+                Assert.True(vm.HasUnsavedChanges);
+
+                comboBox.IsDropDownOpen = true;
+                WpfStaTestHelper.FlushDispatcher();
+                var rockItem = Assert.IsType<ComboBoxItem>(comboBox.ItemContainerGenerator.ContainerFromIndex(rockIndex));
+                var otherEnterArgs = new System.Windows.Input.KeyEventArgs(
+                    System.Windows.Input.Keyboard.PrimaryDevice,
+                    presentationSource!,
+                    0,
+                    System.Windows.Input.Key.Enter)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent,
+                    Source = rockItem
+                };
+                rockItem.RaiseEvent(otherEnterArgs);
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // 別項目 Rock に対する PreviewKeyDown は Flat 強制再適用で握り潰されないこと
+                Assert.False(otherEnterArgs.Handled);
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.Equal(5.0f, vm.Bands[2].Gain, 3);
+
+                // ケース 4: Esc キャンセル閉じ時は未保存編集状態（Custom）が維持されること
+                var escArgs = new System.Windows.Input.KeyEventArgs(
+                    System.Windows.Input.Keyboard.PrimaryDevice,
+                    presentationSource!,
+                    0,
+                    System.Windows.Input.Key.Escape)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent,
+                    Source = rockItem
+                };
+                rockItem.RaiseEvent(escArgs);
+                comboBox.IsDropDownOpen = false;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.True(vm.HasUnsavedChanges);
+                Assert.Equal(Visibility.Visible, customOverlay.Visibility);
+                Assert.Equal(5.0f, vm.Bands[2].Gain, 3);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
+    }
 }
