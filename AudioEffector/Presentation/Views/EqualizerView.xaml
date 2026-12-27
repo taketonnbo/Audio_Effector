@@ -528,7 +528,8 @@
                                                 Value="{Binding Gain}"
                                                 Height="{Binding BandSliderHeight, RelativeSource={RelativeSource AncestorType=local:EqualizerView}}"
                                                 MinHeight="100"
-                                                MaxHeight="240"/>
+                                                MaxHeight="240"
+                                                AutomationProperties.Name="{Binding AutomationName}"/>
                                         <TextBlock Grid.Row="2"
                                                    Text="{Binding GainText}"
                                                    FontFamily="Consolas"
