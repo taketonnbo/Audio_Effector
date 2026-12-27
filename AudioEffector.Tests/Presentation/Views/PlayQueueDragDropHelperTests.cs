@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Windows;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using Moq;
 using Xunit;
@@ -241,6 +242,98 @@ public sealed class PlayQueueDragDropHelperTests
 
         // Assert
         Assert.Equal(-1, actual);
+    }
+
+    /// <summary>
+    /// TrackItemViewModel ラッパー要素のコレクションで位置変動がない場合、元のインデックスがそのまま返されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveCurrentSourceIndex_TrackItemViewModelコレクションで位置変動なしの場合_元のインデックスを返す()
+    {
+        // Arrange
+        var track1 = new Track { FilePath = @"C:\Music\1.mp3", Title = "1" };
+        var track2 = new Track { FilePath = @"C:\Music\2.mp3", Title = "2" };
+        var items = new List<TrackItemViewModel> { new(track1), new(track2) };
+
+        // Act
+        int actual = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(items, 1, track2);
+
+        // Assert
+        Assert.Equal(1, actual);
+    }
+
+    /// <summary>
+    /// TrackItemViewModel ラッパー要素のコレクションで先頭曲が消費されインデックスがずれた場合、最新位置が再解決されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveCurrentSourceIndex_TrackItemViewModelコレクションで先頭消費された場合_最新のインデックスを再解決する()
+    {
+        // Arrange
+        var track2 = new Track { FilePath = @"C:\Music\2.mp3", Title = "2" };
+        var track3 = new Track { FilePath = @"C:\Music\3.mp3", Title = "3" };
+        var currentItems = new List<TrackItemViewModel> { new(track2), new(track3) };
+
+        // Act
+        int actual = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(currentItems, 2, track3);
+
+        // Assert
+        Assert.Equal(1, actual);
+    }
+
+    /// <summary>
+    /// TrackItemViewModel ラッパー要素のコレクションで同一 Track インスタンスが重複している場合、元位置に最も近いインデックスが返されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveCurrentSourceIndex_TrackItemViewModelコレクションで同一インスタンス重複時にずれた場合_元位置に最も近いインデックスを返す()
+    {
+        // Arrange
+        var duplicated = new Track { FilePath = @"C:\Music\dup.mp3", Title = "Dup" };
+        var other = new Track { FilePath = @"C:\Music\other.mp3", Title = "Other" };
+        var currentItems = new List<TrackItemViewModel> { new(duplicated), new(other), new(duplicated) };
+
+        // Act
+        int actual = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(currentItems, 3, duplicated);
+
+        // Assert
+        Assert.Equal(2, actual);
+    }
+
+    /// <summary>
+    /// TrackItemViewModel ラッパー要素のコレクションから対象トラックが消失している場合、-1 を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveCurrentSourceIndex_TrackItemViewModelコレクションで対象トラックが消失している場合_マイナス1を返す()
+    {
+        // Arrange
+        var track1 = new Track { FilePath = @"C:\Music\1.mp3", Title = "1" };
+        var removedTrack = new Track { FilePath = @"C:\Music\removed.mp3", Title = "Removed" };
+        var currentItems = new List<TrackItemViewModel> { new(track1) };
+
+        // Act
+        int actual = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(currentItems, 0, removedTrack);
+
+        // Assert
+        Assert.Equal(-1, actual);
+    }
+
+    /// <summary>
+    /// Track 以外の不正要素が混在している場合でも例外を送出せず一致要素または -1 を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveCurrentSourceIndex_非Track要素が含まれるコレクションの場合_安全に一致要素またはマイナス1を返す()
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\1.mp3", Title = "1" };
+        var missingTrack = new Track { FilePath = @"C:\Music\missing.mp3", Title = "Missing" };
+        var mixedItems = new List<object?> { null, "invalid", new TrackItemViewModel(track) };
+
+        // Act
+        int foundIndex = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(mixedItems, 0, track);
+        int missingIndex = PlayQueueDragDropHelper.ResolveCurrentSourceIndex(mixedItems, 0, missingTrack);
+
+        // Assert
+        Assert.Equal(2, foundIndex);
+        Assert.Equal(-1, missingIndex);
     }
 
     /// <summary>
