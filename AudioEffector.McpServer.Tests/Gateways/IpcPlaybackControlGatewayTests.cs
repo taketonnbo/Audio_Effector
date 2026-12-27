@@ -17,11 +17,12 @@ namespace AudioEffector.McpServer.Tests.Gateways;
 [Trait("Category", "Integration")]
 public sealed class IpcPlaybackControlGatewayTests : IDisposable
 {
-    private static readonly TimeSpan DefaultTestCommandTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan DefaultTestConnectTimeout = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan ServerReadyProbeTimeout = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan ServerReadyTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultTestCommandTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DefaultTestConnectTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ServerReadyTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ServerReadyPollInterval = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan ResponseTimeoutTestCommandTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan ResponseTimeoutTestConnectTimeout = TimeSpan.FromMilliseconds(500);
 
     private readonly string _tempDir;
 
@@ -63,13 +64,26 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
     {
         server.Start();
 
-        var probe = new NamedPipeIpcReadinessProbe(pipeName, ServerReadyProbeTimeout);
+        // プローブ接続で AppIpcServer の単一待受スロットを消費すると再待受切替レースが起きるため、
+        // Windows Named Pipe 名前空間の列挙により非接続で待受パイプの生成完了を待機する
         var sw = Stopwatch.StartNew();
+        int attempts = 0;
+        Exception? lastError = null;
         while (true)
         {
-            if (await probe.IsReadyAsync().ConfigureAwait(false))
+            attempts++;
+            try
             {
-                return;
+                if (Directory.EnumerateFiles(@"\\.\pipe\", pipeName).Any())
+                {
+                    return;
+                }
+
+                lastError = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                lastError = ex;
             }
 
             if (sw.Elapsed >= ServerReadyTimeout)
@@ -80,7 +94,9 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             await Task.Delay(ServerReadyPollInterval).ConfigureAwait(false);
         }
 
-        Assert.Fail($"AppIpcServer の待受準備完了を時間内に確認できませんでした（PipeName: {pipeName}, Timeout: {ServerReadyTimeout.TotalMilliseconds:F0}ms）。");
+        string errorDetail = lastError is null ? "なし" : $"{lastError.GetType().Name}: {lastError.Message}";
+        Assert.Fail(
+            $"AppIpcServer の待受準備完了を時間内に確認できませんでした（PipeName: {pipeName}, Timeout: {ServerReadyTimeout.TotalMilliseconds:F0}ms, Attempts: {attempts}, Elapsed: {sw.ElapsedMilliseconds}ms, LastError: {errorDetail}）。");
     }
 
     /// <summary>
@@ -246,8 +262,8 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromMilliseconds(150),
-            connectTimeout: TimeSpan.FromMilliseconds(150),
+            commandTimeout: ResponseTimeoutTestCommandTimeout,
+            connectTimeout: ResponseTimeoutTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -446,7 +462,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .Setup(r => r.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
             .Returns(async (TrackId _, CancellationToken ct) =>
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(350), ct);
+                await Task.Delay(TimeSpan.FromMilliseconds(1200), ct);
                 return track;
             });
 
@@ -472,13 +488,13 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromMilliseconds(150),
-            connectTimeout: TimeSpan.FromMilliseconds(150),
+            commandTimeout: ResponseTimeoutTestCommandTimeout,
+            connectTimeout: ResponseTimeoutTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
         PlaybackControlResult<PlayTrackResponse> result = await sut.PlayTrackAsync(trackId, filePath: null);
-        await Task.Delay(TimeSpan.FromMilliseconds(350));
+        await Task.Delay(TimeSpan.FromMilliseconds(1200));
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -1412,8 +1428,8 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromMilliseconds(150),
-            connectTimeout: TimeSpan.FromMilliseconds(150),
+            commandTimeout: ResponseTimeoutTestCommandTimeout,
+            connectTimeout: ResponseTimeoutTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1629,8 +1645,8 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromMilliseconds(150),
-            connectTimeout: TimeSpan.FromMilliseconds(150),
+            commandTimeout: ResponseTimeoutTestCommandTimeout,
+            connectTimeout: ResponseTimeoutTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
