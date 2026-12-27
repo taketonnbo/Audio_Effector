@@ -228,6 +228,93 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
+    /// Auto Gain ON / OFF いずれの環境でも、A/B 比較スロット切替時に各スロットの PREAMP 値が独立して保持・復元され、
+    /// Auto Gain による上書きを受けずに DSP パイプラインへ反映されること、および A→B / B→A コピー時に PREAMP も複製されることを検証します（#1255）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AB比較スロット_PREAMP個別設定と交互切替およびコピー時_スロットごとのPREAMPが独立保持複製されDSPへ反映されること(bool enableAutoGain)
+    {
+        // Arrange
+        var appliedPreampHistory = new List<float>();
+        _audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Callback<float, CancellationToken>((db, _) => appliedPreampHistory.Add(db))
+            .Returns(Task.CompletedTask);
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = enableAutoGain;
+
+        // Act 1: スロット A にバンドと PREAMP -2.0 dB を設定 → A→B コピー → B へ切替
+        sut.Bands[0].Gain = 4.0f;
+        sut.PreampDb = -2.0f;
+        Assert.Equal(-2.0f, sut.SlotAPreampDb, 3);
+
+        await sut.CopySlotAsync("AtoB");
+        Assert.Equal(-2.0f, sut.SlotBPreampDb, 3);
+
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.Equal(4.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(-2.0f, sut.PreampDb, 3);
+
+        // Act 2: スロット B のバンド・PREAMP を別値（-1.0 dB / +1.5 dB）へ変更後、A ⇄ B を交互切替
+        sut.Bands[0].Gain = 1.0f;
+        sut.PreampDb = -1.0f;
+        Assert.Equal(-1.0f, sut.SlotBPreampDb, 3);
+        Assert.Equal(-2.0f, sut.SlotAPreampDb, 3);
+
+        appliedPreampHistory.Clear();
+        await sut.SelectSlotAsync("A");
+
+        // Assert 1: A 復帰時に Auto Gain による上書きなく -2.0 dB とバンド値が復元され、DSP へ即時反映されること
+        Assert.Equal("A", sut.ActiveSlot);
+        Assert.Equal(4.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(-2.0f, sut.PreampDb, 3);
+        Assert.Equal("-2.0 dB", sut.PreampDbText);
+        Assert.Equal(-2.0f, _persistedSettings.Equalizer.PreampGain.Value, 3);
+        Assert.Contains(appliedPreampHistory, v => Math.Abs(v - (-2.0f)) < 0.001f);
+
+        // Act 3: 再度 B へ切替 → B の -1.0 dB が復元され、B の PREAMP を +1.5 dB に変更して B→A コピー（非アクティブ側コピー）
+        appliedPreampHistory.Clear();
+        await sut.SelectSlotAsync("B");
+        Assert.Equal(1.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(-1.0f, sut.PreampDb, 3);
+        Assert.Contains(appliedPreampHistory, v => Math.Abs(v - (-1.0f)) < 0.001f);
+
+        sut.PreampDb = 1.5f;
+        await sut.CopySlotAsync("BtoA");
+        Assert.Equal(1.5f, sut.SlotAPreampDb, 3);
+
+        await sut.SelectSlotAsync("A");
+        Assert.Equal(1.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(1.5f, sut.PreampDb, 3);
+
+        // Act 4: スロット A アクティブ状態で B を別値へ戻したのち、A アクティブ中に B→A（アクティブ側への直接コピー）
+        await sut.SelectSlotAsync("B");
+        sut.Bands[2].Gain = -3.0f;
+        sut.PreampDb = -4.5f;
+        await sut.SelectSlotAsync("A");
+        Assert.Equal(1.5f, sut.PreampDb, 3);
+
+        appliedPreampHistory.Clear();
+        await sut.CopySlotAsync("BtoA");
+
+        // Assert 2: アクティブ側スロット A へ B のバンドおよび PREAMP -4.5 dB が即時反映されること
+        Assert.Equal(-3.0f, sut.Bands[2].Gain, 3);
+        Assert.Equal(-4.5f, sut.PreampDb, 3);
+        Assert.Equal(-4.5f, sut.SlotAPreampDb, 3);
+        Assert.Contains(appliedPreampHistory, v => Math.Abs(v - (-4.5f)) < 0.001f);
+    }
+
+    /// <summary>
     /// Auto Gain 有効時にバンドゲインをブーストすると PreampDb が自動で減衰され、設定へ永続化されることを検証します。
     /// </summary>
     [Trait("Category", "Unit")]
