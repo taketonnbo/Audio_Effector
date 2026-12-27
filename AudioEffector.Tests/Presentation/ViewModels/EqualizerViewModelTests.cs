@@ -9,6 +9,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Ipc;
 using AudioEffector.Infrastructure.Repository;
@@ -1829,6 +1830,286 @@ public sealed class EqualizerViewModelTests
         sut.Bands[0].Gain = 2.0f;
         Assert.False(sut.HasUnsavedChanges);
         Assert.Equal("Custom Warm", sut.ResolveDisplayPresetName());
+    }
+
+    /// <summary>
+    /// AutoEQ 取込でカスタムプリセットを適用した状態でフォルダスキャン・一覧再読込・自動切替評価を行っても、
+    /// 適用中プリセット・全 10 バンド・プリアンプ値が Flat へ戻らず維持されることを検証します（#1252）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task ImportAutoEqProfileTextAsyncとフォルダスキャン_未再生状態でのスキャンと自動切替評価後_適用プリセットとバンドおよびプリアンプがFlatへ戻らないこと()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var inMemorySettingsRepo = new Mock<ISettingsRepository>();
+        inMemorySettingsRepo
+            .Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        inMemorySettingsRepo
+            .Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? previous);
+                string? next = updater(previous);
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return !string.Equals(previous, next, StringComparison.Ordinal);
+            });
+
+        var equalizerAppService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            inMemorySettingsRepo.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var metadataExtractorMock = new Mock<IMetadataExtractor>();
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(true);
+        fileSystemMock.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+        fileSystemMock.Setup(f => f.GetFileLength(It.IsAny<string>())).Returns(4096L);
+        fileSystemMock.Setup(f => f.TryGetFileMetadata(It.IsAny<string>())).Returns((DateTime.UtcNow, (long?)4096L));
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TagName>());
+
+        var libraryAppService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            metadataExtractorMock.Object,
+            _eventBus,
+            fileSystemService: fileSystemMock.Object);
+        using var autoSwitchService = new EqualizerAutoSwitchService(
+            equalizerAppService,
+            _settingsServiceMock.Object,
+            tagRepoMock.Object,
+            deviceMonitor: null,
+            audioService: _legacyAudioServiceMock.Object,
+            eventBus: _eventBus);
+
+        using var sut = new EqualizerViewModel(
+            equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            autoSwitchService: autoSwitchService,
+            libraryService: libraryAppService,
+            uiSettingsService: uiSettingsMock.Object);
+        await sut.InitializationTask;
+
+        string samplePath = @"C:\Music\ScanTest\01_Track.wav";
+        using var libraryVm = new LibraryViewModel(
+            libraryAppService,
+            _legacyAudioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: path => new Track(
+                TrackId.New(),
+                path,
+                title: "Scan Track",
+                artist: "Test Artist",
+                album: "Test Album",
+                duration: TimeSpan.FromSeconds(30)),
+            fileEnumerator: _ => [samplePath],
+            fileSystemService: fileSystemMock.Object,
+            uiSettingsService: uiSettingsMock.Object,
+            audioApplicationService: _audioAppService);
+        using var folderVm = new FolderViewModel(
+            _settingsServiceMock.Object,
+            libraryVm,
+            fileSystemService: fileSystemMock.Object);
+
+        string autoEqText = """
+            Preamp: -2.0 dB
+            Filter 1: ON PK Fc 62.5 Hz Gain 3.0 dB Q 1.41
+            Filter 2: ON PK Fc 1000 Hz Gain -1.5 dB Q 1.41
+            """;
+
+        // Act 1: AutoEQ プリセットを取り込んで適用
+        Result<AutoEqParseResult> importResult = await sut.ImportAutoEqProfileTextAsync(autoEqText, "ST_AutoEQ_Test");
+        Assert.True(importResult.IsSuccess);
+        float[] gainsBeforeScan = sut.Bands.Select(b => b.Gain).ToArray();
+        float preampBeforeScan = sut.PreampDb;
+
+        // Act 2: フォルダスキャンを実行（未再生・停止状態）
+        LibrarySyncResult syncResult = await libraryVm.LoadLibraryAsync(@"C:\Music\ScanTest");
+
+        // Act 3: ワークスペースリフレッシュ相当のプリセット一覧再読込および自動切替再評価（OFF / ON ルールなし）
+        await sut.ReloadPresetsPreservingStateAsync();
+        await autoSwitchService.EvaluateAndApplyAsync();
+        sut.IsAutoSwitchEnabled = true;
+        await autoSwitchService.EvaluateAndApplyAsync();
+
+        // Assert: スキャン・リフレッシュ・自動切替評価の前後で ST_AutoEQ_Test と全バンド・プリアンプが維持されること
+        Assert.Equal(1, syncResult.TotalTrackCount);
+        Assert.NotNull(sut.SelectedPreset);
+        Assert.Equal("ST_AutoEQ_Test", sut.SelectedPreset.Name);
+        Assert.Equal("ST_AutoEQ_Test", sut.ResolveDisplayPresetName());
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal(gainsBeforeScan, sut.Bands.Select(b => b.Gain).ToArray());
+        Assert.Equal(preampBeforeScan, sut.PreampDb, 3);
+        Assert.Equal(-2.0f, sut.PreampDb, 3);
+        Assert.Equal("ST_AutoEQ_Test", _persistedSettings.Equalizer.LastUsedEffectPreset);
+    }
+
+    /// <summary>
+    /// Auto Gain 有効状態で明示 Preamp 指定付きの AutoEQ を取り込んだ際、自己イベント競合で
+    /// Auto Gain 算出値へ上書きされず指定 PreampDb が DSP および設定へ維持されることを検証します（#1252）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task ImportAutoEqProfileTextAsync_AutoGain有効時でも指定PreampDbが自己イベント競合で上書きされないこと()
+    {
+        // Arrange
+        var recordedPreampCalls = new List<float>();
+        _audioEngineMock
+            .Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Callback<float, CancellationToken>((db, _) => recordedPreampCalls.Add(db))
+            .Returns(Task.CompletedTask);
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        Assert.True(sut.IsAutoGainEnabled);
+        recordedPreampCalls.Clear();
+
+        string autoEqText = """
+            Preamp: -2.0 dB
+            Filter 1: ON PK Fc 62.5 Hz Gain 5.0 dB Q 1.41
+            """;
+
+        // Act
+        Result<AutoEqParseResult> importResult = await sut.ImportAutoEqProfileTextAsync(autoEqText, "ST_AutoEQ_Preamp");
+
+        // Assert: AutoGain の -5.0 dB ではなく AutoEQ 指定の -2.0 dB のみが適用・永続化されること
+        Assert.True(importResult.IsSuccess);
+        Assert.Equal("ST_AutoEQ_Preamp", sut.SelectedPreset?.Name);
+        Assert.Equal(-2.0f, sut.PreampDb, 3);
+        Assert.Equal(-2.0f, _persistedSettings.Equalizer.PreampGain.Value, 3);
+        Assert.Single(recordedPreampCalls);
+        Assert.Equal(-2.0f, recordedPreampCalls[0], 3);
+    }
+
+    /// <summary>
+    /// LoadPresetsAsync が大文字小文字差異を含む LastUsedEffectPreset を復元でき、
+    /// 再読込途中でバインディング経由の Flat 書き戻しが発生しても不要な Flat 適用や設定上書きを抑止することを検証します（#1252）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task LoadPresetsAsync_大文字小文字差異のあるLastUsedEffectPresetを復元し再読込中のFlat書き戻しを抑止すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"ae_eq_load_case_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            var appliedGainSnapshots = new List<float[]>();
+            _audioEngineMock
+                .Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+                .Callback<float[], CancellationToken>((gains, _) => appliedGainSnapshots.Add((float[])gains.Clone()))
+                .Returns(Task.CompletedTask);
+
+            var persistedPresetHistory = new List<string?>();
+            _settingsServiceMock
+                .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) =>
+                {
+                    _persistedSettings = update(_persistedSettings);
+                    persistedPresetHistory.Add(_persistedSettings.Equalizer.LastUsedEffectPreset);
+                })
+                .Returns(Task.CompletedTask);
+
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                _settingsRepoMock.Object,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider);
+
+            float[] expectedGains = [0.5f, 3.0f, 0.6f, 0.1f, -0.2f, -1.5f, -0.3f, 0f, 0f, 0f];
+            var customPreset = EqualizerPreset.Create10Band("ST_AutoEQ_Test", expectedGains, isCustom: true);
+            await eqService.SaveCustomPresetAsync(customPreset);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+
+            // 初期化完了後に別プリセットを選択したうえで、小文字表記の LastUsedEffectPreset を再設定する
+            sut.SelectedPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            await Task.Delay(30);
+            _persistedSettings = _persistedSettings.WithEqualizer(eq => eq.WithLastUsedEffectPreset("st_autoeq_test"));
+            appliedGainSnapshots.Clear();
+            persistedPresetHistory.Clear();
+
+            // 再読込途中の Add で ComboBox バインディングが先頭要素（Flat）へ一時書き戻す挙動を模擬する
+            int midReloadWriteBackCount = 0;
+            void OnPresetsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            {
+                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add
+                    && sut.Presets.Count == 1
+                    && !sut.Presets[0].IsCustom)
+                {
+                    midReloadWriteBackCount++;
+                    sut.SelectedPreset = sut.Presets[0];
+                }
+            }
+
+            sut.Presets.CollectionChanged += OnPresetsChanged;
+            try
+            {
+                // Act
+                await sut.LoadPresetsAsync();
+                await Task.Delay(30);
+            }
+            finally
+            {
+                sut.Presets.CollectionChanged -= OnPresetsChanged;
+            }
+
+            // Assert: 大文字小文字非区別フォールバックで ST_AutoEQ_Test とバンドゲインが復元され、途中 Flat の適用・永続化がないこと
+            Assert.Equal(1, midReloadWriteBackCount);
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.Equal("ST_AutoEQ_Test", sut.SelectedPreset.Name);
+            Assert.Equal("ST_AutoEQ_Test", sut.ResolveDisplayPresetName());
+            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            Assert.DoesNotContain(appliedGainSnapshots, gains => gains.All(g => Math.Abs(g) < 0.0001f));
+            Assert.Contains(appliedGainSnapshots, gains => gains.SequenceEqual(expectedGains));
+            Assert.DoesNotContain(persistedPresetHistory, name => string.Equals(name, "Flat", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("ST_AutoEQ_Test", _persistedSettings.Equalizer.LastUsedEffectPreset);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
