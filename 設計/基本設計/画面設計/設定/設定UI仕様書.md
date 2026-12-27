@@ -44,7 +44,7 @@
     - **左ペイン（`CategoryListBox`, 幅 `200px`）**: 6 カテゴリ（`一般` / `外観・背景` / `オーディオデバイス` / `エフェクト・再生` / `ショートカット` / `データ管理・その他`）を縦並び表示。
     - **中央セパレータ（幅 `20px`）**: `1px` 縦線（`BorderBrush`）。
     - **右ペイン（`SettingsContentScrollViewer`, `*`）**: 単一 `ScrollViewer` 内に 6 カテゴリの `StackPanel` を配置し、`SelectedCategory` の `DataTrigger` で選択中カテゴリのみ `Visible`（他は `Collapsed`）とする。カテゴリ切替時はスクロール位置を先頭へリセットする。
-  - **Row 2（フッター：`Auto`）**: 右寄せで `閉じる` ボタン（`100×30px`）のみを配置（保存・キャンセルボタンは設けず各項目の変更で即時反映）。
+  - **Row 2（フッター：`Auto`）**: 左側に統計リセット結果用の固定高さフィードバック領域（`ResetListeningStatsStatusBorder`, 高さ `30px`, 初期 `Visibility="Hidden"` でレイアウトシフト防止、成功／エラー状態を表示）、右側に `閉じる` ボタン（`CloseButton`, `100×30px`）を配置（保存・キャンセルボタンは設けず各項目の変更で即時反映）。
 - **専用モーダル（`DataMigrationDialog`）**: 固定幅 `540px`・高さ自動（`SizeToContent="Height"`, `ResizeMode="NoResize"`, `CenterOwner`）。見出し、変更前／変更後パスカード、変更先既存データ上書き警告バナー（条件表示）、注記、および右寄せ 4 ボタン（`コピーして切り替え` / `移動して切り替え` / `移行せず切り替え` / `キャンセル`）の 5 行構成。
 
 ## 4. 適用するデザインシステム要素
@@ -55,7 +55,7 @@
   - `WindowBackgroundBrush`（ダイアログ背景・背景プレビューのテーマ連動オーバーレイ）
   - `PanelBackgroundBrush`（背景プレビュー枠下地）、`ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（入力欄・オフセット表示枠・区切り線・警告枠）
   - `NeonCyanBrush`（全体見出し・選択中カテゴリ文字・シャッフル現在値・LRC デフォルトオフセット値・`DataMigrationDialog` 見出しおよび警告枠）
-  - `TextForegroundBrush`（カテゴリ／節見出し・設定ラベル・チェックボックス）、`SecondaryTextForegroundBrush`（項目サブタイトル・補足注記）、`MutedTextForegroundBrush`（出力モード注意事項）、`WarningBrush`（グローバルショートカット登録警告）
+  - `TextForegroundBrush`（カテゴリ／節見出し・設定ラベル・チェックボックス・フッターフィードバック本文）、`SecondaryTextForegroundBrush`（項目サブタイトル・補足注記）、`MutedTextForegroundBrush`（出力モード注意事項）、`WarningBrush`（グローバルショートカット登録警告）、`SuccessBrush`（統計リセット成功フィードバック枠線・`✓` アイコン）、`DangerBrush`（統計リセット失敗フィードバック枠線・`×` アイコン）
 - **共通コントロールスタイル**: `StandardListBoxItemStyle`（左カテゴリ一覧）, `NeonComboBoxStyle`（全 14 箇所のコンボボックス）, `StandardTextBoxStyle`（カスタム画像パス・データ保存先パス・ログ保存先パスの読み取り専用表示）, `SecondaryButtonStyle`（再検出・参照・リセット・クリア・フォルダを開く・オフセット微調整・閉じる・移行補助ボタン）, `PrimaryButtonStyle`（`DataMigrationDialog` 既定ボタン）, `DestructiveButtonStyle`（`ResetListeningStatsButton`）。
 
 ## 5. 構成要素と状態表現
@@ -76,6 +76,6 @@
   - 各コンボボックス・チェックボックス・スライダー・ボタン操作は即時反映・保存される（背景スライダーおよびシャッフルスライダーはデバウンス保存＋ダイアログ終了時フラッシュで反映）。
   - 出力デバイス選択変更時は `AppSettings.Playback.OutputDeviceId` / `OutputDeviceName` を即時保存し、`IAudioService.UpdateOutputDevice(...)` へ反映する（再生中／一時停止中の場合は現在の再生位置と再生状態を維持したまま出力デバイスを再初期化する）。`再検出` ボタン（`RefreshOutputDevicesCommand`）押下で接続中デバイス一覧を再取得する。
   - データ保存先変更時、既存データがある場合は `DataMigrationDialog` を表示し（変更先にも既存データがある場合は `DestinationOverwriteWarningBorder` を表示して安全側選択肢を案内）、切替完了後に各画面を再読込＋成功トースト通知を行う。データ保存先変更やログフォルダオープンで例外が発生した場合は、元例外を NLog へ記録したうえで `UserFacingErrorMessageResolver` による日本語エラーメッセージを表示する（生の英語例外文字列は本文へ露出させず、必要時は折りたたみ詳細へ格納）。
-  - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、統計関連画面を空状態へ即時同期＋成功トースト通知を行う。
+  - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、キャンセル時は通知・状態更新を行わない。成功時は統計関連画面を空状態へ即時同期し、フッターの固定高さフィードバック領域（`ResetListeningStatsStatusBorder`）への成功表示＋`IToastService` 成功トースト通知を行う。失敗時はエラーダイアログ・フッターのエラーフィードバック表示＋`IToastService` エラートースト通知を行う。
   - グローバルショートカット設定（`EnableGlobalShortcuts`）の切替および有効状態でのショートカット変更時は `UiSettings` へ即時保存し、`IGlobalHotkeyManager` へ即時反映する（単一キー除外や他アプリ競合がある場合は `GlobalShortcutWarningTextBlock` および有効化時の警告トーストで案内）。`ShortcutInputBox` 入力フォーカス中は自アプリ登録キーとの誤競合を防ぐため一時サスペンドし、フォーカス喪失時に再開する。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。

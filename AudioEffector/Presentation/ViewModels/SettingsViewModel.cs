@@ -88,6 +88,8 @@ public class SettingsViewModel : ViewModelBase
     private AudioOutputDeviceOption? _selectedOutputDevice;
     private bool _isRefreshingOutputDevices;
     private string _globalShortcutStatusMessage = string.Empty;
+    private string _resetListeningStatsStatusMessage = string.Empty;
+    private bool _isResetListeningStatsStatusError;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -1494,6 +1496,21 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool CanResetListeningStats => _listeningStatsService != null;
 
+    /// <summary>
+    /// 再生履歴・リスニング統計リセット実行結果のダイアログ内フィードバックメッセージを取得します
+    /// </summary>
+    public string ResetListeningStatsStatusMessage => _resetListeningStatsStatusMessage;
+
+    /// <summary>
+    /// 再生履歴・リスニング統計リセット実行結果のフィードバックが表示対象かどうかを取得します
+    /// </summary>
+    public bool HasResetListeningStatsStatusMessage => !string.IsNullOrWhiteSpace(_resetListeningStatsStatusMessage);
+
+    /// <summary>
+    /// 再生履歴・リスニング統計リセット実行結果のフィードバックがエラー状態かどうかを取得します
+    /// </summary>
+    public bool IsResetListeningStatsStatusError => _isResetListeningStatsStatusError;
+
     // --- Tab Background Settings (Issue #130) ---
 
     /// <summary>
@@ -2339,10 +2356,15 @@ public class SettingsViewModel : ViewModelBase
         bool succeeded = _listeningStatsService.ResetAllStats();
         if (!succeeded)
         {
-            _messageNotifier(
-                "再生履歴・リスニング統計データのリセットに失敗しました。ファイルが他のプロセスで使用中でないか確認してください。",
-                "リセットエラー",
-                true);
+            const string errorMessage = "再生履歴・リスニング統計データのリセットに失敗しました。ファイルが他のプロセスで使用中でないか確認してください。";
+            const string errorTitle = "リセットエラー";
+            SetResetListeningStatsStatus(errorMessage, isError: true);
+            if (!_hasCustomMessageNotifier)
+            {
+                _toastService?.ShowError(errorMessage);
+            }
+
+            _messageNotifier(errorMessage, errorTitle, true);
             return;
         }
 
@@ -2350,6 +2372,7 @@ public class SettingsViewModel : ViewModelBase
 
         const string completionMessage = "すべての再生履歴およびリスニング統計データをリセットしました。";
         const string completionTitle = "リセット完了";
+        SetResetListeningStatsStatus(completionMessage, isError: false);
         if (_hasCustomMessageNotifier)
         {
             _messageNotifier(completionMessage, completionTitle, false);
@@ -2357,6 +2380,25 @@ public class SettingsViewModel : ViewModelBase
         else
         {
             _toastService?.ShowSuccess(completionMessage);
+        }
+    }
+
+    private void SetResetListeningStatsStatus(string message, bool isError)
+    {
+        bool messageChanged = _resetListeningStatsStatusMessage != message;
+        bool errorChanged = _isResetListeningStatsStatusError != isError;
+        _resetListeningStatsStatusMessage = message;
+        _isResetListeningStatsStatusError = isError;
+
+        if (messageChanged)
+        {
+            OnPropertyChanged(nameof(ResetListeningStatsStatusMessage));
+            OnPropertyChanged(nameof(HasResetListeningStatsStatusMessage));
+        }
+
+        if (errorChanged)
+        {
+            OnPropertyChanged(nameof(IsResetListeningStatsStatusError));
         }
     }
 

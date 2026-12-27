@@ -1615,6 +1615,92 @@ public class SettingsViewModelTests
         var toast = Assert.Single(toastService.Calls);
         Assert.Equal(ToastType.Success, toast.Type);
         Assert.Contains("リセットしました", toast.Message);
+        Assert.True(sut.HasResetListeningStatsStatusMessage);
+        Assert.False(sut.IsResetListeningStatsStatusError);
+        Assert.Contains("リセットしました", sut.ResetListeningStatsStatusMessage);
+    }
+
+    /// <summary>
+    /// 統計リセット確認でキャンセルした場合（既定通知経路時）、IToastService もダイアログ内ステータスも更新されないことを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void ResetListeningStatsCommand_キャンセルかつ既定通知経路時_トーストもダイアログ内フィードバックも表示されないこと()
+    {
+        // Arrange
+        var statsRepo = new InMemoryListeningStatsRepository();
+        var track = new Track
+        {
+            FilePath = @"C:\Music\reset_cancel_toast.flac",
+            Title = "Reset Cancel Target",
+            Artist = "Artist",
+            Album = "Album",
+            Duration = TimeSpan.FromMinutes(3),
+        };
+        using var statsService = new ListeningStatsApplicationService(statsRepo, _audioServiceMock.Object);
+        statsService.RecordPlaybackCompleted(track);
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        using var toastService = new FakeToastService();
+        int resetEventCount = 0;
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            listeningStatsService: statsService,
+            dialogService: dialogService,
+            toastService: toastService);
+        sut.ListeningStatsReset += () => resetEventCount++;
+
+        // Act
+        sut.ResetListeningStatsCommand.Execute(null);
+
+        // Assert
+        Assert.Single(statsRepo.CurrentSnapshot.TrackStats);
+        Assert.Equal(0, resetEventCount);
+        Assert.Empty(toastService.Calls);
+        Assert.False(sut.HasResetListeningStatsStatusMessage);
+        Assert.False(sut.IsResetListeningStatsStatusError);
+        Assert.Equal(string.Empty, sut.ResetListeningStatsStatusMessage);
+    }
+
+    /// <summary>
+    /// 統計リセット失敗時（既定通知経路時）に、エラートースト・エラーダイアログ・ダイアログ内エラーフィードバックが通知され、
+    /// ListeningStatsReset イベントが発火しないことを検証します。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public void ResetListeningStatsCommand_失敗かつ既定通知経路時_エラートーストとダイアログ内エラーフィードバックが通知されること()
+    {
+        // Arrange
+        var failingRepoMock = new Mock<IListeningStatsRepository>();
+        failingRepoMock.Setup(r => r.ClearAllAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("Disk full"));
+        using var statsService = new ListeningStatsApplicationService(failingRepoMock.Object, _audioServiceMock.Object);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var toastService = new FakeToastService();
+        int resetEventCount = 0;
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            listeningStatsService: statsService,
+            dialogService: dialogService,
+            toastService: toastService);
+        sut.ListeningStatsReset += () => resetEventCount++;
+
+        // Act
+        sut.ResetListeningStatsCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(0, resetEventCount);
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Error, toast.Type);
+        Assert.Contains("リセットに失敗しました", toast.Message);
+        Assert.Equal(2, dialogService.Calls.Count);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), dialogService.Calls[0].MethodName);
+        Assert.Equal(nameof(IDialogService.ShowMessage), dialogService.Calls[1].MethodName);
+        Assert.Equal("リセットエラー", dialogService.Calls[1].Title);
+        Assert.Equal(DialogIcon.Error, dialogService.Calls[1].Icon);
+        Assert.True(sut.HasResetListeningStatsStatusMessage);
+        Assert.True(sut.IsResetListeningStatsStatusError);
+        Assert.Contains("リセットに失敗しました", sut.ResetListeningStatsStatusMessage);
     }
 
     /// <summary>
