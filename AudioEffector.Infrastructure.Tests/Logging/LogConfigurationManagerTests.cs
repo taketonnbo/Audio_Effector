@@ -333,7 +333,8 @@ public sealed class LogConfigurationManagerTests : IDisposable
     }
 
     /// <summary>
-    /// 製品同梱の AudioEffector/NLog.config が UTF-8・KeepFileOpen=false・日次日付付きアーカイブ設定を備えていることを検証します（#1253）。
+    /// 製品同梱の AudioEffector/nlog.config が UTF-8・KeepFileOpen=false・日次日付付きアーカイブ設定を備え、
+    /// NLog の XmlLoggingConfiguration としてエラーなく読み込めることを検証します（#1253）。
     /// </summary>
     [Fact]
     public void NLogConfig_製品設定ファイル_日付付きローテーションと非ロック設定が構成されていること()
@@ -343,7 +344,7 @@ public sealed class LogConfigurationManagerTests : IDisposable
         string? nlogConfigPath = null;
         while (!string.IsNullOrWhiteSpace(dir))
         {
-            string candidate = Path.Combine(dir, "AudioEffector", "NLog.config");
+            string candidate = Path.Combine(dir, "AudioEffector", "nlog.config");
             if (File.Exists(candidate))
             {
                 nlogConfigPath = candidate;
@@ -361,6 +362,10 @@ public sealed class LogConfigurationManagerTests : IDisposable
             .Descendants()
             .FirstOrDefault(e => e.Name.LocalName == "target" && string.Equals((string?)e.Attribute("name"), "logfile", StringComparison.Ordinal));
 
+        using var logFactory = new LogFactory();
+        var loadedConfig = new XmlLoggingConfiguration(nlogConfigPath!, logFactory);
+        var loadedFileTarget = loadedConfig.FindTargetByName<FileTarget>("logfile");
+
         // Assert
         Assert.NotNull(fileTarget);
         Assert.Equal("logs/app.log", (string?)fileTarget!.Attribute("fileName"));
@@ -369,6 +374,13 @@ public sealed class LogConfigurationManagerTests : IDisposable
         Assert.Equal("Day", (string?)fileTarget.Attribute("archiveEvery"));
         Assert.Equal("_{1:yyyyMMdd}_{0:00}", (string?)fileTarget.Attribute("archiveSuffixFormat"));
         Assert.True(int.TryParse((string?)fileTarget.Attribute("maxArchiveFiles"), out int maxArchives) && maxArchives >= 14);
+
+        Assert.NotNull(loadedFileTarget);
+        Assert.Equal(FileArchivePeriod.Day, loadedFileTarget!.ArchiveEvery);
+        Assert.Equal("_{1:yyyyMMdd}_{0:00}", loadedFileTarget.ArchiveSuffixFormat);
+        Assert.False(loadedFileTarget.KeepFileOpen);
+        Assert.Equal(Encoding.UTF8, loadedFileTarget.Encoding);
+        Assert.True(loadedFileTarget.MaxArchiveFiles >= 14);
     }
 
     public void Dispose()
