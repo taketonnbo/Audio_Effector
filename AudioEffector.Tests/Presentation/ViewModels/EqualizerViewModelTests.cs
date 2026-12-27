@@ -493,6 +493,101 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
+    /// カスタムプリセットを作成・選択・削除した直後に SelectedPreset が null にならず
+    /// Presets コレクション内の組み込み Flat インスタンスが選択され、組み込み削除ガードが有効に働くことを検証します（#1256）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task カスタムプリセット作成選択削除直後_SelectedPresetがnullにならずPresets内Flatインスタンスへ遷移し削除ガードが維持されること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+            .Returns(Task.CompletedTask);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var eqService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+
+        using var sut = new EqualizerViewModel(
+            eqService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        await sut.InitializationTask;
+
+        // Act 1: 新規作成・選択
+        sut.Bands[0].Gain = 4.0f;
+        sut.Bands[3].Gain = -2.0f;
+        await sut.SaveAsNewPresetAsync("ST_EQ_002_Custom");
+        await Task.Delay(30);
+        Assert.Equal("ST_EQ_002_Custom", sut.SelectedPreset?.Name);
+        Assert.True(sut.CanDeleteSelectedPreset);
+        Assert.True(sut.DeletePresetCommand.CanExecute(null));
+
+        // 削除時の SelectedPreset 遷移履歴とコレクション順序を記録
+        var selectionChanges = new List<EqualizerPreset?>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(EqualizerViewModel.SelectedPreset))
+            {
+                selectionChanges.Add(sut.SelectedPreset);
+            }
+        };
+
+        // Act 2: リネームして削除（ST-EQ-002 フルフロー）
+        await sut.RenameSelectedPresetAsync("ST_EQ_002_Renamed");
+        Assert.Equal("ST_EQ_002_Renamed", sut.SelectedPreset?.Name);
+
+        selectionChanges.Clear();
+        await sut.DeleteSelectedPresetAsync();
+
+        // Assert: 一度も null を経由せず Presets 内 Flat インスタンスが選択され、組み込み削除ガードが効くこと
+        EqualizerPreset flatInPresets = Assert.Single(sut.Presets, p => !p.IsCustom && p.Name == "Flat");
+        Assert.DoesNotContain(sut.Presets, p => p.Name == "ST_EQ_002_Renamed");
+        Assert.DoesNotContain(sut.Presets, p => p.Name == "ST_EQ_002_Custom");
+        Assert.DoesNotContain(null, selectionChanges);
+        Assert.Same(flatInPresets, sut.SelectedPreset);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.CanDeleteSelectedPreset);
+        Assert.False(sut.DeletePresetCommand.CanExecute(null));
+        Assert.Equal("デフォルトプリセットは削除できません", sut.DeletePresetToolTip);
+        Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+        Assert.Equal(0.0f, sut.PreampDb, 3);
+    }
+
+    /// <summary>
     /// Auto Gain 有効時にバンドゲインをブーストすると PreampDb が自動で減衰され、設定へ永続化されることを検証します。
     /// </summary>
     [Trait("Category", "Unit")]

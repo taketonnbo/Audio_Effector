@@ -49,7 +49,7 @@ public sealed class StatusBarViewModelTests
 
         public MainViewModel MainViewModel { get; }
 
-        public MainViewModelTestScope(AppSettings? initialSettings = null)
+        public MainViewModelTestScope(AppSettings? initialSettings = null, AudioEffector.Presentation.Services.IDialogService? dialogService = null)
         {
             _previousProvider = App.ServiceProvider;
             var settings = initialSettings ?? new AppSettings();
@@ -81,9 +81,37 @@ public sealed class StatusBarViewModelTests
                 eventBus);
             var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
 
+            var storedSettingsValues = new Dictionary<string, string>(StringComparer.Ordinal);
             var settingsRepoMock = new Mock<ISettingsRepository>();
             settingsRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new Dictionary<string, string>());
+                .ReturnsAsync(() => new Dictionary<string, string>(storedSettingsValues, StringComparer.Ordinal));
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                    storedSettingsValues.TryGetValue(key, out string? value) ? value : defaultValue);
+            settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback((string key, string value, CancellationToken _) => storedSettingsValues[key] = value)
+                .Returns(Task.CompletedTask);
+            settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+                {
+                    storedSettingsValues.TryGetValue(key, out string? current);
+                    string? next = updater(current);
+                    if (string.Equals(current, next, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    if (next == null)
+                    {
+                        storedSettingsValues.Remove(key);
+                    }
+                    else
+                    {
+                        storedSettingsValues[key] = next;
+                    }
+
+                    return true;
+                });
 
             var audioEngineMock = new Mock<IAudioEngine>();
 
@@ -104,6 +132,11 @@ public sealed class StatusBarViewModelTests
             services.AddSingleton<EqualizerApplicationService>();
             services.AddSingleton<ListeningStatsApplicationService>();
             services.AddSingleton<PlayerControlViewModel>();
+            if (dialogService != null)
+            {
+                services.AddSingleton(dialogService);
+            }
+
             services.AddSingleton<EqualizerViewModel>();
 
             _provider = services.BuildServiceProvider();
@@ -489,5 +522,53 @@ public sealed class StatusBarViewModelTests
         {
             sut.NavigateToDeviceSyncCommand.CanExecuteChanged -= handler;
         }
+    }
+
+    /// <summary>
+    /// カスタムプリセット作成・選択後に削除を実行した直後、StatusBarViewModel・BreadcrumbBarViewModel・EqualizerViewModel.SelectedPreset の
+    /// 3 箇所がすべて Flat 表示で一致し、削除ボタン無効化が成立することを検証します（#1256）
+    /// </summary>
+    [Fact]
+    public async Task EqualizerStatus_カスタムプリセット削除直後_ステータスバーとパンくずとSelectedPresetがFlatで一致すること()
+    {
+        // Arrange
+        var dialogServiceMock = new Mock<AudioEffector.Presentation.Services.IDialogService>();
+        dialogServiceMock.Setup(d => d.ShowConfirmation(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<AudioEffector.Presentation.Services.DialogIcon>(),
+                It.IsAny<AudioEffector.Presentation.Services.DialogButtons>(),
+                It.IsAny<bool>()))
+            .Returns(true);
+
+        using var scope = new MainViewModelTestScope(dialogService: dialogServiceMock.Object);
+        var sut = scope.MainViewModel.StatusBar;
+        var eq = scope.MainViewModel.Equalizer!;
+        var breadcrumb = scope.MainViewModel.BreadcrumbBar;
+        await eq.InitializationTask;
+        scope.MainViewModel.CurrentViewType = ViewType.Equalizer;
+        eq.IsEqualizerEnabled = true;
+
+        // Act 1: カスタムプリセット作成・選択
+        eq.Bands[0].Gain = 4.0f;
+        await eq.SaveAsNewPresetAsync("ST_EQ_002_StatusBar");
+        await Task.Delay(30);
+        Assert.Equal("EQ: ST_EQ_002_StatusBar", sut.EqualizerStatusText);
+        Assert.Equal("ST_EQ_002_StatusBar", breadcrumb.Items[^1].Label);
+        Assert.True(eq.CanDeleteSelectedPreset);
+
+        // Act 2: 削除実行
+        await eq.DeleteSelectedPresetAsync();
+
+        // Assert: 3 箇所すべて Flat で一致し、SelectedPreset が Presets 内 Flat インスタンスであること
+        EqualizerPreset flatInPresets = Assert.Single(eq.Presets, p => !p.IsCustom && p.Name == "Flat");
+        Assert.Same(flatInPresets, eq.SelectedPreset);
+        Assert.Equal("EQ: Flat", sut.EqualizerStatusText);
+        Assert.Contains("Flat", sut.EqualizerStatusToolTip, StringComparison.Ordinal);
+        Assert.Contains("Flat", eq.HeaderStatusToolTip, StringComparison.Ordinal);
+        Assert.Equal("Flat", breadcrumb.Items[^1].Label);
+        Assert.False(eq.CanDeleteSelectedPreset);
+        Assert.All(eq.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+        Assert.Equal(0.0f, eq.PreampDb, 3);
     }
 }
