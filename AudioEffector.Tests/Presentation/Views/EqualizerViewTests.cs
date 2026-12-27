@@ -886,4 +886,199 @@ public sealed class EqualizerViewTests
             }
         });
     }
+
+    /// <summary>
+    /// ダーク／ライト両テーマでバンドゲイン・プリアンプ手動変更時に下部プリセット ComboBox の Custom 表示オーバーレイが即時同期し、
+    /// 適用中カスタムプリセット削除時に ComboBox が空欄にならず Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ遷移することを検証します（#1254）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public Task EqualizerView_バンドとプリアンプ手動変更およびカスタム削除時_ComboBoxオーバーレイとFlat遷移が同期すること(string themePath)
+    {
+        return WpfStaTestHelper.RunInStaThreadAsync(async () =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var scrollBarDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml");
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+            audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetEqualizerLimiterEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            audioEngineMock.Setup(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+
+            var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                    storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+            settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+                .Returns(Task.CompletedTask);
+            settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+                {
+                    storedValues.TryGetValue(key, out string? current);
+                    string? next = updater(current);
+                    if (string.Equals(current, next, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    if (next == null)
+                    {
+                        storedValues.Remove(key);
+                    }
+                    else
+                    {
+                        storedValues[key] = next;
+                    }
+
+                    return true;
+                });
+
+            var persistedSettings = AppSettings.Default
+                .WithPlayback(p => p.WithVolume(0.5f))
+                .WithEqualizer(eq => eq.WithEnableAutoGain(false));
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistedSettings);
+            settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+                .Returns(Task.CompletedTask);
+
+            var legacyAudioMock = new Mock<IAudioService>();
+            var eventBus = new InMemoryEventBus();
+            var trackRepoMock = new Mock<ITrackRepository>();
+            var dialogServiceMock = new Mock<AudioEffector.Presentation.Services.IDialogService>();
+            dialogServiceMock.Setup(d => d.ShowConfirmation(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<AudioEffector.Presentation.Services.DialogIcon>(),
+                    It.IsAny<AudioEffector.Presentation.Services.DialogButtons>(),
+                    It.IsAny<bool>()))
+                .Returns(true);
+
+            var eqAppService = new EqualizerApplicationService(
+                audioEngineMock.Object,
+                settingsRepoMock.Object,
+                eventBus,
+                legacyAudioMock.Object);
+            var audioAppService = new AudioApplicationService(
+                audioEngineMock.Object,
+                trackRepoMock.Object,
+                eventBus,
+                playbackOrderStrategy: null,
+                legacyAudioService: legacyAudioMock.Object);
+
+            using var vm = new EqualizerViewModel(
+                eqAppService,
+                audioAppService,
+                eventBus,
+                settingsMock.Object,
+                legacyAudioMock.Object,
+                dialogService: dialogServiceMock.Object);
+            await vm.InitializationTask;
+
+            Window? hostWindow = null;
+            try
+            {
+                var sut = new EqualizerView { DataContext = vm };
+                sut.Resources.MergedDictionaries.Add(themeDict);
+                sut.Resources.MergedDictionaries.Add(commonStylesDict);
+                sut.Resources.MergedDictionaries.Add(scrollBarDict);
+
+                hostWindow = new Window
+                {
+                    Width = 950,
+                    Height = 700,
+                    ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    Content = sut
+                };
+
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var comboBox = Assert.IsType<ComboBox>(sut.FindName("PresetComboBox"));
+                var customOverlay = Assert.IsType<Border>(sut.FindName("PresetCustomDisplayOverlay"));
+                var customOverlayText = Assert.IsType<TextBlock>(sut.FindName("PresetCustomDisplayText"));
+
+                // Assert 1: 初期 Flat 状態ではオーバーレイ非表示・ComboBox は Flat 選択
+                Assert.Equal("Flat", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                Assert.Equal(Visibility.Collapsed, customOverlay.Visibility);
+
+                // Act 2: バンド手動変更 -> オーバーレイ表示で "Custom" 表示
+                vm.Bands[0].Gain = 4.0f;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.Equal(Visibility.Visible, customOverlay.Visibility);
+                Assert.Equal("Custom", customOverlayText.Text);
+
+                // Act 3: 同じ Flat プリセットを再選択 -> オーバーレイ非表示・Flat 復帰
+                var flatPreset = vm.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+                vm.SelectPresetCommand.Execute(flatPreset);
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.Equal(Visibility.Collapsed, customOverlay.Visibility);
+                Assert.Equal("Flat", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                Assert.Equal(0.0f, vm.Bands[0].Gain, 3);
+
+                // Act 4: プリアンプ手動変更 -> オーバーレイ表示で "Custom" 表示
+                vm.PreampDb = -3.0f;
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.Equal(Visibility.Visible, customOverlay.Visibility);
+                Assert.Equal("Custom", customOverlayText.Text);
+
+                // Act 5: カスタムプリセット保存・適用 -> オーバーレイ非表示・ComboBox にカスタム名選択
+                vm.Bands[1].Gain = 3.5f;
+                await vm.SaveAsNewPresetAsync("ST_Custom_Sync");
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.Equal("ST_Custom_Sync", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                Assert.Equal(Visibility.Collapsed, customOverlay.Visibility);
+
+                // Act 6: 適用中カスタムプリセットを削除 -> ComboBox が空欄にならず即座に Flat へ遷移
+                var selectedItemHistory = new List<object?>();
+                comboBox.SelectionChanged += (_, _) => selectedItemHistory.Add(comboBox.SelectedItem);
+
+                await vm.DeleteSelectedPresetAsync();
+                await Task.Delay(30);
+                WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                Assert.DoesNotContain(null, selectedItemHistory);
+                Assert.NotNull(comboBox.SelectedItem);
+                Assert.Equal("Flat", (comboBox.SelectedItem as EqualizerPreset)?.Name);
+                Assert.Equal(Visibility.Collapsed, customOverlay.Visibility);
+                Assert.All(vm.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+                Assert.Equal(0.0f, vm.PreampDb, 3);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
+    }
 }

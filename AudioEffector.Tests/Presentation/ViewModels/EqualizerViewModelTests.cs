@@ -1495,15 +1495,15 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
-    /// DeleteSelectedPresetAsync で選択中カスタムプリセットを削除した際、Flat へ強制切替して現在設定を破壊せず、
-    /// バンドゲインと DSP 適用状態を維持したまま SelectedPreset が null になることを検証します（CN-EQ-INV-005）。
+    /// DeleteSelectedPresetAsync で選択中カスタムプリセットを削除した際、組み込み Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ遷移し、
+    /// 削除対象プリセットが一覧から除外され、カスタム操作ボタンが無効化されることを検証します（#1254）。
     /// </summary>
     [Trait("Category", "Integration")]
     [Fact]
-    public async Task DeleteSelectedPresetAsync_選択中カスタムプリセット削除時_Flatへ切替えず現在のバンドゲインとDSP状態を維持すること()
+    public async Task DeleteSelectedPresetAsync_選択中カスタムプリセット削除時_組み込みFlatへ遷移し全バンドとプリアンプが0dBへリセットされること()
     {
         // Arrange
-        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqDelPreserve_{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqDelFlat_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
@@ -1546,7 +1546,7 @@ public sealed class EqualizerViewModelTests
                 await gainAppliedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
             }
 
-            float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
+            sut.PreampDb = -3.0f;
             _audioEngineMock.Invocations.Clear();
 
             // Act
@@ -1554,14 +1554,23 @@ public sealed class EqualizerViewModelTests
 
             // Assert
             Assert.DoesNotContain(sut.Presets, p => p.Name == "KeepMyGains");
-            Assert.Null(sut.SelectedPreset);
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.False(sut.SelectedPreset.IsCustom);
+            Assert.Equal("Flat", sut.SelectedPreset.Name);
+            Assert.False(sut.IsCustom);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("Flat", sut.DisplayPresetName);
+            Assert.False(sut.ShowCustomPresetDisplay);
             Assert.False(sut.CanDeleteSelectedPreset);
             Assert.False(sut.CanOverwriteSelectedPreset);
             Assert.False(sut.CanRenameSelectedPreset);
-            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+            Assert.Equal(0.0f, sut.PreampDb, 3);
             _audioEngineMock.Verify(
-                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
-                Times.Never);
+                e => e.SetEqualizerAllGainsAsync(
+                    It.Is<float[]>(g => g.Length == 10 && g.All(v => Math.Abs(v) < 0.0001f)),
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
         }
         finally
         {
@@ -1671,19 +1680,28 @@ public sealed class EqualizerViewModelTests
             Assert.Single(sut.Presets, p => p.Name == "Club Night");
             Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Custom");
 
-            // Act 3: UI から DELETE 実行 → 現在の有効ゲインを維持しつつ、Presets から完全除去され自動切替ステータスが即時更新されること
-            float[] gainsBeforeDelete = sut.Bands.Select(b => b.Gain).ToArray();
+            // Act 3: UI から DELETE 実行 → 一致ルールなし時は Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ遷移し、
+            // Presets から完全除去され自動切替ステータスが即時更新されること
             _audioEngineMock.Invocations.Clear();
             await sut.DeleteSelectedPresetAsync();
 
-            Assert.Null(sut.SelectedPreset);
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.False(sut.SelectedPreset.IsCustom);
+            Assert.Equal("Flat", sut.SelectedPreset.Name);
+            Assert.False(sut.IsCustom);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("Flat", sut.DisplayPresetName);
+            Assert.False(sut.ShowCustomPresetDisplay);
             Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Night");
-            Assert.Equal(gainsBeforeDelete, sut.Bands.Select(b => b.Gain).ToArray());
+            Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+            Assert.Equal(0.0f, sut.PreampDb, 3);
             Assert.Equal("-", sut.AutoSwitchAppliedPreset);
             Assert.Equal("一致ルールなし（手動維持）", sut.AutoSwitchReasonText);
             _audioEngineMock.Verify(
-                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
-                Times.Never);
+                e => e.SetEqualizerAllGainsAsync(
+                    It.Is<float[]>(g => g.Length == 10 && g.All(v => Math.Abs(v) < 0.0001f)),
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
         }
         finally
         {
@@ -1755,12 +1773,19 @@ public sealed class EqualizerViewModelTests
             Assert.Equal("ST_Renamed_EQ", sut.ResolveDisplayPresetName());
             Assert.Contains("ST_Renamed_EQ", sut.HeaderStatusToolTip, StringComparison.Ordinal);
 
-            // Act 5: 削除 -> プリセット未選択の Custom
+            // Act 5: 削除 -> 組み込み Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ遷移
             await sut.DeleteSelectedPresetAsync();
-            Assert.Null(sut.SelectedPreset);
-            Assert.True(sut.HasUnsavedChanges);
-            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
-            Assert.Contains("Custom", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.False(sut.SelectedPreset.IsCustom);
+            Assert.Equal("Flat", sut.SelectedPreset.Name);
+            Assert.False(sut.IsCustom);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("Flat", sut.DisplayPresetName);
+            Assert.False(sut.ShowCustomPresetDisplay);
+            Assert.Equal("Flat", sut.ResolveDisplayPresetName());
+            Assert.Contains("Flat", sut.HeaderStatusToolTip, StringComparison.Ordinal);
+            Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+            Assert.Equal(0.0f, sut.PreampDb, 3);
 
             // Act 6: AutoEQ インポート -> インポートしたカスタムプリセット名表示
             string autoEqText = """
@@ -2110,6 +2135,194 @@ public sealed class EqualizerViewModelTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// Flat 選択状態からバンドゲインまたはプリアンプを手動変更すると未保存 Custom 表示へ同期し、
+    /// 同一プリセットを SelectPresetCommand で再選択した際に保存値（Flat）へ復帰することを検証します（#1254）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task バンドおよびプリアンプ手動変更時_未保存Custom表示になり同一プリセット再選択で保存値へ復帰すること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = false;
+        var flatPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+        sut.SelectedPreset = flatPreset;
+        await Task.Delay(30);
+
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+
+        // Act 1: バンド手動変更 -> Custom 表示
+        sut.Bands[0].Gain = 4.5f;
+
+        // Assert 1
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+        Assert.True(sut.ShowCustomPresetDisplay);
+        Assert.Same(flatPreset, sut.SelectedPreset);
+
+        // Act 2: 同一プリセット Flat を SelectPresetCommand で再選択 -> Flat へ再適用復帰
+        sut.SelectPresetCommand.Execute(flatPreset);
+        await Task.Delay(30);
+
+        // Assert 2
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.Equal(0.0f, sut.Bands[0].Gain, 3);
+
+        // Act 3: プリアンプ手動変更 -> Custom 表示
+        sut.PreampDb = -3.5f;
+
+        // Assert 3
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+        Assert.True(sut.ShowCustomPresetDisplay);
+
+        // Act 4: プリアンプを元の基準値 0.0 dB へ戻す -> Flat へ自動復帰
+        sut.PreampDb = 0.0f;
+
+        // Assert 4
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+    }
+
+    /// <summary>
+    /// 適用中のカスタムプリセット削除時に、組み込み Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ遷移し、
+    /// LastUsedEffectPreset が Flat として永続化されることを検証します（#1254）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task DeleteSelectedPresetAsync_適用中カスタム削除時_Flatへ遷移し全バンドとプリアンプが0dBになること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+            .Returns(Task.CompletedTask);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var eqService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+
+        using var sut = new EqualizerViewModel(
+            eqService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        await sut.InitializationTask;
+
+        var customPreset = EqualizerPreset.Create10Band("DeleteTarget", [4, 2, 0, -2, 3, 1, 0, 2, 4, 5], isCustom: true);
+        await eqService.SaveCustomPresetAsync(customPreset);
+        sut.Presets.Add(customPreset);
+        sut.IsAutoGainEnabled = false;
+        sut.SelectedPreset = customPreset;
+        await Task.Delay(30);
+        sut.PreampDb = -4.5f;
+
+        var selectionTrace = new List<EqualizerPreset?>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(EqualizerViewModel.SelectedPreset))
+            {
+                selectionTrace.Add(sut.SelectedPreset);
+            }
+        };
+
+        // Act
+        await sut.DeleteSelectedPresetAsync();
+
+        // Assert: 削除過程で一度も null にならず Flat へ遷移し、全バンド 0.0 dB / PREAMP 0.0 dB / 設定永続化されること
+        Assert.DoesNotContain(customPreset, sut.Presets);
+        Assert.DoesNotContain(null, selectionTrace);
+        Assert.NotNull(sut.SelectedPreset);
+        Assert.False(sut.SelectedPreset.IsCustom);
+        Assert.Equal("Flat", sut.SelectedPreset.Name);
+        Assert.Same(sut.Presets.First(p => !p.IsCustom && p.Name == "Flat"), sut.SelectedPreset);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+        Assert.False(sut.CanDeleteSelectedPreset);
+        Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+        Assert.Equal(0.0f, sut.PreampDb, 3);
+        Assert.Equal("Flat", _persistedSettings.Equalizer.LastUsedEffectPreset);
+    }
+
+    /// <summary>
+    /// RESET コマンド実行時に、Auto Gain が OFF かつプリアンプが非ゼロの状態からでも
+    /// Flat（全バンド 0.0 dB / PREAMP 0.0 dB）へ確実にリセットされることを検証します（#1254）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task ResetPresetCommand_非ゼロプリアンプとバンド編集状態から_Flatへ遷移し全バンドとプリアンプが0dBになること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+
+        sut.IsAutoGainEnabled = false;
+        sut.Bands[0].Gain = 5.0f;
+        sut.PreampDb = -6.0f;
+        Assert.True(sut.HasUnsavedChanges);
+
+        // Act
+        sut.ResetPresetCommand.Execute(null);
+        await Task.Delay(50);
+
+        // Assert
+        Assert.NotNull(sut.SelectedPreset);
+        Assert.Equal("Flat", sut.SelectedPreset.Name);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+        Assert.Equal(0.0f, sut.PreampDb, 3);
     }
 
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider

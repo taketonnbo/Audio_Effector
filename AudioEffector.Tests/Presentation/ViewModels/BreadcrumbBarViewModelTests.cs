@@ -348,12 +348,21 @@ public sealed class BreadcrumbBarViewModelTests
         // Assert
         Assert.Equal(new[] { "ツール", "イコライザー", "カスタム" }, sut.Items.Select(i => i.Label).ToArray());
 
+        // 未保存編集状態のドロップダウンでは元プリセットが選択ハイライトにならず、再選択できること
+        sut.Items[^1].IsDropDownOpen = true;
+        var unsavedSibling = Assert.Single(sut.Items[^1].SiblingItems);
+        Assert.False(unsavedSibling.IsSelected);
+        unsavedSibling.SelectCommand.Execute(null);
+        Assert.Same(custom, context.LastSelectedEqualizerPreset);
+
         // Act: 未保存編集が解消（保存済み状態へ復帰）
         context.IsEqualizerUnsavedCustom = false;
         context.NotifyStateChanged();
 
         // Assert
         Assert.Equal(new[] { "ツール", "イコライザー", "ST_Custom_EQ" }, sut.Items.Select(i => i.Label).ToArray());
+        sut.Items[^1].IsDropDownOpen = true;
+        Assert.True(Assert.Single(sut.Items[^1].SiblingItems).IsSelected);
     }
 
     /// <summary>
