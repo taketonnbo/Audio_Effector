@@ -676,6 +676,7 @@
                           ItemsSource="{Binding Presets}"
                           SelectedItem="{Binding SelectedPreset}"
                           Style="{DynamicResource NeonComboBoxStyle}"
+                          DropDownOpened="OnPresetComboBoxDropDownOpened"
                           PreviewMouseLeftButtonDown="OnPresetComboBoxPreviewMouseLeftButtonDown"
                           PreviewKeyDown="OnPresetComboBoxPreviewKeyDown"
                           AutomationProperties.Name="プリセット選択">

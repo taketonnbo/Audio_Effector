@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
@@ -35,6 +36,7 @@ public partial class EqualizerView : UserControl
             new PropertyMetadata(230.0));
 
     private EqualizerViewModel? _subscribedViewModel;
+    private UIElement? _attachedPresetPopupChild;
 
     /// <summary>
     /// 10バンド各縦スライダーおよび dB 目盛り／0 dB ガイド線の共通高さを取得または設定します
@@ -71,6 +73,7 @@ public partial class EqualizerView : UserControl
             _subscribedViewModel.IsViewActive = false;
         }
 
+        DetachPresetPopupHandlers();
         DetachViewModel();
     }
 
@@ -241,6 +244,60 @@ public partial class EqualizerView : UserControl
         }
     }
 
+    private void OnPresetComboBoxDropDownOpened(object? sender, EventArgs e)
+    {
+        AttachPresetPopupHandlers();
+    }
+
+    private void AttachPresetPopupHandlers()
+    {
+        if (PresetComboBox.Template?.FindName("PART_Popup", PresetComboBox) is not Popup popup
+            || popup.Child is not UIElement popupChild)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_attachedPresetPopupChild, popupChild))
+        {
+            return;
+        }
+
+        DetachPresetPopupHandlers();
+        _attachedPresetPopupChild = popupChild;
+        _attachedPresetPopupChild.AddHandler(
+            Mouse.PreviewMouseDownEvent,
+            new MouseButtonEventHandler(OnPresetComboBoxPreviewMouseDown),
+            handledEventsToo: false);
+        _attachedPresetPopupChild.AddHandler(
+            UIElement.PreviewKeyDownEvent,
+            new KeyEventHandler(OnPresetComboBoxPreviewKeyDown),
+            handledEventsToo: false);
+    }
+
+    private void DetachPresetPopupHandlers()
+    {
+        if (_attachedPresetPopupChild != null)
+        {
+            _attachedPresetPopupChild.RemoveHandler(
+                Mouse.PreviewMouseDownEvent,
+                new MouseButtonEventHandler(OnPresetComboBoxPreviewMouseDown));
+            _attachedPresetPopupChild.RemoveHandler(
+                UIElement.PreviewKeyDownEvent,
+                new KeyEventHandler(OnPresetComboBoxPreviewKeyDown));
+            _attachedPresetPopupChild = null;
+        }
+    }
+
+    private void OnPresetComboBoxPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        OnPresetComboBoxPreviewMouseLeftButtonDown(sender, e);
+    }
+
     private void OnPresetComboBoxPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is not EqualizerViewModel vm || !vm.HasUnsavedChanges)
@@ -277,17 +334,39 @@ public partial class EqualizerView : UserControl
             return;
         }
 
-        if (PresetComboBox.SelectedItem is EqualizerPreset selectedPreset
-            && EqualityComparer<EqualizerPreset?>.Default.Equals(vm.SelectedPreset, selectedPreset))
+        ComboBoxItem? highlightedItem = ResolveHighlightedPresetComboBoxItem(e.OriginalSource as DependencyObject);
+        if (highlightedItem?.DataContext is EqualizerPreset highlightedPreset
+            && EqualityComparer<EqualizerPreset?>.Default.Equals(vm.SelectedPreset, highlightedPreset))
         {
-            if (vm.SelectPresetCommand.CanExecute(selectedPreset))
+            if (vm.SelectPresetCommand.CanExecute(highlightedPreset))
             {
-                vm.SelectPresetCommand.Execute(selectedPreset);
+                vm.SelectPresetCommand.Execute(highlightedPreset);
             }
 
             PresetComboBox.IsDropDownOpen = false;
             e.Handled = true;
         }
+    }
+
+    private ComboBoxItem? ResolveHighlightedPresetComboBoxItem(DependencyObject? eventSource)
+    {
+        ComboBoxItem? item = FindVisualAncestor<ComboBoxItem>(eventSource)
+            ?? FindVisualAncestor<ComboBoxItem>(Keyboard.FocusedElement as DependencyObject);
+        if (item != null)
+        {
+            return item;
+        }
+
+        for (int i = 0; i < PresetComboBox.Items.Count; i++)
+        {
+            if (PresetComboBox.ItemContainerGenerator.ContainerFromIndex(i) is ComboBoxItem candidate
+                && candidate.IsHighlighted)
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     private static T? FindVisualAncestor<T>(DependencyObject? current)
