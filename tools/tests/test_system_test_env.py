@@ -6,12 +6,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
 import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 _TESTS_DIR = str(Path(__file__).resolve().parent)
 if _TESTS_DIR not in sys.path:
@@ -20,6 +23,11 @@ from _ps_session import PowerShellSession
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+import generate_system_test_fixtures as fixture_gen
+
 ENV_SCRIPT = REPO_ROOT / "tools" / "system_test_env.ps1"
 
 
@@ -688,6 +696,165 @@ class SystemTestEnvTests(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertFalse(res["ok"])
             self.assertEqual(res.get("error_code"), "EXE_NOT_FOUND")
+
+    def test_GenerateFixturesのCleanFixturesで読み取り専用ファイルが存在しても削除再生成できること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            state_root = Path(tmp) / "State"
+            rc_init, res_init, err_init = _run_env_script(
+                "-Action", "GenerateFixtures",
+                "-StateRoot", str(state_root),
+                "-CleanFixtures",
+            )
+            self.assertEqual(rc_init, 0, msg=f"{res_init} {err_init}")
+            fixtures_dir = Path(res_init["fixtures_dir"])
+            ro_file = fixtures_dir / "Album_Alpha" / "readonly_sentinel.txt"
+            ro_file.write_text("readonly", encoding="utf-8")
+            os.chmod(ro_file, stat.S_IREAD)
+            try:
+                # Act
+                rc_clean, res_clean, err_clean = _run_env_script(
+                    "-Action", "GenerateFixtures",
+                    "-StateRoot", str(state_root),
+                    "-CleanFixtures",
+                )
+
+                # Assert
+                self.assertEqual(rc_clean, 0, msg=f"{res_clean} {err_clean}")
+                self.assertTrue(res_clean["ok"])
+                self.assertFalse(ro_file.exists())
+                self.assertTrue((fixtures_dir / "Album_Alpha" / "01_Sine_440Hz.wav").is_file())
+            finally:
+                if ro_file.exists():
+                    os.chmod(ro_file, stat.S_IREAD | stat.S_IWRITE)
+
+    def test_remove_tree_safelyが一時的なPermissionError時にリトライして削除成功すること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "fixtures_retry"
+            target.mkdir()
+            (target / "sample.wav").write_bytes(b"data")
+            real_rmtree = fixture_gen.shutil.rmtree
+            attempts = 0
+
+            def flaky_rmtree(path: Path, **kwargs: Any) -> None:
+                nonlocal attempts
+                attempts += 1
+                if attempts < 3:
+                    raise PermissionError(5, "Access is denied", str(path))
+                real_rmtree(path, **kwargs)
+
+            # Act
+            with mock.patch.object(fixture_gen.shutil, "rmtree", side_effect=flaky_rmtree), \
+                 mock.patch.object(fixture_gen.time, "sleep"):
+                fixture_gen._remove_tree_safely(target, max_attempts=5, retry_delay_sec=0.01)
+
+            # Assert
+            self.assertEqual(attempts, 3)
+            self.assertFalse(target.exists())
+
+    def test_remove_tree_safelyがリトライ上限超過時にPermissionErrorを送出すること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "fixtures_fail"
+            target.mkdir()
+
+            # Act & Assert
+            with mock.patch.object(
+                fixture_gen.shutil,
+                "rmtree",
+                side_effect=PermissionError(5, "Access is denied", str(target)),
+            ), mock.patch.object(fixture_gen.time, "sleep"):
+                with self.assertRaises(PermissionError) as ctx:
+                    fixture_gen._remove_tree_safely(target, max_attempts=3, retry_delay_sec=0.01)
+
+            self.assertIn("3 回試行", str(ctx.exception))
+
+    def test_Teardownで日付跨ぎローテーションやサブフォルダ配下の全NLogログが上書きなく回収集計されること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            app_data = tmp_path / "AppData"
+            state_root = tmp_path / "State"
+            fake_exe_dir = tmp_path / "FakeBuild"
+            fake_exe_dir.mkdir(parents=True)
+            fake_exe = fake_exe_dir / "AudioEffector.exe"
+            fake_exe.write_bytes(b"MZ")
+
+            rc_setup, res_setup, err_setup = _run_env_script(
+                "-Action", "Setup",
+                "-RunId", "20261225_235900",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-ExePath", str(fake_exe),
+                "-SkipProcessCheck",
+                "-SkipLaunch",
+            )
+            self.assertEqual(rc_setup, 0, msg=f"{res_setup} {err_setup}")
+
+            # 日付跨ぎ・サブフォルダ・同名衝突を模擬
+            test_log_dir = Path(res_setup["test_log_dir"])
+            (test_log_dir / "app.log").write_text(
+                "2026-12-26 00:01:00.0000 | INFO | AudioEffector.App | 日付跨ぎ後起動\n",
+                encoding="utf-8",
+            )
+            (test_log_dir / "app.0.log").write_text(
+                "2026-12-25 23:59:30.0000 | WARN | AudioEffector.Library | ローテーション警告\n",
+                encoding="utf-8",
+            )
+            (test_log_dir / "archives").mkdir(parents=True)
+            (test_log_dir / "archives" / "app.2026-12-25.log").write_text(
+                "2026-12-25 23:59:50.0000 | ERROR | AudioEffector.Library | アーカイブエラー\n",
+                encoding="utf-8",
+            )
+            # 既存コピーと衝突する可能性のある名前を事前に配置
+            (test_log_dir / "nlog_collected_1_app.log").write_text(
+                "2026-12-25 23:59:55.0000 | WARN | AudioEffector.PreExisting | 既存衝突回避確認\n",
+                encoding="utf-8",
+            )
+
+            exe_logs = fake_exe_dir / "logs"
+            (exe_logs / "archives").mkdir(parents=True)
+            (exe_logs / "app.log").write_text(
+                "2026-12-26 00:02:00.0000 | WARN | AudioEffector.Exe | exe配下警告\n",
+                encoding="utf-8",
+            )
+            (exe_logs / "app.0.log").write_text(
+                "2026-12-25 23:58:00.0000 | ERROR | AudioEffector.Exe | exeローテーションエラー\n",
+                encoding="utf-8",
+            )
+            (exe_logs / "archives" / "app.log").write_text(
+                "2026-12-25 23:57:00.0000 | WARN | AudioEffector.ExeArchive | exeアーカイブ警告\n",
+                encoding="utf-8",
+            )
+
+            # Act
+            rc_td, res_td, err_td = _run_env_script(
+                "-Action", "Teardown",
+                "-AppDataRoot", str(app_data),
+                "-StateRoot", str(state_root),
+                "-SkipProcessCheck",
+            )
+
+            # Assert: 全 7 ファイル分の ERROR 2 / WARN 4 が上書きなく集計・記録されること
+            self.assertEqual(rc_td, 0, msg=f"{res_td} {err_td}")
+            log_summary = res_td["log_summary"]
+            self.assertEqual(len(log_summary["collected_files"]), 7)
+            self.assertEqual(log_summary["nlog_error_count"], 2)
+            self.assertEqual(log_summary["nlog_warn_count"], 4)
+            self.assertEqual(log_summary["binding_error_count"], 0)
+
+            summary_text = Path(log_summary["errors_summary_file"]).read_text(encoding="utf-8")
+            self.assertIn("## Collected Log Files", summary_text)
+            self.assertIn("archives/app.2026-12-25.log", summary_text)
+            self.assertIn("既存衝突回避確認", summary_text)
+            self.assertIn("ローテーション警告", summary_text)
+            self.assertIn("アーカイブエラー", summary_text)
+            self.assertIn("exe配下警告", summary_text)
+            self.assertIn("exeローテーションエラー", summary_text)
+            self.assertIn("exeアーカイブ警告", summary_text)
+            # Teardown 後に exe 配下の再帰ログがクリアされていること
+            self.assertEqual(list(exe_logs.rglob("*.log")), [])
 
 
 if __name__ == "__main__":
