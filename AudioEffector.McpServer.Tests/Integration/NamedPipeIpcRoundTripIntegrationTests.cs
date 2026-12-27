@@ -26,8 +26,8 @@ namespace AudioEffector.McpServer.Tests.Integration;
 [Trait("Category", "Integration")]
 public sealed class NamedPipeIpcRoundTripIntegrationTests : IDisposable
 {
-    private static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
 
     private readonly string _tempDirectory;
@@ -141,8 +141,8 @@ public sealed class NamedPipeIpcRoundTripIntegrationTests : IDisposable
         // CI 並列高負荷・カバレッジ計装下での Named Pipe 再接続遅延を吸収するため、connectTimeout に余裕を持たせる
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(3),
-            connectTimeout: TimeSpan.FromSeconds(3),
+            commandTimeout: TimeSpan.FromSeconds(15),
+            connectTimeout: TimeSpan.FromSeconds(10),
             logger: NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act

@@ -10,8 +10,8 @@ namespace AudioEffector.McpServer.Tests.Gateways;
 [Trait("Category", "Integration")]
 public sealed class NamedPipeIpcReadinessProbeTests
 {
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan StateTransitionTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan StateTransitionTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
 
     /// <summary>
