@@ -1212,15 +1212,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
 
             EqualizerPreset? nextSelected;
-            lock (_presetsSyncLock)
+            _isReloadingPresets = true;
+            try
             {
-                Presets.Clear();
-                foreach (var p in presets)
+                lock (_presetsSyncLock)
                 {
-                    Presets.Add(p);
-                }
+                    Presets.Clear();
+                    foreach (var p in presets)
+                    {
+                        Presets.Add(p);
+                    }
 
-                nextSelected = Presets.FirstOrDefault(p => p.Name == lastUsedPreset) ?? Presets.FirstOrDefault();
+                    nextSelected = Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.Ordinal))
+                        ?? Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.OrdinalIgnoreCase))
+                        ?? Presets.FirstOrDefault();
+                }
+            }
+            finally
+            {
+                _isReloadingPresets = false;
             }
 
             SelectedPreset = nextSelected;
@@ -1796,7 +1806,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <returns>解析・適用結果</returns>
     public async Task<Result<AutoEqParseResult>> ImportAutoEqProfileTextAsync(string profileText, string presetName)
     {
-        Result<AutoEqParseResult> result = await _equalizerService.ImportAutoEqProfileAsync(profileText, presetName, overwriteExisting: false);
+        Result<AutoEqParseResult> result;
+        Interlocked.Increment(ref _suppressSelfPresetEventCount);
+        Interlocked.Increment(ref _suppressSelfParameterEventCount);
+        try
+        {
+            result = await _equalizerService.ImportAutoEqProfileAsync(profileText, presetName, overwriteExisting: false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressSelfParameterEventCount);
+            Interlocked.Decrement(ref _suppressSelfPresetEventCount);
+        }
+
         if (!result.IsSuccess || result.Value == null)
         {
             return result;
