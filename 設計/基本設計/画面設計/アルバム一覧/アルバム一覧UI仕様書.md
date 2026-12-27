@@ -50,7 +50,7 @@
 - **配置位置**: `MainWindow` 中央ワークスペース（`CurrentViewType = ViewType.Albums`、起動時初期画面）。
 - **レイアウト構造（ルート 2 行 `Grid`）**:
   - `Row 0 (Auto)`: 上部ツールバー（`Padding="12,10"`, 下部 `1px` 境界線）。3 列構成（`Auto` ソート `ComboBox` 幅 `160px`＋昇降順トグル `30×28px`＋表示切替ボタン、`*` アルバム検索ボックス、`Auto` 作品数サマリー `AlbumSummaryText`）。
-  - `Row 1 (*)`: 表示モード切替領域（`IsGridView` 時は `ListBox` + `VirtualizingWrapPanel`、`IsListView` 時は縦 `ListBox`、非表示側は `Collapsed`）。検索一致 0 件時は空状態メッセージを表示。
+  - `Row 1 (*)`: 表示モード切替領域（`IsGridView` 時は `ListBox` + `VirtualizingWrapPanel`、`IsListView` 時は縦 `ListBox`、非表示側は `Collapsed`）。アルバム 0 件時および検索一致 0 件時は中央に空状態パネル（`AlbumEmptyStatePanel`）を表示する。
 - **グリッド表示 4 段階アートサイズ連動（`UiSettings.AlbumArtSize`）**:
   - `Small`: アート `100px` / カード `110×140px` / セル `140×150px` / 再生アイコン `38px`
   - `Medium`（既定）: アート `130px` / カード `140×170px` / セル `170×180px` / 再生アイコン `50px`
@@ -70,8 +70,8 @@
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（リスト展開行 `ListTrackRowBorderStyle` のホバー重ね掛け、および `SecondaryButtonStyle` / `IconButtonStyle` の `StateOverlay`）
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush`（アルバム名・アーティスト名・サマリー・補足情報）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
-- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）を参照する。
+  - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconLibraryMusic`（空状態パネル）、`IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）を参照する。
 
 ## 5. 構成要素と状態表現
 
@@ -84,10 +84,15 @@
 - **リスト表示行**:
   - アルバムヘッダー（展開アイコン、機器転送選択モード時のみアルバム単位 `CheckBox`〔機器上全曲存在時または機器転送中は非活性。状態は `Window` 祖先の `DataContext` から `FallbackValue=False` で参照〕、`40×40px` アート、タイトル・アーティスト）。
   - 展開領域は列ヘッダー（`#` / `★` / `タイトル` / `アーティスト` / `形式` / `時間`）と各楽曲行（`ListTrackRowBorderStyle`：通常透明・ホバー時 `StateHoverOverlayBrush`、左端 `3px` 再生中バー、トラック番号または再生中 `▶`、お気に入り `☆`/`★`、曲名、アーティスト、形式＋音質バッジ、時間、プレイリスト追加 `+` ボタン）。楽曲行にチェックボックスは表示しない。
+- **空状態パネル（`AlbumEmptyStatePanel`）**:
+  - 表示条件は `IsAlbumListEmpty`（`FilteredAlbums.Count == 0`）とし、グリッド表示・リスト表示の双方で中央表示する。
+  - 構成はアイコン（`IconLibraryMusic`、`40×40px`、`MutedTextForegroundBrush` / `Opacity="0.65"`）、見出し（`AlbumEmptyTitle`、`TextForegroundBrush`）、補足文言（`AlbumEmptySubtitle`、`MutedTextForegroundBrush`）、およびライブラリ空時のみの操作ボタン（`EmptyAlbumScanFolderButton`、`AccentOutlineButtonStyle`、`Visibility={Binding HasNoAlbums}`）。
+  - ライブラリ自体が空（`HasNoAlbums == true`）の場合は「表示するアルバムがありません」／「フォルダをスキャンして楽曲を追加してください」＋「フォルダをスキャン」ボタンを表示し、アルバムが存在する状態で検索一致 0 件（`HasNoAlbums == false`）の場合は「一致するアルバムが見つかりません」／「検索キーワードを変更またはクリアしてください」を表示してボタンを非表示にする。
 
 ## 6. インタラクション
 
 - **操作トリガー**:
+  - **空状態からのフォルダスキャン導線**: 「フォルダをスキャン」ボタン押下で `OpenFolderScanCommand` → `FolderScanRequested` イベント経由で `MainViewModel.ScanFolderFromMenu()`（フォルダ画面へ遷移しスキャンダイアログを起動）を呼び出す。
   - **アルバム再生・展開・詳細遷移**: カード再生ボタンまたは右クリック「再生」で `PlayAlbumCommand`、左下ボタンでソケットトレイ単一排他展開（展開開始時・スクロール時・ウィンドウリサイズ時・アートサイズ変更時に上下スマート反転を再評価し、別アルバム展開・トレイ外クリック・ソート／検索／表示切替・詳細遷移時に自動格納および反転状態リセット）、右下 `…` ボタンまたは右クリック「アルバム詳細情報を表示」で `ViewType.AlbumDetail` へ遷移する。
   - **手動リフレッシュ同期**: 手動画面リフレッシュ時は `ReloadFavoritesFromRepositoryAsync` により永続化リポジトリからお気に入り状態をバックグラウンド非同期で再読み込みし、ライブラリ内トラックの `IsFavorite` 表示を非破壊同期する（読み込み失敗時は既存のお気に入り表示を維持しエラーを通知）。
   - **初回・大量スキャン時の段階表示・完了通知**: フォルダスキャン中は既定 50 曲ごとのチャンク進捗通知を世代ガード付きで段階反映し、全件解析完了前でも表示済みアルバムの閲覧・再生を開始できる（スキャン完了時に 5 段階照合およびアルバムグルーピングを最終整合し、キャンセル・フォルダ切替時は `Dispatcher`／ヘッドレス排他ロックで直列化して古い世代の仮チャンクと仮アルバムを確実に破棄・ロールバックする）。スキャン完了時の `IToastService` 通知では、0 バイト空ファイルを 1 件以上スキップした場合のみ「空ファイル N 件をスキップしました」を統合表示し、キャッシュ復元かつ差分なしの場合でもスキップ件数が 1 件以上あれば通知を発行する（0 件時は既存文言・挙動を維持）。
