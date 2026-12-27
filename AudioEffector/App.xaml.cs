@@ -112,7 +112,14 @@ public partial class App : System.Windows.Application
             Logger.Warn(logApplyResult.WarningMessage);
         }
 
-        Logger.Info("ログ構成を適用しました（Level={0}）。", logApplyResult.AppliedLogLevel);
+        if (logApplyResult.Succeeded)
+        {
+            Logger.Info("ログ構成を適用しました（Level={0}）。", logApplyResult.AppliedLogLevel);
+        }
+        else if (!string.IsNullOrWhiteSpace(logApplyResult.WarningMessage))
+        {
+            Logger.Warn("ログ構成の適用に失敗しました（{0}）。", logApplyResult.WarningMessage);
+        }
 
         if (!string.IsNullOrWhiteSpace(systemSettings.DataDirectoryPath))
         {
