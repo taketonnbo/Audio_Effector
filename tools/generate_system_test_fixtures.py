@@ -18,12 +18,15 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
+import stat
 import struct
 import sys
+import time
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 SAMPLE_RATE = 44100
@@ -145,11 +148,67 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _make_writable_and_retry(func: Callable[[str], Any], path: str) -> None:
+    """読み取り専用属性を解除してから削除処理を再実行する。"""
+    target = Path(path)
+    try:
+        mode = stat.S_IREAD | stat.S_IWRITE
+        if target.is_dir():
+            mode |= stat.S_IEXEC
+        os.chmod(path, mode)
+    except OSError:
+        pass
+    func(path)
+
+
+def _remove_tree_safely(
+    target_dir: Path,
+    max_attempts: int = 5,
+    retry_delay_sec: float = 0.1,
+) -> None:
+    """Windows 環境での読み取り専用属性・一時ロックに耐性を持たせてディレクトリを削除する。"""
+    if not target_dir.exists():
+        return
+
+    def _onexc(func: Callable[..., Any], path: str, exc: BaseException) -> None:
+        if isinstance(exc, PermissionError):
+            _make_writable_and_retry(func, path)
+            return
+        raise exc
+
+    def _onerror(func: Callable[..., Any], path: str, exc_info: Any) -> None:
+        exc = exc_info[1]
+        if isinstance(exc, PermissionError):
+            _make_writable_and_retry(func, path)
+            return
+        raise exc
+
+    last_error: OSError | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(target_dir, onexc=_onexc)
+            else:
+                shutil.rmtree(target_dir, onerror=_onerror)
+            return
+        except OSError as exc:
+            last_error = exc
+            if not target_dir.exists():
+                return
+            if attempt >= max_attempts:
+                break
+            time.sleep(retry_delay_sec * (2 ** (attempt - 1)))
+
+    raise PermissionError(
+        f"ディレクトリのクリーン削除に失敗しました ({max_attempts} 回試行): {target_dir} ({last_error})"
+    ) from last_error
+
+
 def generate_fixtures(output_dir: Path, clean: bool = False) -> dict[str, Any]:
     """指定ディレクトリへシステムテスト用固定フィクスチャを生成する。"""
     resolved_out = output_dir.resolve()
     if clean and resolved_out.exists():
-        shutil.rmtree(resolved_out)
+        _remove_tree_safely(resolved_out)
     resolved_out.mkdir(parents=True, exist_ok=True)
 
     # 1. Album_Alpha: 標準英語アルバム + 同期歌詞 (.lrc)
