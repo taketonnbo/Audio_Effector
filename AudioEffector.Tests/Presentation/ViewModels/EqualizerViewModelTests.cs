@@ -315,6 +315,184 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
+    /// UpdateSettingsAsync が非同期ディスク I/O で遅延している最中に A ⇄ B を連続切替（B → A）しても、
+    /// スロット A / B の 10 バンドゲイン・PREAMP が相互上書きで破損せず、最終選択スロット A の状態が UI・DSP・設定で一貫することを検証します（#1255）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task AB比較スロット_非同期永続化遅延中の連続切替時_スロット状態とDSPおよび永続化設定が破損せず最新スロットへ収束すること()
+    {
+        // Arrange
+        var delayedUpdateGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool delayNextSettingsUpdate = false;
+        var appliedPreampHistory = new List<float>();
+
+        _audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Callback<float, CancellationToken>((db, _) => appliedPreampHistory.Add(db))
+            .Returns(Task.CompletedTask);
+
+        _settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<AppSettings, AppSettings>, CancellationToken>(async (update, _) =>
+            {
+                if (delayNextSettingsUpdate)
+                {
+                    delayNextSettingsUpdate = false;
+                    await delayedUpdateGate.Task;
+                }
+
+                _persistedSettings = update(_persistedSettings);
+            });
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+
+        // スロット A と B に独立した値を準備（アクティブ: A）
+        sut.Bands[0].Gain = 4.0f;
+        sut.PreampDb = -2.0f;
+        await sut.SelectSlotAsync("B");
+        sut.Bands[0].Gain = 1.0f;
+        sut.PreampDb = -1.0f;
+        await sut.SelectSlotAsync("A");
+        Assert.Equal(-2.0f, sut.SlotAPreampDb, 3);
+        Assert.Equal(-1.0f, sut.SlotBPreampDb, 3);
+
+        // Act: SelectSlotAsync("B") の UpdateSettingsAsync を遅延させた状態で、完了前に SelectSlotAsync("A") を連続実行
+        appliedPreampHistory.Clear();
+        delayNextSettingsUpdate = true;
+        Task switchToBTask = sut.SelectSlotAsync("B");
+
+        // B 切替の UI 状態は await 前に同期確定していること
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.Equal(1.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(-1.0f, sut.PreampDb, 3);
+
+        // B の永続化完了前に素早く A へ戻す
+        Task switchBackToATask = sut.SelectSlotAsync("A");
+        await switchBackToATask;
+
+        // 遅延していた B の永続化を解放して完了を待つ
+        delayedUpdateGate.TrySetResult(true);
+        await switchToBTask;
+
+        // Assert: スロット A / B ともに破損せず、UI・DSP 最終値・永続化設定がすべて最新スロット A（+4.0 dB / -2.0 dB）へ収束していること
+        Assert.Equal("A", sut.ActiveSlot);
+        Assert.Equal(4.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(-2.0f, sut.PreampDb, 3);
+        Assert.Equal(4.0f, sut.SlotAGains[0], 3);
+        Assert.Equal(-2.0f, sut.SlotAPreampDb, 3);
+        Assert.Equal(1.0f, sut.SlotBGains[0], 3);
+        Assert.Equal(-1.0f, sut.SlotBPreampDb, 3);
+        Assert.Equal(-2.0f, _persistedSettings.Equalizer.PreampGain.Value, 3);
+        Assert.NotEmpty(appliedPreampHistory);
+        Assert.Equal(-2.0f, appliedPreampHistory[^1], 3);
+    }
+
+    /// <summary>
+    /// 方向省略時の CopySlotAsync、組み込みプリセット選択後のスロット往復による HasUnsavedChanges / IsCustom 復帰、
+    /// およびプリセット切替・AutoEQ 取込・外部 EqualizerParametersChangedEvent 受信時にアクティブスロットのみ PREAMP が同期され非アクティブ側が維持されることを検証します（#1255）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task AB比較スロット_方向省略コピーやプリセット切替および外部パラメータ同期時_未保存状態と非アクティブスロットPREAMPが一貫維持されること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+            .Returns(Task.CompletedTask);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var eqService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+
+        using var sut = new EqualizerViewModel(
+            eqService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = false;
+
+        // Act 1: 組み込み Rock をスロット A で適用 -> B へ切替（別値） -> A へ復帰すると未保存状態が false へ復帰すること
+        EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+
+        await sut.SelectSlotAsync("B");
+        sut.Bands[0].Gain = -5.0f;
+        sut.PreampDb = -3.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.True(sut.IsCustom);
+        Assert.Equal(-3.0f, sut.SlotBPreampDb, 3);
+
+        await sut.SelectSlotAsync("A");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+        Assert.Equal(-3.0f, sut.SlotBPreampDb, 3);
+
+        // Act 2: 方向省略 CopySlotAsync()（A アクティブ中なので A→B）で PREAMP もコピーされること
+        sut.PreampDb = 2.0f;
+        await sut.CopySlotAsync();
+        Assert.Equal(2.0f, sut.SlotBPreampDb, 3);
+
+        // Act 3: スロット B の PREAMP を -5.5 dB に設定後、A に戻って AutoEQ 取込および外部 EqualizerParametersChangedEvent 受信
+        await sut.SelectSlotAsync("B");
+        sut.PreampDb = -5.5f;
+        await sut.SelectSlotAsync("A");
+
+        string autoEqText = """
+            Preamp: -1.5 dB
+            Filter 1: ON PK Fc 100 Hz Gain 2.0 dB Q 1.41
+            """;
+        Result<AutoEqParseResult> importResult = await sut.ImportAutoEqProfileTextAsync(autoEqText, "SlotSyncAutoEq");
+        Assert.True(importResult.IsSuccess);
+        Assert.Equal(-1.5f, sut.SlotAPreampDb, 3);
+        Assert.Equal(-5.5f, sut.SlotBPreampDb, 3);
+
+        await sut.HandleAsync(new EqualizerParametersChangedEvent(
+            IsEnabled: true,
+            PreampDb: -4.0f,
+            IsLimiterEnabled: true));
+        Assert.Equal(-4.0f, sut.SlotAPreampDb, 3);
+        Assert.Equal(-5.5f, sut.SlotBPreampDb, 3);
+    }
+
+    /// <summary>
     /// Auto Gain 有効時にバンドゲインをブーストすると PreampDb が自動で減衰され、設定へ永続化されることを検証します。
     /// </summary>
     [Trait("Category", "Unit")]
