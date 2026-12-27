@@ -444,6 +444,31 @@ public sealed class EqualizerViewTests
                 var presetComboBox = Assert.Single(allControls.OfType<ComboBox>());
                 Assert.Equal("プリセット選択", AutomationProperties.GetName(presetComboBox));
                 Assert.Equal("プリセット選択", new ComboBoxAutomationPeer(presetComboBox).GetName());
+
+                var bandSlidersItemsControl = Assert.IsType<ItemsControl>(sut.FindName("BandSlidersItemsControl"));
+                var bandSliders = FindVisualDescendants<Slider>(bandSlidersItemsControl).ToList();
+                var expectedBandNames = new[]
+                {
+                    "31.25Hz バンドゲイン",
+                    "62.5Hz バンドゲイン",
+                    "125Hz バンドゲイン",
+                    "250Hz バンドゲイン",
+                    "500Hz バンドゲイン",
+                    "1kHz バンドゲイン",
+                    "2kHz バンドゲイン",
+                    "4kHz バンドゲイン",
+                    "8kHz バンドゲイン",
+                    "16kHz バンドゲイン"
+                };
+
+                Assert.Equal(expectedBandNames.Length, bandSliders.Count);
+                Assert.Equal(expectedBandNames.Length, bandSliders.Select(AutomationProperties.GetName).Distinct(StringComparer.Ordinal).Count());
+                for (int i = 0; i < expectedBandNames.Length; i++)
+                {
+                    Assert.Equal(expectedBandNames[i], AutomationProperties.GetName(bandSliders[i]));
+                    Assert.Equal(expectedBandNames[i], new SliderAutomationPeer(bandSliders[i]).GetName());
+                    Assert.DoesNotContain(nameof(BandViewModel), new SliderAutomationPeer(bandSliders[i]).GetName(), StringComparison.Ordinal);
+                }
             }
             finally
             {
