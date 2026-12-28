@@ -3077,13 +3077,13 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
-    /// 組み込みプリセットおよびカスタムプリセット適用状態で A/B 比較スロットを切り替え（別ゲインのスロット B 含む）
-    /// またはコピーしても、設定していたプリセット表示が Custom へ自動移行せず維持されること、
-    /// および切替後に手動編集したスロットのみ Custom となり元スロットへ戻すと元のプリセットへ復帰することを検証します（#1290）。
+    /// A/B 比較スロットごとに選択プリセット・基準プリアンプ・未保存編集状態が完全独立管理され、
+    /// スロット A で設定したプリセットがスロット B へ引き継がれないこと、
+    /// 往復しても各スロットのプリセットが保持されること、およびコピー時のみ反対スロットへ複製されることを検証します（#1290）。
     /// </summary>
     [Trait("Category", "Unit")]
     [Fact]
-    public async Task AB比較スロット切替とコピー_未編集時は設定中プリセットがCustomへ自動移行せず維持されること()
+    public async Task AB比較スロット切替とコピー_各スロットのプリセットが独立保持され反対スロットへ引き継がれないこと()
     {
         // Arrange
         var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -3134,78 +3134,84 @@ public sealed class EqualizerViewModelTests
         await sut.InitializationTask;
         sut.IsAutoGainEnabled = false;
 
-        // Act 1: 組み込み Rock 選択中に初期値 0 dB のスロット B へ切替・往復
+        EqualizerPreset flatPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Flat");
         EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        EqualizerPreset jazzPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Jazz");
+        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "MyCustomEQ");
+
+        // Act 1: スロット A で Rock を選択 -> B へ切替 -> B は初期プリセット Flat のまま（Rock は引き継がれない）
         sut.SelectedPreset = rockPreset;
         await Task.Delay(30);
 
         await sut.SelectSlotAsync("B");
         Assert.Equal("B", sut.ActiveSlot);
+        Assert.Same(flatPreset, sut.SelectedPreset);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+
+        // Act 2: スロット B で Jazz を選択 -> A へ戻る -> A の Rock がそのまま残っていること
+        sut.SelectedPreset = jazzPreset;
+        await Task.Delay(30);
+
+        await sut.SelectSlotAsync("A");
         Assert.Same(rockPreset, sut.SelectedPreset);
         Assert.Equal("Rock", sut.DisplayPresetName);
         Assert.False(sut.ShowCustomPresetDisplay);
         Assert.False(sut.HasUnsavedChanges);
         Assert.False(sut.IsCustom);
 
-        await sut.SelectSlotAsync("A");
-        Assert.Equal("Rock", sut.DisplayPresetName);
+        // Act 3: 再び B へ戻る -> B の Jazz がそのまま残っていること
+        await sut.SelectSlotAsync("B");
+        Assert.Same(jazzPreset, sut.SelectedPreset);
+        Assert.Equal("Jazz", sut.DisplayPresetName);
         Assert.False(sut.HasUnsavedChanges);
-        Assert.False(sut.IsCustom);
 
-        // Act 2: カスタムプリセット選択中に A→B コピーおよび B 切替
-        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "MyCustomEQ");
+        // Act 4: A でカスタムプリセットを選択 -> B は Jazz のまま -> A→B コピー時のみ B もカスタムプリセットになること
+        await sut.SelectSlotAsync("A");
         sut.SelectedPreset = loadedCustom;
         await Task.Delay(30);
 
+        await sut.SelectSlotAsync("B");
+        Assert.Same(jazzPreset, sut.SelectedPreset);
+        Assert.Equal("Jazz", sut.DisplayPresetName);
+
+        await sut.SelectSlotAsync("A");
+        await sut.CopySlotAsync("AtoB");
         await sut.SelectSlotAsync("B");
         Assert.Same(loadedCustom, sut.SelectedPreset);
         Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
         Assert.False(sut.ShowCustomPresetDisplay);
         Assert.False(sut.HasUnsavedChanges);
 
-        await sut.CopySlotAsync("AtoB");
-        Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
-        Assert.False(sut.ShowCustomPresetDisplay);
-        Assert.False(sut.HasUnsavedChanges);
-
-        // Act 3: スロット B を手動編集すると B のみ Custom となり、A へ戻すと MyCustomEQ が維持される
+        // Act 5: B のみ手動編集 -> A へ戻ると MyCustomEQ 維持 -> B へ戻ると Custom 維持
         sut.Bands[0].Gain = -4.0f;
         Assert.True(sut.HasUnsavedChanges);
         Assert.Equal("Custom", sut.DisplayPresetName);
-        Assert.True(sut.ShowCustomPresetDisplay);
 
         await sut.SelectSlotAsync("A");
         Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
         Assert.False(sut.HasUnsavedChanges);
-        Assert.False(sut.ShowCustomPresetDisplay);
 
-        // Act 4: B を再選択すると手動編集済み状態が保持されるが、B→A コピー時は A にも未保存状態が反映される
         await sut.SelectSlotAsync("B");
         Assert.True(sut.HasUnsavedChanges);
         Assert.Equal("Custom", sut.DisplayPresetName);
 
+        // Act 6: B→A コピー時は A にも未保存編集済み状態が複製されること
         await sut.CopySlotAsync("BtoA");
         await sut.SelectSlotAsync("A");
         Assert.True(sut.HasUnsavedChanges);
         Assert.Equal("Custom", sut.DisplayPresetName);
-
-        // Act 5: 新しいプリセット（Rock）を再選択すると両スロットの未保存状態がクリアされ、B へ切り替えても Rock のまま
-        sut.SelectedPreset = rockPreset;
-        await Task.Delay(30);
-        await sut.SelectSlotAsync("B");
-        Assert.Equal("Rock", sut.DisplayPresetName);
-        Assert.False(sut.HasUnsavedChanges);
-        Assert.False(sut.IsCustom);
     }
 
     /// <summary>
-    /// 非アクティブスロットのみ未保存編集済み（A 編集 → 未編集 B へ切替）の状態で同一プリセットを再選択した際に、
-    /// 両スロットの未保存状態がクリアされて再適用されること、および PreampDb 手動編集・編集済み A→B コピー・上書き保存・
-    /// RESET・Auto Gain ON 時の未編集 A/B 切替がいずれも整合することを検証します（#1290）。
+    /// スロット独立管理時の境界ケースとして、PreampDb 手動編集・RESET の反対スロット非波及・
+    /// カスタムプリセットの名称変更／上書き保存／削除時の非アクティブスロット参照追従を検証します（#1290）。
     /// </summary>
     [Trait("Category", "Unit")]
     [Fact]
-    public async Task AB比較スロット境界ケース_非アクティブ未保存時の同一再選択やPreamp編集および保存リセット後に整合すること()
+    public async Task AB比較スロット境界ケース_独立管理時のPreamp編集とリセットおよび非アクティブ参照追従が整合すること()
     {
         // Arrange
         var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -3239,6 +3245,7 @@ public sealed class EqualizerViewModelTests
             settingsRepoMock.Object,
             _eventBus,
             _legacyAudioServiceMock.Object);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
 
         var customPreset = EqualizerPreset.Create10Band(
             "BoundaryCustom",
@@ -3252,65 +3259,62 @@ public sealed class EqualizerViewModelTests
             _audioAppService,
             _eventBus,
             _settingsServiceMock.Object,
-            _legacyAudioServiceMock.Object);
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
         await sut.InitializationTask;
         sut.IsAutoGainEnabled = false;
 
         EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "BoundaryCustom");
+
+        // Act 1: A=Rock(Preamp手動編集でCustom), B=BoundaryCustom -> RESET(B)してもAのRock(Custom)は維持される
         sut.SelectedPreset = rockPreset;
         await Task.Delay(30);
-
-        // Act 1: スロット A で PreampDb のみ手動編集 -> 未編集 B へ切替（Rock 維持）-> 同一プリセット Rock を再選択
         sut.PreampDb = -2.5f;
         Assert.True(sut.HasUnsavedChanges);
-        await sut.SelectSlotAsync("B");
-        Assert.False(sut.HasUnsavedChanges);
-        Assert.Equal("Rock", sut.DisplayPresetName);
 
-        sut.SelectPresetCommand.Execute(rockPreset);
+        await sut.SelectSlotAsync("B");
+        sut.SelectedPreset = loadedCustom;
         await Task.Delay(30);
+        sut.ResetPresetCommand.Execute(null);
+        await Task.Delay(30);
+        Assert.Equal("Flat", sut.DisplayPresetName);
 
-        // Assert 1: A の未保存状態もクリアされており、A へ戻しても Rock（未保存 false）であること
         await sut.SelectSlotAsync("A");
-        Assert.False(sut.HasUnsavedChanges);
-        Assert.False(sut.IsCustom);
-        Assert.Equal("Rock", sut.DisplayPresetName);
-
-        // Act 2: 編集済み A -> 未編集 B へ A→B コピーで未保存フラグも伝播すること
-        sut.PreampDb = -4.0f;
-        Assert.True(sut.HasUnsavedChanges);
-        await sut.CopySlotAsync("AtoB");
-        await sut.SelectSlotAsync("B");
+        Assert.Same(rockPreset, sut.SelectedPreset);
         Assert.True(sut.HasUnsavedChanges);
         Assert.Equal("Custom", sut.DisplayPresetName);
 
-        // Act 3: RESET 実行後は非アクティブスロット A の未保存状態もクリアされること
-        sut.ResetPresetCommand.Execute(null);
+        // 同一プリセット Rock を再選択するとアクティブスロット A のみ未保存解消
+        sut.SelectPresetCommand.Execute(rockPreset);
         await Task.Delay(30);
-        await sut.SelectSlotAsync("A");
-        Assert.False(sut.HasUnsavedChanges);
-        Assert.Equal("Flat", sut.DisplayPresetName);
-
-        // Act 4: カスタムプリセット選択 -> B を手動編集 -> A へ戻り上書き保存 -> B の未保存状態もクリアされること
-        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "BoundaryCustom");
-        sut.SelectedPreset = loadedCustom;
-        await Task.Delay(30);
-        await sut.SelectSlotAsync("B");
-        sut.Bands[1].Gain = 6.0f;
-        Assert.True(sut.HasUnsavedChanges);
-        await sut.SelectSlotAsync("A");
-        await sut.OverwriteSelectedPresetAsync();
-        await sut.SelectSlotAsync("B");
-        Assert.False(sut.HasUnsavedChanges);
-        Assert.Equal("BoundaryCustom", sut.DisplayPresetName);
-
-        // Act 5: Auto Gain ON 状態でも未編集 A/B 切替時にプリセットが維持されること
-        sut.IsAutoGainEnabled = true;
-        sut.SelectedPreset = rockPreset;
-        await Task.Delay(30);
-        await sut.SelectSlotAsync("B");
         Assert.False(sut.HasUnsavedChanges);
         Assert.Equal("Rock", sut.DisplayPresetName);
+
+        // Act 2: A=BoundaryCustom, B=BoundaryCustom（コピー）-> Bで名称変更・削除時にAの参照も追従／安全化される
+        sut.SelectedPreset = loadedCustom;
+        await Task.Delay(30);
+        await sut.CopySlotAsync("AtoB");
+        await sut.SelectSlotAsync("B");
+        await sut.RenameSelectedPresetAsync("BoundaryRenamed");
+
+        await sut.SelectSlotAsync("A");
+        Assert.Equal("BoundaryRenamed", sut.SelectedPreset?.Name);
+        Assert.Equal("BoundaryRenamed", sut.DisplayPresetName);
+
+        // A で値を少し変更して上書き保存すると、B は旧ゲイン保持のため未保存編集扱いへ更新される
+        sut.Bands[1].Gain = 6.0f;
+        await sut.OverwriteSelectedPresetAsync();
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("BoundaryRenamed", sut.SelectedPreset?.Name);
+        Assert.True(sut.HasUnsavedChanges);
+
+        // B から削除すると、A に戻っても削除済み参照が残らず Flat（未保存扱い）へ安全化される
+        await sut.DeleteSelectedPresetAsync();
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        await sut.SelectSlotAsync("A");
+        Assert.Equal("Flat", sut.SelectedPreset?.Name);
+        Assert.True(sut.HasUnsavedChanges);
     }
 
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
