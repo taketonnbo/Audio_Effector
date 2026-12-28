@@ -76,6 +76,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _isEqualizerEnabled = true;
     private string _activeSlot = "A";
     private float _preampDb;
+    private bool _isAutoApplyingPreamp;
     private bool _isAutoGainEnabled = true;
     private bool _isLimiterEnabled = true;
     private double _outputPeakLevel;
@@ -338,6 +339,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(PreampDbText));
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
                 SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
+                if (!_isApplyingPreset && !_isAutoApplyingPreamp && _selectedPreset?.PreampDb.HasValue == true)
+                {
+                    bool unsaved = ComputeHasUnsavedChanges();
+                    if (unsaved)
+                    {
+                        IsCustom = true;
+                    }
+
+                    HasUnsavedChanges = unsaved;
+                }
             }
         }
     }
@@ -1087,7 +1098,15 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private void ApplyAutoGainFromCurrentBands()
     {
         float recommendedPreamp = EqualizerSettings.CalculateAutoGainPreampDb(Bands.Select(b => b.Gain));
-        PreampDb = recommendedPreamp;
+        _isAutoApplyingPreamp = true;
+        try
+        {
+            PreampDb = recommendedPreamp;
+        }
+        finally
+        {
+            _isAutoApplyingPreamp = false;
+        }
     }
 
     /// <summary>
@@ -1342,15 +1361,41 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isApplyingPreset = false;
             }
 
-            if (explicitPreampDb.HasValue)
+            float? targetPreampDb = explicitPreampDb ?? preset.PreampDb;
+            if (targetPreampDb.HasValue)
             {
-                PreampDb = explicitPreampDb.Value;
+                float normalizedTarget = EqualizerSettings.NormalizePreampDb(targetPreampDb.Value);
+                bool alreadyAppliedInService = preset.PreampDb.HasValue
+                    && Math.Abs(EqualizerSettings.NormalizePreampDb(preset.PreampDb.Value) - normalizedTarget) <= GAIN_COMPARISON_EPSILON;
+                if (alreadyAppliedInService)
+                {
+                    // サービス層の ApplyPresetAsync で DSP へ適用済みのため、UI 同期と設定永続化のみ行い二重適用を防ぐ
+                    if (SetProperty(ref _preampDb, normalizedTarget, nameof(PreampDb)))
+                    {
+                        OnPropertyChanged(nameof(PreampDbText));
+                    }
+
+                    SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalizedTarget)));
+                }
+                else
+                {
+                    _isAutoApplyingPreamp = true;
+                    try
+                    {
+                        PreampDb = normalizedTarget;
+                    }
+                    finally
+                    {
+                        _isAutoApplyingPreamp = false;
+                    }
+                }
             }
             else if (_isAutoGainEnabled)
             {
                 ApplyAutoGainFromCurrentBands();
             }
 
+            HasUnsavedChanges = false;
             NotifyCurveUpdated();
         });
     }
@@ -1419,7 +1464,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             Bands.Select((b, idx) => new FrequencyBand(
                 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
                 Gain.FromDecibels(b.Gain))),
-            isCustom: true);
+            isCustom: true,
+            preampDb: PreampDb);
 
         await _equalizerService.SaveCustomPresetAsync(updatedPreset);
         RunOnUiThread(() =>
@@ -1496,7 +1542,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             Bands.Select((b, idx) => new FrequencyBand(
                 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
                 Gain.FromDecibels(b.Gain))),
-            isCustom: true);
+            isCustom: true,
+            preampDb: PreampDb);
 
         await _equalizerService.SaveCustomPresetAsync(customPreset);
         RunOnUiThread(() =>
@@ -2035,6 +2082,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 return;
             }
 
+            bool isSavedPresetEvent = false;
             _isApplyingPreset = true;
             try
             {
@@ -2051,7 +2099,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 }
 
                 var matchingPreset = Presets.FirstOrDefault(p => string.Equals(p.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase));
-                bool isSavedPresetEvent = matchingPreset != null && !IsTemporaryPresetName(domainEvent.Preset.Name);
+                isSavedPresetEvent = matchingPreset != null && !IsTemporaryPresetName(domainEvent.Preset.Name);
                 if (isSavedPresetEvent)
                 {
                     bool selectionChanged = !ReferenceEquals(_selectedPreset, matchingPreset);
@@ -2086,9 +2134,29 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isApplyingPreset = false;
             }
 
-            if (_isAutoGainEnabled)
+            if (domainEvent.Preset.PreampDb.HasValue)
+            {
+                // サービス層で DSP へ適用済みの保存済みプリアンプを Auto Gain で上書きせず UI・設定へ同期する
+                float normalizedPresetPreamp = EqualizerSettings.NormalizePreampDb(domainEvent.Preset.PreampDb.Value);
+                if (SetProperty(ref _preampDb, normalizedPresetPreamp, nameof(PreampDb)))
+                {
+                    OnPropertyChanged(nameof(PreampDbText));
+                }
+
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalizedPresetPreamp)));
+            }
+            else if (_isAutoGainEnabled)
             {
                 ApplyAutoGainFromCurrentBands();
+            }
+
+            if (isSavedPresetEvent)
+            {
+                HasUnsavedChanges = false;
+            }
+            else
+            {
+                HasUnsavedChanges = ComputeHasUnsavedChanges();
             }
 
             NotifyCurveUpdated();
@@ -2127,6 +2195,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _preampDb = normalizedPreamp;
                 OnPropertyChanged(nameof(PreampDb));
                 OnPropertyChanged(nameof(PreampDbText));
+                if (_selectedPreset?.PreampDb.HasValue == true)
+                {
+                    bool unsaved = ComputeHasUnsavedChanges();
+                    if (unsaved)
+                    {
+                        IsCustom = true;
+                    }
+
+                    HasUnsavedChanges = unsaved;
+                }
             }
 
             if (_isLimiterEnabled != domainEvent.IsLimiterEnabled)
@@ -2156,6 +2234,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 return true;
             }
+        }
+
+        if (_selectedPreset.PreampDb.HasValue
+            && Math.Abs(_preampDb - _selectedPreset.PreampDb.Value) > GAIN_COMPARISON_EPSILON)
+        {
+            return true;
         }
 
         return false;
