@@ -567,6 +567,53 @@ public sealed class EqualizerToolsTests : IDisposable
         gateway.Verify(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>
+    /// save_equalizer_preset で任意 preampDb を指定して保存・一覧取得でき、範囲外値は INVALID_PARAMETER になることを検証します（#1279）。
+    /// </summary>
+    [Fact]
+    public async Task SaveEqualizerPresetAsync_PreampDb指定と範囲外検証_正常保存と一覧返却およびエラー判定が行われること()
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        var sut = new EqualizerTools(_equalizerService, gateway.Object, NullLogger<EqualizerTools>.Instance);
+        float[] gains = [2f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 2f];
+
+        // Act 1: 正常な preampDb 指定で保存
+        CallToolResult saveRes = await sut.SaveEqualizerPresetAsync("Mcp Preamp Preset", gains, preampDb: -3.5f);
+
+        // Assert 1
+        Assert.False(saveRes.IsError ?? false);
+        using (JsonDocument doc = ParsePayload(saveRes))
+        {
+            JsonElement presetEl = doc.RootElement.GetProperty("data").GetProperty("preset");
+            Assert.Equal("Mcp Preamp Preset", presetEl.GetProperty("name").GetString());
+            Assert.Equal(-3.5f, presetEl.GetProperty("preampDb").GetSingle(), 3);
+        }
+
+        // Act 2: list_equalizer_presets 応答にも preampDb が含まれること
+        CallToolResult listRes = await sut.ListEqualizerPresetsAsync();
+        Assert.False(listRes.IsError ?? false);
+        using (JsonDocument listDoc = ParsePayload(listRes))
+        {
+            JsonElement matched = listDoc.RootElement
+                .GetProperty("data")
+                .GetProperty("presets")
+                .EnumerateArray()
+                .Single(e => string.Equals(e.GetProperty("name").GetString(), "Mcp Preamp Preset", StringComparison.Ordinal));
+            Assert.Equal(-3.5f, matched.GetProperty("preampDb").GetSingle(), 3);
+        }
+
+        // Act 3: 範囲外 preampDb（+15.0 dB / NaN）は INVALID_PARAMETER エラー
+        CallToolResult outOfRangeRes = await sut.SaveEqualizerPresetAsync("Invalid Preamp", gains, preampDb: 15.0f);
+        CallToolResult nanRes = await sut.SaveEqualizerPresetAsync("NaN Preamp", gains, preampDb: float.NaN);
+        Assert.True(outOfRangeRes.IsError);
+        Assert.True(nanRes.IsError);
+        using (JsonDocument errDoc = ParsePayload(outOfRangeRes))
+        {
+            Assert.Equal(McpErrorCodes.INVALID_PARAMETER, errDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
     private static EqualizerStateResponse CreateSampleState(
         string presetName,
         bool isCustom,

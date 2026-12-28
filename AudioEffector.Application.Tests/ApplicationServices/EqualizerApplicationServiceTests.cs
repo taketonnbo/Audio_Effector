@@ -993,6 +993,107 @@ public sealed class EqualizerApplicationServiceTests
         Assert.Equal("CatalogRenamed", publishedEvents[2].PresetName);
     }
 
+    /// <summary>
+    /// カスタムプリセットの PreampDb が presets.json へ永続化・読み込み・リネーム維持され、
+    /// PreampDb 未記載の旧 JSON も後方互換で null として読み込めること、および ApplyPresetAsync で DSP へプリアンプ適用されることを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task カスタムプリセットPreampDb_永続化リネーム旧JSON互換およびApplyPresetAsyncのDSP適用が一貫動作すること()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var appliedPreampHistory = new List<float>();
+        mockEngine.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        mockEngine.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Callback<float, CancellationToken>((db, _) => appliedPreampHistory.Add(db))
+            .Returns(Task.CompletedTask);
+
+        var settingsRepo = new InMemorySettingsRepository(new SharedInMemorySettingsStore());
+        var eventBus = new InMemoryEventBus();
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqPreampPersist_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirMock = new Mock<IDataDirectoryProvider>();
+            dataDirMock.Setup(d => d.GetFilePath("presets.json")).Returns(Path.Combine(tempDir, "presets.json"));
+            dataDirMock.SetupGet(d => d.IsCustomDirectory).Returns(true);
+
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                settingsRepo,
+                eventBus,
+                dataDirectoryProvider: dataDirMock.Object);
+
+            // Act 1: PreampDb 付きカスタムプリセット保存・読込・リネーム
+            var customPreset = EqualizerPreset.Create10Band(
+                "WarmPreamp",
+                [3f, 2f, 1f, 0f, 0f, 0f, 0f, 1f, 2f, 3f],
+                isCustom: true,
+                preampDb: -4.5f);
+            await sut.SaveCustomPresetAsync(customPreset);
+
+            IReadOnlyList<EqualizerPreset> loaded = await sut.GetPresetsAsync();
+            EqualizerPreset reloaded = Assert.Single(loaded, p => p.IsCustom && p.Name == "WarmPreamp");
+            Assert.Equal(-4.5f, reloaded.PreampDb);
+
+            Result<EqualizerPreset> renamed = await sut.RenameCustomPresetAsync("WarmPreamp", "WarmPreampRenamed");
+            Assert.True(renamed.IsSuccess);
+            Assert.Equal(-4.5f, renamed.Value!.PreampDb);
+
+            IReadOnlyList<EqualizerPreset> loadedAfterRename = await sut.GetPresetsAsync();
+            EqualizerPreset reloadedAfterRename = Assert.Single(loadedAfterRename, p => p.IsCustom && p.Name == "WarmPreampRenamed");
+            Assert.Equal(-4.5f, reloadedAfterRename.PreampDb);
+
+            // Act 2: ApplyPresetAsync で保存済み PreampDb が DSP およびサービス状態へ即時適用されること
+            await sut.ApplyPresetAsync(reloadedAfterRename);
+            Assert.Equal(-4.5f, sut.PreampDb, 3);
+            Assert.Contains(appliedPreampHistory, v => Math.Abs(v - (-4.5f)) < 0.001f);
+
+            // Act 3: PreampDb フィールドが存在しない旧形式 presets.json も後方互換で null 読み込みできること
+            string legacyJson = """
+                [
+                  {
+                    "Id": "5b1f0001-2222-4000-8000-000000000099",
+                    "Name": "LegacyNoPreamp",
+                    "GainsDb": [1, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+                  }
+                ]
+                """;
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "presets.json"), legacyJson);
+            IReadOnlyList<EqualizerPreset> legacyLoaded = await sut.GetPresetsAsync();
+            EqualizerPreset legacyPreset = Assert.Single(legacyLoaded, p => p.IsCustom && p.Name == "LegacyNoPreamp");
+            Assert.Null(legacyPreset.PreampDb);
+
+            // Act 4: JSON エクスポート／インポートおよび AutoEQ 取込でも PreampDb がエンティティへ保存されること
+            string exportPath = Path.Combine(tempDir, "exported.json");
+            Result exportRes = await sut.ExportPresetToJsonAsync(reloadedAfterRename, exportPath);
+            Assert.True(exportRes.IsSuccess);
+            var importRes = await sut.ImportPresetsFromJsonAsync(exportPath);
+            Assert.True(importRes.IsSuccess);
+            EqualizerPreset importedPreset = Assert.Single(importRes.Value).Preset;
+            Assert.Equal(-4.5f, importedPreset.PreampDb);
+
+            string autoEqText = """
+                Preamp: -2.5 dB
+                Filter 1: ON PK Fc 100 Hz Gain 2.0 dB Q 1.41
+                """;
+            appliedPreampHistory.Clear();
+            var autoEqRes = await sut.ImportAutoEqProfileAsync(autoEqText, "AutoEqWithPreamp");
+            Assert.True(autoEqRes.IsSuccess);
+            Assert.Equal(-2.5f, autoEqRes.Value!.Preset.PreampDb);
+            Assert.Single(appliedPreampHistory, v => Math.Abs(v - (-2.5f)) < 0.001f);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))

@@ -1831,6 +1831,99 @@ public sealed class EqualizerViewModelTests
         Assert.Equal("Custom Warm", sut.ResolveDisplayPresetName());
     }
 
+    /// <summary>
+    /// カスタムプリセットの NEW SAVE / SAVE（上書き保存）時に現在の PreampDb も保存され、
+    /// 別プリセット経由後に再選択すると Auto Gain ON でも保存済み PreampDb が優先復元され、
+    /// 復元後の手動バンド変更時は Auto Gain が追従することを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task カスタムプリセット保存と適用_PreampDbが保存されAutoGainONでも優先復元され手動編集時のみAutoGain追従すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmPreampSave_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var appliedPreampHistory = new List<float>();
+            _audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Callback<float, CancellationToken>((db, _) => appliedPreampHistory.Add(db))
+                .Returns(Task.CompletedTask);
+
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+            Assert.True(sut.IsAutoGainEnabled);
+
+            // Act 1: バンド(+4.0 dB) と手動 PREAMP(-1.5 dB) を設定して NEW SAVE
+            sut.Bands[0].Gain = 4.0f;
+            sut.PreampDb = -1.5f;
+            await sut.SaveAsNewPresetAsync("CustomPreampSave");
+            await Task.Delay(50);
+
+            Assert.Equal("CustomPreampSave", sut.SelectedPreset?.Name);
+            Assert.Equal(-1.5f, sut.SelectedPreset?.PreampDb);
+            Assert.Equal(-1.5f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+
+            // Act 2: PREAMP のみ手動変更 (-5.0 dB) -> 未保存扱い -> SAVE（上書き保存）
+            sut.PreampDb = -5.0f;
+            Assert.True(sut.HasUnsavedChanges);
+            await sut.OverwriteSelectedPresetAsync();
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal(-5.0f, sut.SelectedPreset?.PreampDb);
+
+            // Act 3: 組み込み Rock へ切替（Auto Gain で別値へ変化）後、再び CustomPreampSave を選択
+            EqualizerPreset builtInRock = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            sut.SelectedPreset = builtInRock;
+            await Task.Delay(50);
+            Assert.NotEqual(-5.0f, sut.PreampDb);
+
+            appliedPreampHistory.Clear();
+            EqualizerPreset savedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "CustomPreampSave");
+            sut.SelectedPreset = savedCustom;
+            await Task.Delay(50);
+
+            // Assert 1: Auto Gain ON でも保存済み -5.0 dB が優先復元され、二重 DSP 適用が起きないこと
+            Assert.Equal(-5.0f, sut.PreampDb, 3);
+            Assert.Equal("-5.0 dB", sut.PreampDbText);
+            Assert.Equal(-5.0f, _persistedSettings.Equalizer.PreampGain.Value, 3);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Single(appliedPreampHistory, v => Math.Abs(v - (-5.0f)) < 0.001f);
+
+            // Act 4: 復元後に手動でバンドを +7.0 dB へ変更 -> Auto Gain が追従して -7.0 dB になり未保存編集になること
+            sut.Bands[1].Gain = 7.0f;
+            Assert.Equal(-7.0f, sut.PreampDb, 3);
+            Assert.True(sut.HasUnsavedChanges);
+
+            // Act 5: 外部（自動切替等）から EqualizerPresetChangedEvent で保存済みカスタムプリセット適用時も -5.0 dB が復元されること
+            await eqService.ApplyPresetAsync(savedCustom);
+            Assert.Equal(-5.0f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;
