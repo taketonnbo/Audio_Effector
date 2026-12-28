@@ -3076,6 +3076,243 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// 組み込みプリセットおよびカスタムプリセット適用状態で A/B 比較スロットを切り替え（別ゲインのスロット B 含む）
+    /// またはコピーしても、設定していたプリセット表示が Custom へ自動移行せず維持されること、
+    /// および切替後に手動編集したスロットのみ Custom となり元スロットへ戻すと元のプリセットへ復帰することを検証します（#1290）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task AB比較スロット切替とコピー_未編集時は設定中プリセットがCustomへ自動移行せず維持されること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var eqService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+
+        var customPreset = EqualizerPreset.Create10Band(
+            "MyCustomEQ",
+            [5.0f, 3.0f, 1.0f, 0.0f, -1.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f],
+            isCustom: true,
+            preampDb: -2.0f);
+        await eqService.SaveCustomPresetAsync(customPreset);
+
+        using var sut = new EqualizerViewModel(
+            eqService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = false;
+
+        // Act 1: 組み込み Rock 選択中に初期値 0 dB のスロット B へ切替・往復
+        EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.Same(rockPreset, sut.SelectedPreset);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+
+        await sut.SelectSlotAsync("A");
+        Assert.Equal("Rock", sut.DisplayPresetName);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+
+        // Act 2: カスタムプリセット選択中に A→B コピーおよび B 切替
+        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "MyCustomEQ");
+        sut.SelectedPreset = loadedCustom;
+        await Task.Delay(30);
+
+        await sut.SelectSlotAsync("B");
+        Assert.Same(loadedCustom, sut.SelectedPreset);
+        Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+
+        await sut.CopySlotAsync("AtoB");
+        Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
+        Assert.False(sut.ShowCustomPresetDisplay);
+        Assert.False(sut.HasUnsavedChanges);
+
+        // Act 3: スロット B を手動編集すると B のみ Custom となり、A へ戻すと MyCustomEQ が維持される
+        sut.Bands[0].Gain = -4.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+        Assert.True(sut.ShowCustomPresetDisplay);
+
+        await sut.SelectSlotAsync("A");
+        Assert.Equal("MyCustomEQ", sut.DisplayPresetName);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.ShowCustomPresetDisplay);
+
+        // Act 4: B を再選択すると手動編集済み状態が保持されるが、B→A コピー時は A にも未保存状態が反映される
+        await sut.SelectSlotAsync("B");
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+
+        await sut.CopySlotAsync("BtoA");
+        await sut.SelectSlotAsync("A");
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+
+        // Act 5: 新しいプリセット（Rock）を再選択すると両スロットの未保存状態がクリアされ、B へ切り替えても Rock のまま
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("Rock", sut.DisplayPresetName);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+    }
+
+    /// <summary>
+    /// 非アクティブスロットのみ未保存編集済み（A 編集 → 未編集 B へ切替）の状態で同一プリセットを再選択した際に、
+    /// 両スロットの未保存状態がクリアされて再適用されること、および PreampDb 手動編集・編集済み A→B コピー・上書き保存・
+    /// RESET・Auto Gain ON 時の未編集 A/B 切替がいずれも整合することを検証します（#1290）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task AB比較スロット境界ケース_非アクティブ未保存時の同一再選択やPreamp編集および保存リセット後に整合すること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var eqService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+
+        var customPreset = EqualizerPreset.Create10Band(
+            "BoundaryCustom",
+            [3.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 2.0f, 3.0f],
+            isCustom: true,
+            preampDb: -1.0f);
+        await eqService.SaveCustomPresetAsync(customPreset);
+
+        using var sut = new EqualizerViewModel(
+            eqService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        sut.IsAutoGainEnabled = false;
+
+        EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+
+        // Act 1: スロット A で PreampDb のみ手動編集 -> 未編集 B へ切替（Rock 維持）-> 同一プリセット Rock を再選択
+        sut.PreampDb = -2.5f;
+        Assert.True(sut.HasUnsavedChanges);
+        await sut.SelectSlotAsync("B");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+
+        sut.SelectPresetCommand.Execute(rockPreset);
+        await Task.Delay(30);
+
+        // Assert 1: A の未保存状態もクリアされており、A へ戻しても Rock（未保存 false）であること
+        await sut.SelectSlotAsync("A");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.False(sut.IsCustom);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+
+        // Act 2: 編集済み A -> 未編集 B へ A→B コピーで未保存フラグも伝播すること
+        sut.PreampDb = -4.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        await sut.CopySlotAsync("AtoB");
+        await sut.SelectSlotAsync("B");
+        Assert.True(sut.HasUnsavedChanges);
+        Assert.Equal("Custom", sut.DisplayPresetName);
+
+        // Act 3: RESET 実行後は非アクティブスロット A の未保存状態もクリアされること
+        sut.ResetPresetCommand.Execute(null);
+        await Task.Delay(30);
+        await sut.SelectSlotAsync("A");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+
+        // Act 4: カスタムプリセット選択 -> B を手動編集 -> A へ戻り上書き保存 -> B の未保存状態もクリアされること
+        EqualizerPreset loadedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "BoundaryCustom");
+        sut.SelectedPreset = loadedCustom;
+        await Task.Delay(30);
+        await sut.SelectSlotAsync("B");
+        sut.Bands[1].Gain = 6.0f;
+        Assert.True(sut.HasUnsavedChanges);
+        await sut.SelectSlotAsync("A");
+        await sut.OverwriteSelectedPresetAsync();
+        await sut.SelectSlotAsync("B");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("BoundaryCustom", sut.DisplayPresetName);
+
+        // Act 5: Auto Gain ON 状態でも未編集 A/B 切替時にプリセットが維持されること
+        sut.IsAutoGainEnabled = true;
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+        await sut.SelectSlotAsync("B");
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.Equal("Rock", sut.DisplayPresetName);
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;
