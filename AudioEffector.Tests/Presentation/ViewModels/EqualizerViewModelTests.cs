@@ -1924,6 +1924,149 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// Auto Gain OFF 時にも保存済み PreampDb を持つカスタムプリセットが復元され、
+    /// その状態で Auto Gain を ON へ切り替えて保存済み PreampDb から乖離した場合は未保存編集として検知されることを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task AutoGainOFF時のカスタムプリセット適用とAutoGain切替_保存済みPreampDbが復元されAutoGainONで乖離時は未保存編集となること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmAutoGainToggle_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var customPreset = EqualizerPreset.Create10Band(
+                "CustomAutoGainToggle",
+                [4.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f],
+                isCustom: true,
+                preampDb: -1.5f);
+            await eqService.SaveCustomPresetAsync(customPreset);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+
+            // Act 1: Auto Gain OFF で組み込みプリセットへ切替後、保存済みカスタムプリセットを再選択
+            sut.IsAutoGainEnabled = false;
+            sut.PreampDb = 1.0f;
+            EqualizerPreset savedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "CustomAutoGainToggle");
+            sut.SelectedPreset = savedCustom;
+            await Task.Delay(50);
+
+            // Assert 1: Auto Gain OFF でも保存済み -1.5 dB が復元され未保存編集なし
+            Assert.Equal(-1.5f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("CustomAutoGainToggle", sut.ResolveDisplayPresetName());
+
+            // Act 2: Auto Gain を OFF -> ON へ切替（Band0=+4.0 dB のため -4.0 dB へ自動計算され -1.5 dB から乖離）
+            sut.IsAutoGainEnabled = true;
+
+            // Assert 2: 未保存編集として検知され Custom 表示になること
+            Assert.Equal(-4.0f, sut.PreampDb, 3);
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.True(sut.IsCustom);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+
+            // Act 3: 保存済み PreampDb（-1.5 dB）へ戻すと未保存編集が解消されること
+            sut.PreampDb = -1.5f;
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("CustomAutoGainToggle", sut.ResolveDisplayPresetName());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// PreampDb が未保存（null）の旧カスタムプリセットでは Auto Gain ON で従来通り自動計算が行われ、
+    /// PreampDb の手動変更や Auto Gain 切替で HasUnsavedChanges が誤反応しないことを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task PreampDb未保存の旧カスタムプリセット_AutoGainONで自動計算されPreamp変更で未保存編集にならないこと()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmLegacyPreamp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var legacyCustom = EqualizerPreset.Create10Band(
+                "LegacyCustomNoPreamp",
+                [6.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f],
+                isCustom: true,
+                preampDb: null);
+            await eqService.SaveCustomPresetAsync(legacyCustom);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+            Assert.True(sut.IsAutoGainEnabled);
+
+            // Act 1: PreampDb == null の旧カスタムプリセットを選択
+            EqualizerPreset loadedLegacy = sut.Presets.First(p => p.IsCustom && p.Name == "LegacyCustomNoPreamp");
+            Assert.Null(loadedLegacy.PreampDb);
+            sut.SelectedPreset = loadedLegacy;
+            await Task.Delay(50);
+
+            // Assert 1: 従来通り Auto Gain（-6.0 dB）が計算され、未保存編集にはならない
+            Assert.Equal(-6.0f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+
+            // Act 2: PreampDb 手動変更および Auto Gain OFF -> ON 切替
+            sut.PreampDb = -2.0f;
+            Assert.False(sut.HasUnsavedChanges);
+
+            sut.IsAutoGainEnabled = false;
+            sut.PreampDb = -1.0f;
+            sut.IsAutoGainEnabled = true;
+
+            // Assert 2: 旧カスタムプリセット（PreampDb == null）では HasUnsavedChanges が誤反応しないこと
+            Assert.Equal(-6.0f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;
