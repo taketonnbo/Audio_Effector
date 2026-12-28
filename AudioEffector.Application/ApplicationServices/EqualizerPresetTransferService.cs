@@ -168,12 +168,13 @@ public sealed class EqualizerPresetTransferEntry
     public static EqualizerPresetTransferEntry FromEntity(EqualizerPreset preset, float? preampDb = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        float? effectivePreamp = preampDb ?? preset.PreampDb;
         return new EqualizerPresetTransferEntry
         {
             Id = preset.Id.Value,
             Name = preset.Name,
             GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList(),
-            PreampDb = preampDb.HasValue ? EqualizerSettings.NormalizePreampDb(preampDb.Value) : null
+            PreampDb = effectivePreamp.HasValue ? EqualizerSettings.NormalizePreampDb(effectivePreamp.Value) : null
         };
     }
 
@@ -201,7 +202,7 @@ public sealed class EqualizerPresetTransferEntry
             ? EqualizerPresetId.From(Id.Value)
             : EqualizerPresetId.New();
 
-        return new EqualizerPreset(presetId, safeName, bands, isCustom: true);
+        return new EqualizerPreset(presetId, safeName, bands, isCustom: true, preampDb: PreampDb);
     }
 }
 
