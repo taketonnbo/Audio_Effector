@@ -67,6 +67,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private int _timerCallbackActive;
 
     private EqualizerPreset? _selectedPreset;
+    private EqualizerPreset? _slotAPreset;
+    private EqualizerPreset? _slotBPreset;
     private bool _isCustom;
     private bool _hasUnsavedChanges;
     private bool _slotAHasUnsavedChanges;
@@ -82,6 +84,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private string _activeSlot = "A";
     private float _preampDb;
     private float _appliedPresetPreampDb;
+    private float _slotAAppliedPresetPreampDb;
+    private float _slotBAppliedPresetPreampDb;
     private float _slotAPreampDb;
     private float _slotBPreampDb;
     private bool _isAutoApplyingPreamp;
@@ -129,7 +133,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 bool unsavedChanged = false;
                 if (applyPreset)
                 {
-                    ResetAllSlotUnsavedStates();
+                    float initialAppliedPreamp = value!.PreampDb.HasValue
+                        ? EqualizerSettings.NormalizePreampDb(value.PreampDb.Value)
+                        : _appliedPresetPreampDb;
+                    SetActiveSlotPresetState(value, initialAppliedPreamp, hasUnsavedChanges: false);
                 }
 
                 if (applyPreset && _hasUnsavedChanges)
@@ -812,10 +819,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 if (EqualityComparer<EqualizerPreset?>.Default.Equals(_selectedPreset, preset))
                 {
-                    if (_hasUnsavedChanges || _slotAHasUnsavedChanges || _slotBHasUnsavedChanges)
+                    if (_hasUnsavedChanges)
                     {
                         float? restorePreampDb = _isAutoGainEnabled ? null : _appliedPresetPreampDb;
-                        ResetAllSlotUnsavedStates();
+                        SetActiveSlotPresetState(preset, restorePreampDb ?? _preampDb, hasUnsavedChanges: false);
                         HasUnsavedChanges = false;
                         _ = ApplyPresetAsync(preset, explicitPreampDb: restorePreampDb);
                         SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(preset.Name)));
@@ -1161,6 +1168,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         UpdateActiveSlotPreamp(_preampDb);
+        SetActiveSlotPresetState(_selectedPreset, _appliedPresetPreampDb, _hasUnsavedChanges);
     }
 
     private void ApplyAutoGainFromCurrentBands()
@@ -1194,7 +1202,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         ActiveSlot = normalizedSlot;
         float[] targetGains = IsSlotBActive ? _slotBGains : _slotAGains;
         float targetPreampDb = IsSlotBActive ? _slotBPreampDb : _slotAPreampDb;
-        await ApplySlotStateToBandsAndDspAsync(targetGains, targetPreampDb, $"Slot {ActiveSlot}");
+        EqualizerPreset? targetPreset = IsSlotBActive ? _slotBPreset : _slotAPreset;
+        float targetAppliedPreampDb = IsSlotBActive ? _slotBAppliedPresetPreampDb : _slotAAppliedPresetPreampDb;
+        bool targetHasUnsaved = IsSlotBActive ? _slotBHasUnsavedChanges : _slotAHasUnsavedChanges;
+        await ApplySlotStateToBandsAndDspAsync(
+            targetGains,
+            targetPreampDb,
+            targetPreset,
+            targetAppliedPreampDb,
+            targetHasUnsaved,
+            $"Slot {ActiveSlot}");
     }
 
     /// <summary>
@@ -1223,6 +1240,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         if (copyAToB)
         {
             Array.Copy(_slotAGains, _slotBGains, _slotAGains.Length);
+            _slotBPreset = _slotAPreset;
+            _slotBAppliedPresetPreampDb = _slotAAppliedPresetPreampDb;
             _slotBHasUnsavedChanges = _slotAHasUnsavedChanges;
             if (!EqualityComparer<float>.Default.Equals(_slotBPreampDb, _slotAPreampDb))
             {
@@ -1232,7 +1251,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (IsSlotBActive)
             {
-                await ApplySlotStateToBandsAndDspAsync(_slotBGains, _slotBPreampDb, "Slot B");
+                await ApplySlotStateToBandsAndDspAsync(
+                    _slotBGains,
+                    _slotBPreampDb,
+                    _slotBPreset,
+                    _slotBAppliedPresetPreampDb,
+                    _slotBHasUnsavedChanges,
+                    "Slot B");
             }
             else
             {
@@ -1242,6 +1267,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         else
         {
             Array.Copy(_slotBGains, _slotAGains, _slotBGains.Length);
+            _slotAPreset = _slotBPreset;
+            _slotAAppliedPresetPreampDb = _slotBAppliedPresetPreampDb;
             _slotAHasUnsavedChanges = _slotBHasUnsavedChanges;
             if (!EqualityComparer<float>.Default.Equals(_slotAPreampDb, _slotBPreampDb))
             {
@@ -1251,7 +1278,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (IsSlotAActive)
             {
-                await ApplySlotStateToBandsAndDspAsync(_slotAGains, _slotAPreampDb, "Slot A");
+                await ApplySlotStateToBandsAndDspAsync(
+                    _slotAGains,
+                    _slotAPreampDb,
+                    _slotAPreset,
+                    _slotAAppliedPresetPreampDb,
+                    _slotAHasUnsavedChanges,
+                    "Slot A");
             }
             else
             {
@@ -1260,7 +1293,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
     }
 
-    private async Task ApplySlotStateToBandsAndDspAsync(float[] gains, float preampDb, string presetName)
+    private async Task ApplySlotStateToBandsAndDspAsync(
+        float[] gains,
+        float preampDb,
+        EqualizerPreset? targetPreset,
+        float targetAppliedPresetPreampDb,
+        bool targetHasUnsavedChanges,
+        string presetName)
     {
         if (_disposed)
         {
@@ -1271,7 +1310,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         float normalizedPreamp = EqualizerSettings.NormalizePreampDb(preampDb);
         int applyVersion = Interlocked.Increment(ref _slotApplyVersion);
 
-        // await より前に UI 状態を同期確定させ、A/B 連続切替時の ActiveSlot と Bands/PreampDb の不整合ウィンドウをなくす
+        // await より前に UI 状態を同期確定させ、A/B 連続切替時の ActiveSlot と Bands/PreampDb/SelectedPreset の不整合ウィンドウをなくす
         RunOnUiThread(() =>
         {
             if (_disposed || Volatile.Read(ref _slotApplyVersion) != applyVersion)
@@ -1287,16 +1326,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     Bands[i].Gain = gainsSnapshot[i];
                 }
 
+                bool selectionChanged = !EqualityComparer<EqualizerPreset?>.Default.Equals(_selectedPreset, targetPreset);
+                _selectedPreset = targetPreset;
+                _appliedPresetPreampDb = targetAppliedPresetPreampDb;
+
                 if (SetProperty(ref _preampDb, normalizedPreamp, nameof(PreampDb)))
                 {
                     OnPropertyChanged(nameof(PreampDbText));
                 }
 
                 UpdateActiveSlotPreamp(normalizedPreamp);
-                // A/B 比較スロット切替・コピー時は元の選択プリセットを Custom へ自動移行させず、各スロット自身の未保存編集状態のみを復元する
-                bool slotUnsaved = IsSlotBActive ? _slotBHasUnsavedChanges : _slotAHasUnsavedChanges;
-                IsCustom = slotUnsaved || (_selectedPreset?.IsCustom ?? false);
-                HasUnsavedChanges = slotUnsaved;
+                IsCustom = targetHasUnsavedChanges || (targetPreset?.IsCustom ?? false);
+                HasUnsavedChanges = targetHasUnsavedChanges;
+                if (selectionChanged)
+                {
+                    OnPropertyChanged(nameof(SelectedPreset));
+                    NotifySelectedPresetActionStatesChanged();
+                }
+
+                NotifyPresetDisplayStateChanged();
             }
             finally
             {
@@ -1402,6 +1450,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     nextSelected = Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.Ordinal))
                         ?? Presets.FirstOrDefault(p => string.Equals(p.Name, lastUsedPreset, StringComparison.OrdinalIgnoreCase))
                         ?? Presets.FirstOrDefault();
+                    _slotAPreset = ResolvePresetInCollectionLocked(_slotAPreset);
+                    _slotBPreset = ResolvePresetInCollectionLocked(_slotBPreset)
+                        ?? EnsureBuiltInFlatPresetLocked();
                     _selectedPreset = null;
                 }
             }
@@ -1492,6 +1543,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                             ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.Ordinal))
                             ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.OrdinalIgnoreCase));
                     }
+
+                    _slotAPreset = ResolvePresetInCollectionLocked(_slotAPreset) ?? EnsureBuiltInFlatPresetLocked();
+                    _slotAHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotAGains, _slotAPreampDb, _slotAPreset, _slotAAppliedPresetPreampDb);
+                    _slotBPreset = ResolvePresetInCollectionLocked(_slotBPreset) ?? EnsureBuiltInFlatPresetLocked();
+                    _slotBHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotBGains, _slotBPreampDb, _slotBPreset, _slotBAppliedPresetPreampDb);
                 }
 
                 _selectedPreset = matched;
@@ -1508,7 +1564,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task ApplyPresetAsync(EqualizerPreset preset, float? explicitPreampDb = null)
     {
-        Interlocked.Increment(ref _slotApplyVersion);
+        int applyVersion = Interlocked.Increment(ref _slotApplyVersion);
+        string targetSlot = ActiveSlot;
         Interlocked.Increment(ref _suppressSelfPresetEventCount);
         try
         {
@@ -1521,6 +1578,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         RunOnUiThread(() =>
         {
+            if (_disposed
+                || Volatile.Read(ref _slotApplyVersion) != applyVersion
+                || !string.Equals(_activeSlot, targetSlot, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             _isApplyingPreset = true;
             try
             {
@@ -1575,7 +1639,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             _appliedPresetPreampDb = _preampDb;
             UpdateActiveSlotPreamp(_preampDb);
-            ResetAllSlotUnsavedStates();
+            SetActiveSlotPresetState(preset, _preampDb, hasUnsavedChanges: false);
             HasUnsavedChanges = false;
             NotifyCurveUpdated();
         });
@@ -1639,6 +1703,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
+        string originSlot = ActiveSlot;
+        float originPreampDb = PreampDb;
         var updatedPreset = new EqualizerPreset(
             preset.Id,
             preset.Name,
@@ -1646,7 +1712,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
                 Gain.FromDecibels(b.Gain))),
             isCustom: true,
-            preampDb: PreampDb);
+            preampDb: originPreampDb);
 
         await _equalizerService.SaveCustomPresetAsync(updatedPreset);
         RunOnUiThread(() =>
@@ -1670,15 +1736,33 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 }
             }
 
-            bool unsavedChanged = _hasUnsavedChanges;
-            ResetAllSlotUnsavedStates();
-            _hasUnsavedChanges = false;
-            _appliedPresetPreampDb = _preampDb;
-            _selectedPreset = updatedPreset;
-            OnPropertyChanged(nameof(SelectedPreset));
-            if (unsavedChanged)
+            if (string.Equals(_activeSlot, originSlot, StringComparison.OrdinalIgnoreCase))
             {
-                OnPropertyChanged(nameof(HasUnsavedChanges));
+                bool unsavedChanged = _hasUnsavedChanges;
+                _hasUnsavedChanges = false;
+                _appliedPresetPreampDb = originPreampDb;
+                _selectedPreset = updatedPreset;
+                SetActiveSlotPresetState(updatedPreset, originPreampDb, hasUnsavedChanges: false);
+                UpdateInactiveSlotPresetReference(preset, updatedPreset, isOverwrite: true);
+                OnPropertyChanged(nameof(SelectedPreset));
+                if (unsavedChanged)
+                {
+                    OnPropertyChanged(nameof(HasUnsavedChanges));
+                }
+            }
+            else
+            {
+                SetSlotPresetStateByName(originSlot, updatedPreset, originPreampDb, hasUnsavedChanges: false);
+                if (MatchesPresetReference(_selectedPreset, preset))
+                {
+                    _selectedPreset = updatedPreset;
+                    _appliedPresetPreampDb = originPreampDb;
+                    bool unsaved = ComputeHasUnsavedChanges();
+                    IsCustom = unsaved || updatedPreset.IsCustom;
+                    HasUnsavedChanges = unsaved;
+                    SetActiveSlotPresetState(updatedPreset, originPreampDb, unsaved);
+                    OnPropertyChanged(nameof(SelectedPreset));
+                }
             }
 
             NotifyPresetDisplayStateChanged();
@@ -1779,6 +1863,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
         }
 
+        string originSlot = ActiveSlot;
         Result<EqualizerPreset> renameResult = await _equalizerService.RenameCustomPresetAsync(preset.Name, newName);
         if (!renameResult.IsSuccess || renameResult.Value == null)
         {
@@ -1812,8 +1897,24 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 }
             }
 
-            _selectedPreset = renamedPreset;
-            OnPropertyChanged(nameof(SelectedPreset));
+            if (string.Equals(_activeSlot, originSlot, StringComparison.OrdinalIgnoreCase))
+            {
+                _selectedPreset = renamedPreset;
+                SetActiveSlotPresetState(renamedPreset, _appliedPresetPreampDb, _hasUnsavedChanges);
+                UpdateInactiveSlotPresetReference(preset, renamedPreset, isOverwrite: false);
+                OnPropertyChanged(nameof(SelectedPreset));
+            }
+            else
+            {
+                UpdateSlotPresetReferenceByName(originSlot, preset, renamedPreset, isOverwrite: false);
+                if (MatchesPresetReference(_selectedPreset, preset))
+                {
+                    _selectedPreset = renamedPreset;
+                    SetActiveSlotPresetState(renamedPreset, _appliedPresetPreampDb, _hasUnsavedChanges);
+                    OnPropertyChanged(nameof(SelectedPreset));
+                }
+            }
+
             NotifyPresetDisplayStateChanged();
             NotifySelectedPresetActionStatesChanged();
         });
@@ -1871,7 +1972,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
                     bool isCustomChanged = _isCustom;
                     bool unsavedChanged = _hasUnsavedChanges;
-                    ResetAllSlotUnsavedStates();
+                    SetActiveSlotPresetState(flatPresetToApply, 0.0f, hasUnsavedChanges: false);
                     _isCustom = false;
                     _hasUnsavedChanges = false;
                     OnPropertyChanged(nameof(SelectedPreset));
@@ -1892,6 +1993,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 lock (_presetsSyncLock)
                 {
                     RemoveMatchingCustomPresetsLocked(preset);
+                    ReplaceInactiveSlotIfMatchingDeletedLocked(preset);
                 }
 
                 // 万一コレクション変更通知により選択参照が外れた場合でも ComboBox の空欄化を防ぐ
@@ -1944,7 +2046,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             bool isCustomChanged = _isCustom;
             bool unsavedChanged = _hasUnsavedChanges;
             _selectedPreset = flatPreset;
-            ResetAllSlotUnsavedStates();
+            SetActiveSlotPresetState(flatPreset, 0.0f, hasUnsavedChanges: false);
             _isCustom = false;
             _hasUnsavedChanges = false;
             if (selectionChanged)
@@ -2084,9 +2186,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         RunOnUiThread(() =>
         {
             bool unsavedChanged = _hasUnsavedChanges;
-            ResetAllSlotUnsavedStates();
             _hasUnsavedChanges = false;
             _selectedPreset = first.Preset;
+            SetActiveSlotPresetState(first.Preset, first.PreampDb ?? _appliedPresetPreampDb, hasUnsavedChanges: false);
             OnPropertyChanged(nameof(SelectedPreset));
             if (unsavedChanged)
             {
@@ -2162,9 +2264,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             AddOrReplacePresetInCollection(parsed.Preset);
             bool unsavedChanged = _hasUnsavedChanges;
-            ResetAllSlotUnsavedStates();
             _hasUnsavedChanges = false;
             _selectedPreset = parsed.Preset;
+            SetActiveSlotPresetState(parsed.Preset, parsed.PreampDb ?? _appliedPresetPreampDb, hasUnsavedChanges: false);
             OnPropertyChanged(nameof(SelectedPreset));
             if (unsavedChanged)
             {
@@ -2208,7 +2310,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             _appliedPresetPreampDb = _preampDb;
             UpdateActiveSlotPreamp(_preampDb);
-            ResetAllSlotUnsavedStates();
+            SetActiveSlotPresetState(parsed.Preset, _preampDb, hasUnsavedChanges: false);
             HasUnsavedChanges = false;
             NotifyCurveUpdated();
         });
@@ -2410,7 +2512,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 {
                     bool selectionChanged = !ReferenceEquals(_selectedPreset, matchingPreset);
                     bool unsavedChanged = _hasUnsavedChanges;
-                    ResetAllSlotUnsavedStates();
+                    SetActiveSlotPresetState(matchingPreset, _appliedPresetPreampDb, hasUnsavedChanges: false);
                     _hasUnsavedChanges = false;
                     if (selectionChanged)
                     {
@@ -2461,6 +2563,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (isSavedPresetEvent)
             {
                 _appliedPresetPreampDb = _preampDb;
+                SetActiveSlotPresetState(_selectedPreset, _preampDb, hasUnsavedChanges: false);
                 HasUnsavedChanges = false;
             }
             else
@@ -2548,10 +2651,176 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         return false;
     }
 
-    private void ResetAllSlotUnsavedStates()
+    private EqualizerPreset? ResolvePresetInCollectionLocked(EqualizerPreset? target)
     {
-        _slotAHasUnsavedChanges = false;
-        _slotBHasUnsavedChanges = false;
+        if (target == null)
+        {
+            return null;
+        }
+
+        return Presets.FirstOrDefault(p => p.Id == target.Id)
+            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, target.Name, StringComparison.Ordinal))
+            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ReplaceInactiveSlotIfMatchingDeletedLocked(EqualizerPreset deletedPreset)
+    {
+        EqualizerPreset? inactivePreset = IsSlotBActive ? _slotAPreset : _slotBPreset;
+        if (inactivePreset == null)
+        {
+            return;
+        }
+
+        bool matchesDeleted = ReferenceEquals(inactivePreset, deletedPreset)
+            || (inactivePreset.IsCustom
+                && (inactivePreset.Id == deletedPreset.Id
+                    || string.Equals(inactivePreset.Name, deletedPreset.Name, StringComparison.OrdinalIgnoreCase)));
+        if (!matchesDeleted)
+        {
+            return;
+        }
+
+        EqualizerPreset flatPreset = EnsureBuiltInFlatPresetLocked();
+        if (IsSlotBActive)
+        {
+            _slotAPreset = flatPreset;
+            _slotAAppliedPresetPreampDb = 0.0f;
+            _slotAHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotAGains, _slotAPreampDb, flatPreset, 0.0f);
+        }
+        else
+        {
+            _slotBPreset = flatPreset;
+            _slotBAppliedPresetPreampDb = 0.0f;
+            _slotBHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotBGains, _slotBPreampDb, flatPreset, 0.0f);
+        }
+    }
+
+    private static bool MatchesPresetReference(EqualizerPreset? candidate, EqualizerPreset target)
+    {
+        if (candidate == null)
+        {
+            return false;
+        }
+
+        return ReferenceEquals(candidate, target)
+            || (candidate.IsCustom
+                && (candidate.Id == target.Id
+                    || string.Equals(candidate.Name, target.Name, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void SetSlotPresetStateByName(string slotName, EqualizerPreset? preset, float appliedPreampDb, bool hasUnsavedChanges)
+    {
+        if (string.Equals(slotName, "B", StringComparison.OrdinalIgnoreCase))
+        {
+            _slotBPreset = preset;
+            _slotBAppliedPresetPreampDb = appliedPreampDb;
+            _slotBHasUnsavedChanges = hasUnsavedChanges;
+        }
+        else
+        {
+            _slotAPreset = preset;
+            _slotAAppliedPresetPreampDb = appliedPreampDb;
+            _slotAHasUnsavedChanges = hasUnsavedChanges;
+        }
+    }
+
+    private void UpdateSlotPresetReferenceByName(string slotName, EqualizerPreset previousPreset, EqualizerPreset updatedPreset, bool isOverwrite)
+    {
+        bool isSlotB = string.Equals(slotName, "B", StringComparison.OrdinalIgnoreCase);
+        EqualizerPreset? slotPreset = isSlotB ? _slotBPreset : _slotAPreset;
+        if (!MatchesPresetReference(slotPreset, previousPreset))
+        {
+            return;
+        }
+
+        if (isSlotB)
+        {
+            _slotBPreset = updatedPreset;
+            if (isOverwrite)
+            {
+                _slotBHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotBGains, _slotBPreampDb, updatedPreset, _slotBAppliedPresetPreampDb);
+            }
+        }
+        else
+        {
+            _slotAPreset = updatedPreset;
+            if (isOverwrite)
+            {
+                _slotAHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotAGains, _slotAPreampDb, updatedPreset, _slotAAppliedPresetPreampDb);
+            }
+        }
+    }
+
+    private void UpdateInactiveSlotPresetReference(EqualizerPreset previousPreset, EqualizerPreset updatedPreset, bool isOverwrite)
+    {
+        EqualizerPreset? inactivePreset = IsSlotBActive ? _slotAPreset : _slotBPreset;
+        if (inactivePreset == null)
+        {
+            return;
+        }
+
+        bool matches = ReferenceEquals(inactivePreset, previousPreset)
+            || (inactivePreset.IsCustom
+                && (inactivePreset.Id == previousPreset.Id
+                    || string.Equals(inactivePreset.Name, previousPreset.Name, StringComparison.OrdinalIgnoreCase)));
+        if (!matches)
+        {
+            return;
+        }
+
+        if (IsSlotBActive)
+        {
+            _slotAPreset = updatedPreset;
+            if (isOverwrite)
+            {
+                _slotAHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotAGains, _slotAPreampDb, updatedPreset, _slotAAppliedPresetPreampDb);
+            }
+        }
+        else
+        {
+            _slotBPreset = updatedPreset;
+            if (isOverwrite)
+            {
+                _slotBHasUnsavedChanges = ComputeHasUnsavedChangesForSlot(_slotBGains, _slotBPreampDb, updatedPreset, _slotBAppliedPresetPreampDb);
+            }
+        }
+    }
+
+    private static bool ComputeHasUnsavedChangesForSlot(float[] gains, float preampDb, EqualizerPreset? preset, float appliedPreampDb)
+    {
+        if (preset == null || gains.Length != preset.Bands.Count)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < gains.Length; i++)
+        {
+            if (Math.Abs(gains[i] - preset.Bands[i].Gain.Value) > GAIN_COMPARISON_EPSILON)
+            {
+                return true;
+            }
+        }
+
+        float expectedPreampDb = preset.PreampDb.HasValue
+            ? EqualizerSettings.NormalizePreampDb(preset.PreampDb.Value)
+            : appliedPreampDb;
+        return Math.Abs(preampDb - expectedPreampDb) > GAIN_COMPARISON_EPSILON;
+    }
+
+    private void SetActiveSlotPresetState(EqualizerPreset? preset, float appliedPreampDb, bool hasUnsavedChanges)
+    {
+        if (IsSlotBActive)
+        {
+            _slotBPreset = preset;
+            _slotBAppliedPresetPreampDb = appliedPreampDb;
+            _slotBHasUnsavedChanges = hasUnsavedChanges;
+        }
+        else
+        {
+            _slotAPreset = preset;
+            _slotAAppliedPresetPreampDb = appliedPreampDb;
+            _slotAHasUnsavedChanges = hasUnsavedChanges;
+        }
     }
 
     private void SetActiveSlotHasUnsavedChanges(bool value)
