@@ -3317,6 +3317,77 @@ public sealed class EqualizerViewModelTests
         Assert.True(sut.HasUnsavedChanges);
     }
 
+    /// <summary>
+    /// Auto Gain ON 時の独立スロット往復（A=Rock / B=Flat）で基準プリアンプが相互汚染しないこと、
+    /// および ApplyPresetAsync 待機中に B スロットへ切り替えても遅延完了が B スロットの状態を破損しないことを検証します（#1290）。
+    /// </summary>
+    [Trait("Category", "Unit")]
+    [Fact]
+    public async Task AB比較スロット遅延競合とAutoGainON往復_適用完了前の切替で新スロットが上書きされないこと()
+    {
+        // Arrange
+        var delayedApplyGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool delayNextPresetApply = false;
+        _audioEngineMock
+            .Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+            .Returns<float[], CancellationToken>(async (_, _) =>
+            {
+                if (delayNextPresetApply)
+                {
+                    delayNextPresetApply = false;
+                    await delayedApplyGate.Task;
+                }
+            });
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        await sut.InitializationTask;
+        Assert.True(sut.IsAutoGainEnabled);
+
+        EqualizerPreset flatPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+        EqualizerPreset rockPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+        float expectedRockPreamp = EqualizerSettings.CalculateAutoGainPreampDb(rockPreset.Bands.Select(b => b.Gain.Value));
+
+        // Act 1: Auto Gain ON で A=Rock -> B=Flat -> A=Rock を往復
+        sut.SelectedPreset = rockPreset;
+        await Task.Delay(30);
+        Assert.Equal(expectedRockPreamp, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+
+        await sut.SelectSlotAsync("B");
+        Assert.Same(flatPreset, sut.SelectedPreset);
+        Assert.Equal(0.0f, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+
+        await sut.SelectSlotAsync("A");
+        Assert.Same(rockPreset, sut.SelectedPreset);
+        Assert.Equal(expectedRockPreamp, sut.PreampDb, 3);
+        Assert.False(sut.HasUnsavedChanges);
+
+        // Act 2: スロット A で Rock 適用を遅延させたままスロット B へ切り替え、その後遅延完了を解放
+        EqualizerPreset jazzPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Jazz");
+        delayNextPresetApply = true;
+        sut.SelectedPreset = jazzPreset;
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.Same(flatPreset, sut.SelectedPreset);
+
+        delayedApplyGate.TrySetResult(true);
+        await Task.Delay(50);
+
+        // Assert: スロット B の状態（Flat / 全バンド 0 dB / PREAMP 0 dB）が遅延した Jazz 適用で上書きされないこと
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.Same(flatPreset, sut.SelectedPreset);
+        Assert.Equal("Flat", sut.DisplayPresetName);
+        Assert.False(sut.HasUnsavedChanges);
+        Assert.All(sut.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
+        Assert.Equal(0.0f, sut.PreampDb, 3);
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;
