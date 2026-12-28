@@ -35,6 +35,7 @@ public class LibraryApplicationService
     private readonly ITrackScanCacheStore? _trackScanCacheStore;
     private readonly IFileSystemService _fileSystemService;
     private readonly ITagRepository? _tagRepository;
+    private readonly IAppLogger? _logger;
 
     /// <summary>
     /// LibraryApplicationServiceを初期化します
@@ -46,6 +47,7 @@ public class LibraryApplicationService
     /// <param name="trackScanCacheStore">スキャンキャッシュ差分検知ストア（未指定時はリポジトリが実装していれば自動利用）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（未指定時は既定実装）</param>
     /// <param name="tagRepository">カスタムタグリポジトリ（未指定時はタグハイドレーションをスキップ）</param>
+    /// <param name="logger">アプリケーションロガー（任意。破損・0 バイトファイルスキップ時の警告記録に使用）</param>
     public LibraryApplicationService(
         ITrackRepository trackRepository,
         IFavoriteRepository favoriteRepository,
@@ -53,7 +55,8 @@ public class LibraryApplicationService
         IEventBus eventBus,
         ITrackScanCacheStore? trackScanCacheStore = null,
         IFileSystemService? fileSystemService = null,
-        ITagRepository? tagRepository = null)
+        ITagRepository? tagRepository = null,
+        IAppLogger? logger = null)
     {
         _trackRepository = trackRepository ?? throw new ArgumentNullException(nameof(trackRepository));
         _favoriteRepository = favoriteRepository ?? throw new ArgumentNullException(nameof(favoriteRepository));
@@ -62,6 +65,7 @@ public class LibraryApplicationService
         _trackScanCacheStore = trackScanCacheStore ?? (trackRepository as ITrackScanCacheStore);
         _fileSystemService = fileSystemService ?? DefaultFileSystemService.Instance;
         _tagRepository = tagRepository;
+        _logger = logger;
     }
 
     /// <summary>
@@ -169,6 +173,7 @@ public class LibraryApplicationService
             var (_, fileSize) = _fileSystemService.TryGetFileMetadata(file);
             if (fileSize.HasValue && fileSize.Value == 0)
             {
+                LogSkippedEmptyFileWarning(file);
                 progress?.Report((double)(i + 1) / totalCount);
                 continue;
             }
@@ -444,6 +449,7 @@ public class LibraryApplicationService
             // 0 バイトの空ファイルは取り込み対象から除外し、既存登録済みの場合はオフライン化へ倒す（CN-LIB-INV-001）
             if (fileSize.HasValue && fileSize.Value == 0)
             {
+                LogSkippedEmptyFileWarning(file);
                 skippedEmptyFileCount++;
                 continue;
             }
@@ -1342,5 +1348,16 @@ public class LibraryApplicationService
         var allTracks = await GetPersistedTracksAsync(cancellationToken).ConfigureAwait(false);
         var matched = LibraryTrackStateHelper.ApplyFavorites(entries, allTracks);
         return new LibraryFavoriteTracksResult(matched, entries);
+    }
+
+    private void LogSkippedEmptyFileWarning(string filePath)
+    {
+        string safeFileName = Path.GetFileName(filePath);
+        if (string.IsNullOrWhiteSpace(safeFileName))
+        {
+            safeFileName = "<unknown>";
+        }
+
+        _logger?.Warn($"0 バイトの破損または空の音声ファイルを検出したためスキャン対象からスキップしました (file={safeFileName})。");
     }
 }

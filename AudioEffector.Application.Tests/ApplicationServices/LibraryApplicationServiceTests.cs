@@ -1855,6 +1855,76 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.True(File.Exists(emptyFile));
     }
 
+    /// <summary>
+    /// 0 バイト破損ファイルが混在するフォルダをスキャンした際、LoadAndSyncFolderAsync および ScanFolderAsync の双方で
+    /// 対象ファイル名（フルパス非露出）と理由を含む WARN ログが IAppLogger へ出力されることを検証します（#1253）。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsyncとScanFolderAsync_0バイト破損ファイル混在時_ファイル名付きのWARNログが出力されること()
+    {
+        // Arrange
+        string scanDir = Path.Combine(_tempDirectory, $"CorruptWarnLog_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(scanDir);
+        string validFile = Path.Combine(scanDir, "valid.wav");
+        string zeroWav = Path.Combine(scanDir, "corrupted_zero_byte.wav");
+        string zeroMp3 = Path.Combine(scanDir, "corrupted_zero_byte.mp3");
+        await File.WriteAllBytesAsync(validFile, [1, 2, 3, 4]);
+        await File.WriteAllBytesAsync(zeroWav, Array.Empty<byte>());
+        await File.WriteAllBytesAsync(zeroMp3, Array.Empty<byte>());
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var warnings = new List<string>();
+        var loggerMock = new Mock<IAppLogger>();
+        loggerMock.Setup(l => l.Warn(It.IsAny<string>(), It.IsAny<Exception?>()))
+            .Callback<string, Exception?>((msg, _) => warnings.Add(msg));
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object,
+            logger: loggerMock.Object);
+
+        // Act 1: LoadAndSyncFolderAsync
+        var plan = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest
+        {
+            FolderPath = scanDir,
+            MetadataExtractorOverride = path => new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(path),
+                title: Path.GetFileNameWithoutExtension(path),
+                artist: "Artist",
+                album: "Album",
+                duration: TimeSpan.FromSeconds(1),
+                format: "WAV")
+        });
+
+        // Assert 1
+        Assert.Equal(2, plan.SkippedEmptyFileCount);
+        Assert.Single(plan.AddedTracks);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, w => w.Contains("corrupted_zero_byte.wav", StringComparison.Ordinal) && w.Contains("0 バイト", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Contains("corrupted_zero_byte.mp3", StringComparison.Ordinal) && w.Contains("0 バイト", StringComparison.Ordinal));
+        Assert.All(warnings, w => Assert.DoesNotContain(scanDir, w, StringComparison.OrdinalIgnoreCase));
+
+        // Act 2: ScanFolderAsync
+        warnings.Clear();
+        var scanned = await sut.ScanFolderAsync(scanDir);
+
+        // Assert 2
+        Assert.Single(scanned);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, w => w.Contains("corrupted_zero_byte.wav", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Contains("corrupted_zero_byte.mp3", StringComparison.Ordinal));
+        Assert.All(warnings, w => Assert.DoesNotContain(scanDir, w, StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed class DirectTestProgress<T>(Action<T> handler) : IProgress<T>
     {
         public void Report(T value) => handler(value);

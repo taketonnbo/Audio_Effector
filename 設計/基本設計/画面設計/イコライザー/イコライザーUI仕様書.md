@@ -62,7 +62,7 @@
 
 ## 5. 構成要素と状態表現
 
-- **EQ バイパス連動**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態と現在の表示プリセット名はタイトルバー右上の EQ 状態チップ（ツールチップ）・下部ステータスバー・パンくずリストとリアルタイム同期する。保存済みプリセット（組み込み・カスタム問わず）が選択され未保存編集がないとき（`HasUnsavedChanges == false`）はプリセット名（例: `EQ: ST_Custom_EQ`）、未選択またはスライダー手動変更等による未保存編集時（`HasUnsavedChanges == true`）は `Custom`（パンくずリストでは「カスタム」）を表示する。
+- **EQ バイパス連動とプリセット表示同期**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態と現在の表示プリセット名（`DisplayPresetName`）はタイトルバー右上の EQ 状態チップ（ツールチップ）・下部ステータスバー・パンくずリスト・下部プリセット `ComboBox`（`PresetComboBox` および未保存時オーバーレイ `PresetCustomDisplayOverlay`）の 4 箇所でリアルタイム同期する。保存済みプリセット（組み込み・カスタム問わず）が選択され未保存編集がないとき（`HasUnsavedChanges == false`）はプリセット名（例: `EQ: ST_Custom_EQ`）、未選択またはバンドスライダー／プリアンプの手動変更等による未保存編集時（`HasUnsavedChanges == true`）は `Custom`（パンくずリストでは「カスタム」）を表示する。未保存編集状態でドロップダウンから同一プリセットを再選択した場合も保存済み設定へ即時再適用し、表示をプリセット名へ復帰させる。
 - **出力ピークメーターと CLIP 警告**: `IsClipping == false` のときはメーターが `DarkNeonCyanBrush`、`CLIP` バッジが `ControlBackgroundBrush`（`Opacity="0.45"`, 文字 `MutedTextForegroundBrush`）。`IsClipping == true` でメーターとバッジ背景が `DangerBrush`（バッジ `Opacity="1.0"`, 文字 `OverlayForegroundBrush`）へ切り替わる。
 - **SAVE / RENAME / DELETE ボタンの無効状態**: 組み込みプリセット選択時は `SavePresetCommand`・`RenamePresetCommand`・`DeletePresetCommand` がいずれも無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`SavePresetToolTip` / `RenamePresetToolTip` / `DeletePresetToolTip`）を表示する。
 - **AutoEQ 取込ダイアログの状態**: 解析成功時のみ `取り込んで適用` ボタンを有効化し、プレビュー領域に検出形式・項目数・Preamp・10 バンド変換値を表示する。ファイルサイズ超過や読込・解析エラー時は `ErrorBannerBorder` を `Visible` 化してインライン表示し、プリセット名またはプロファイルテキストの再編集時に自動クリアする。
@@ -70,11 +70,13 @@
 
 ## 6. インタラクション
 
-- **スライダー・カーブ・音量操作**:
+- **スライダー・カーブ・A/B 比較・音量操作**:
   - 各バンドスライダー領域のダブルクリック（`OnBandSliderPreviewMouseLeftButtonDown`）またはカーブ制御ノードのダブルクリックで対象バンドを `0.0 dB` へリセットする。
+  - A/B 比較スロット（`A` / `B` ボタンおよび `A→B` / `B→A` コピーボタン）では 10 バンドゲインに加えて `PREAMP` 値もスロットごとに独立保持し、切替・コピー時に DSP および `PREAMP` スライダー／数値表示へ即時反映する（スロット復帰時は `Auto Gain` 有効時でも保持 `PREAMP` 値を上書きせず復元する）。
   - カーブタブでは制御ノードの上下ドラッグによるゲイン調整、ホバー時のバンド周波数・ゲイン表示、および再生中リアルタイム 64 バンドスペクトラムの背景重ね合わせ（表示状態は `UiSettings` へ保持）を提供する。
   - マスター音量は縦スライダーまたは `+` / `-` ボタン（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）で即時変更する。
 - **プリセット・外部同期**:
-  - `SAVE` で選択中カスタムプリセットへの現在の 10 バンドゲインおよび `PREAMP` 値の即時上書き保存、`NEW SAVE` で共通文字入力ダイアログ経由の新規カスタムプリセット追加保存（10 バンドゲイン＋`PREAMP` 値）、`RENAME` で共通文字入力ダイアログ経由の名称変更（保存済み `PREAMP` 値維持）、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。保存済み `PREAMP` 値を持つカスタムプリセットを選択・適用した際は `Auto Gain` ON でも保存済み `PREAMP` 値を優先復元し、その後の手動バンド変更時のみ `Auto Gain` が追従する（`PREAMP` 手動変更も未保存編集として検知し `SAVE` で保存可能）。完了通知は非ブロッキングトーストで表示する。カスタムプリセット削除時は、スマート自動切替の次優先順位ルールへ遷移した場合を除き、`Flat` へ強制切替せず現在の有効ゲイン・DSP 状態を維持したまま選択解除する（`CN-EQ-INV-005`）。
+  - `SAVE` で選択中カスタムプリセットへの現在の 10 バンドゲインおよび `PREAMP` 値の即時上書き保存、`NEW SAVE` で共通文字入力ダイアログ経由の新規カスタムプリセット追加保存（10 バンドゲイン＋`PREAMP` 値）、`RENAME` で共通文字入力ダイアログ経由の名称変更（保存済み `PREAMP` 値維持）、`RESET` でフラットリセット（全 10 バンド `0.0 dB` / `PREAMP 0.0 dB`）、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。保存済み `PREAMP` 値を持つカスタムプリセットを選択・適用した際は `Auto Gain` ON/OFF いずれでも保存済み `PREAMP` 値を優先復元し、その後の手動バンド変更時のみ `Auto Gain` が追従する（`PREAMP` 手動変更および `Auto Gain` ON 切替による乖離も未保存編集として検知し `SAVE` で保存可能）。完了通知は非ブロッキングトーストで表示する。適用中のカスタムプリセットを UI から削除した際は、スマート自動切替の次優先順位ルールへ遷移した場合を除き、一覧除去（ID・名称一致するカスタム項目を一括除去）に先立って `Presets` 内の組み込み `Flat` インスタンスへ選択参照を切り替え、除去後も参照一致を保証したうえで全 10 バンド `0.0 dB` / `PREAMP 0.0 dB`（RESET 状態）へ遷移し、`ComboBox` の空欄化を防ぎつつ削除ボタンを無効化・パンくず・ステータスバー・`ComboBox` 表示をすべて `Flat` へ揃える（前回使用プリセットも `Flat` で永続化）。
   - 画面外（タイトルバーメニュー・自動切替・MCP 連携）からのプリセット／パラメータ変更イベントを受信すると、スライダー・カーブ・バイパス・プリアンプ・リミッター表示を即時同期する。
   - 手動画面リフレッシュ（`ReloadPresetsPreservingStateAsync`）および MCP サーバからの IPC 自動同期（`sync_equalizer_presets` → `SyncPresetsFromRepositoryAsync`）時は、現在適用中の 10 バンドゲイン・プリアンプ・DSP 状態・カスタム調整値を上書きせずプリセット一覧（およびタイトルバーの EQ プリセットサブメニュー）を永続化リポジトリから最新化する。選択中のカスタムプリセットが外部から削除されていた場合はバンドゲインを維持したまま選択参照のみ解除し、削除ボタンを無効化する。なお `SyncPresetsFromRepositoryAsync` は一覧最新化後に `EqualizerPresetsCatalogChangedEvent`（`Synced`）を発行し、スマート自動切替有効時は即時再評価を連動させる。
+  - AutoEQ 取込（`ImportAutoEqProfileTextAsync`）時はサービス層の適用・プリアンプ設定完了まで自己イベント受信を抑止して Auto Gain との一時競合を防止し、フォルダスキャン完了・ビュー切替（`CachedViewHost`）・一覧再読込（`LoadPresetsAsync` の再読込ガードおよび大文字・小文字非区別フォールバック）においても適用中のプリセット・全 10 バンド・プリアンプ値が予期せず `Flat` へ戻らず維持される。
