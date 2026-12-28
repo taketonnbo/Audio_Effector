@@ -276,17 +276,19 @@ public sealed class EqualizerTools
     }
 
     /// <summary>
-    /// 指定したプリセット名と 10 バンドゲインをカスタムプリセットとして <c>presets.json</c> へ保存します。
+    /// 指定したプリセット名と 10 バンドゲインおよび任意プリアンプ値をカスタムプリセットとして <c>presets.json</c> へ保存します。
     /// </summary>
     /// <param name="name">保存するカスタムプリセット名（組み込みプリセット名は上書き不可）。</param>
     /// <param name="bandGains">10 バンドのゲイン値配列（dB、-12.0〜+12.0）。</param>
+    /// <param name="preampDb">任意のプリアンプゲイン（dB、-12.0〜+12.0。省略時は未設定）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>保存結果およびプリセット情報を含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "save_equalizer_preset")]
-    [Description("指定したプリセット名と 10 バンドゲイン配列（-12.0〜+12.0 dB）をカスタムプリセットとしてプロセス間ファイルロック付きで presets.json へ保存します（Audio Effector 本体未起動でも利用可能）。組み込みプリセット名の上書きは禁止されており、同名のカスタムプリセットが存在する場合は上書き更新します。")]
+    [Description("指定したプリセット名と 10 バンドゲイン配列（-12.0〜+12.0 dB）および任意プリアンプゲイン（-12.0〜+12.0 dB）をカスタムプリセットとしてプロセス間ファイルロック付きで presets.json へ保存します（Audio Effector 本体未起動でも利用可能）。組み込みプリセット名の上書きは禁止されており、同名のカスタムプリセットが存在する場合は上書き更新します。")]
     public async Task<CallToolResult> SaveEqualizerPresetAsync(
         [Description("保存するカスタムプリセット名（必須、1〜100文字、組み込みプリセット名は指定不可）")] string name,
         [Description("10 バンドのゲイン配列（必須、要素数 10、各値 -12.0〜+12.0 dB、31.25Hz〜16kHz 順）")] float[] bandGains,
+        [Description("カスタムプリセットへ保存するプリアンプゲイン（任意、-12.0〜+12.0 dB）")] float? preampDb = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -321,6 +323,14 @@ public sealed class EqualizerTools
             return bandGainsError;
         }
 
+        if (preampDb.HasValue && (!float.IsFinite(preampDb.Value) || preampDb.Value < EqualizerSettings.MinPreampDb || preampDb.Value > EqualizerSettings.MaxPreampDb))
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                $"preampDb は {EqualizerSettings.MinPreampDb:F1}〜{EqualizerSettings.MaxPreampDb:F1} dB の範囲で指定してください。",
+                new { parameter = "preampDb", min = EqualizerSettings.MinPreampDb, max = EqualizerSettings.MaxPreampDb });
+        }
+
         try
         {
             IReadOnlyList<EqualizerPreset> existingPresets = await _equalizerService
@@ -341,7 +351,7 @@ public sealed class EqualizerTools
             bool overwritten = existingPresets.Any(
                 p => p.IsCustom && string.Equals(p.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
-            EqualizerPreset preset = EqualizerPreset.Create10Band(trimmedName, bandGains, isCustom: true);
+            EqualizerPreset preset = EqualizerPreset.Create10Band(trimmedName, bandGains, isCustom: true, preampDb: preampDb);
             await _equalizerService
                 .SaveCustomPresetAsync(preset, cancellationToken)
                 .ConfigureAwait(false);
