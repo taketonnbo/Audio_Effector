@@ -69,6 +69,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
     private bool _hasUnsavedChanges;
+    private bool _slotAHasUnsavedChanges;
+    private bool _slotBHasUnsavedChanges;
     private bool _isApplyingPreset;
     private bool _isReloadingPresets;
     private int _suppressSelfPresetEventCount;
@@ -125,6 +127,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _selectedPreset = value;
                 bool applyPreset = value != null && !_isReloadingPresets;
                 bool unsavedChanged = false;
+                if (applyPreset)
+                {
+                    ResetAllSlotUnsavedStates();
+                }
+
                 if (applyPreset && _hasUnsavedChanges)
                 {
                     _hasUnsavedChanges = false;
@@ -207,6 +214,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _hasUnsavedChanges;
         private set
         {
+            SetActiveSlotHasUnsavedChanges(value);
             if (SetProperty(ref _hasUnsavedChanges, value))
             {
                 NotifyPresetDisplayStateChanged();
@@ -1214,6 +1222,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         if (copyAToB)
         {
             Array.Copy(_slotAGains, _slotBGains, _slotAGains.Length);
+            _slotBHasUnsavedChanges = _slotAHasUnsavedChanges;
             if (!EqualityComparer<float>.Default.Equals(_slotBPreampDb, _slotAPreampDb))
             {
                 _slotBPreampDb = _slotAPreampDb;
@@ -1232,6 +1241,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         else
         {
             Array.Copy(_slotBGains, _slotAGains, _slotBGains.Length);
+            _slotAHasUnsavedChanges = _slotBHasUnsavedChanges;
             if (!EqualityComparer<float>.Default.Equals(_slotAPreampDb, _slotBPreampDb))
             {
                 _slotAPreampDb = _slotBPreampDb;
@@ -1282,7 +1292,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 }
 
                 UpdateActiveSlotPreamp(normalizedPreamp);
-                UpdateUnsavedAndCustomState();
+                // A/B 比較スロット切替・コピー時は元の選択プリセットを Custom へ自動移行させず、各スロット自身の未保存編集状態のみを復元する
+                bool slotUnsaved = IsSlotBActive ? _slotBHasUnsavedChanges : _slotAHasUnsavedChanges;
+                IsCustom = slotUnsaved || (_selectedPreset?.IsCustom ?? false);
+                HasUnsavedChanges = slotUnsaved;
             }
             finally
             {
@@ -1561,6 +1574,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             _appliedPresetPreampDb = _preampDb;
             UpdateActiveSlotPreamp(_preampDb);
+            ResetAllSlotUnsavedStates();
             HasUnsavedChanges = false;
             NotifyCurveUpdated();
         });
@@ -1656,6 +1670,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
 
             bool unsavedChanged = _hasUnsavedChanges;
+            ResetAllSlotUnsavedStates();
             _hasUnsavedChanges = false;
             _appliedPresetPreampDb = _preampDb;
             _selectedPreset = updatedPreset;
@@ -1855,6 +1870,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
                     bool isCustomChanged = _isCustom;
                     bool unsavedChanged = _hasUnsavedChanges;
+                    ResetAllSlotUnsavedStates();
                     _isCustom = false;
                     _hasUnsavedChanges = false;
                     OnPropertyChanged(nameof(SelectedPreset));
@@ -1927,6 +1943,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             bool isCustomChanged = _isCustom;
             bool unsavedChanged = _hasUnsavedChanges;
             _selectedPreset = flatPreset;
+            ResetAllSlotUnsavedStates();
             _isCustom = false;
             _hasUnsavedChanges = false;
             if (selectionChanged)
@@ -2066,6 +2083,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         RunOnUiThread(() =>
         {
             bool unsavedChanged = _hasUnsavedChanges;
+            ResetAllSlotUnsavedStates();
             _hasUnsavedChanges = false;
             _selectedPreset = first.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
@@ -2143,6 +2161,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             AddOrReplacePresetInCollection(parsed.Preset);
             bool unsavedChanged = _hasUnsavedChanges;
+            ResetAllSlotUnsavedStates();
             _hasUnsavedChanges = false;
             _selectedPreset = parsed.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
@@ -2188,6 +2207,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             _appliedPresetPreampDb = _preampDb;
             UpdateActiveSlotPreamp(_preampDb);
+            ResetAllSlotUnsavedStates();
             HasUnsavedChanges = false;
             NotifyCurveUpdated();
         });
@@ -2389,6 +2409,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 {
                     bool selectionChanged = !ReferenceEquals(_selectedPreset, matchingPreset);
                     bool unsavedChanged = _hasUnsavedChanges;
+                    ResetAllSlotUnsavedStates();
                     _hasUnsavedChanges = false;
                     if (selectionChanged)
                     {
@@ -2524,6 +2545,24 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         return false;
+    }
+
+    private void ResetAllSlotUnsavedStates()
+    {
+        _slotAHasUnsavedChanges = false;
+        _slotBHasUnsavedChanges = false;
+    }
+
+    private void SetActiveSlotHasUnsavedChanges(bool value)
+    {
+        if (IsSlotBActive)
+        {
+            _slotBHasUnsavedChanges = value;
+        }
+        else
+        {
+            _slotAHasUnsavedChanges = value;
+        }
     }
 
     private void UpdateUnsavedAndCustomState()
