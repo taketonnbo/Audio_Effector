@@ -812,9 +812,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 if (EqualityComparer<EqualizerPreset?>.Default.Equals(_selectedPreset, preset))
                 {
-                    if (_hasUnsavedChanges)
+                    if (_hasUnsavedChanges || _slotAHasUnsavedChanges || _slotBHasUnsavedChanges)
                     {
                         float? restorePreampDb = _isAutoGainEnabled ? null : _appliedPresetPreampDb;
+                        ResetAllSlotUnsavedStates();
                         HasUnsavedChanges = false;
                         _ = ApplyPresetAsync(preset, explicitPreampDb: restorePreampDb);
                         SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(preset.Name)));
