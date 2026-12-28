@@ -53,10 +53,12 @@ public sealed record EqualizerBandDto(
 /// <param name="Name">プリセット名。</param>
 /// <param name="IsCustom">ユーザー作成のカスタムプリセットかどうか（<see langword="false"/> は組み込みプリセット）。</param>
 /// <param name="Bands">10 バンドの周波数・ゲイン一覧。</param>
+/// <param name="PreampDb">カスタムプリセットに保存されたプリアンプゲイン（dB、-12.0〜+12.0。組み込みプリセットまたは未設定時は <see langword="null"/>）。</param>
 public sealed record EqualizerPresetSummaryDto(
     string Name,
     bool IsCustom,
-    IReadOnlyList<EqualizerBandDto> Bands)
+    IReadOnlyList<EqualizerBandDto> Bands,
+    float? PreampDb = null)
 {
     /// <summary>
     /// ドメインの <see cref="EqualizerPreset"/> から <see cref="EqualizerPresetSummaryDto"/> を生成します。
@@ -76,7 +78,8 @@ public sealed record EqualizerPresetSummaryDto(
         return new EqualizerPresetSummaryDto(
             Name: preset.Name,
             IsCustom: preset.IsCustom,
-            Bands: bands);
+            Bands: bands,
+            PreampDb: preset.PreampDb);
     }
 }
 

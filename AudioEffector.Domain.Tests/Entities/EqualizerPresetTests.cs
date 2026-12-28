@@ -189,4 +189,31 @@ public class EqualizerPresetTests
         Assert.Empty(jsonAttributedMembers);
         Assert.Empty(schemaVersionMembers);
     }
+
+    /// <summary>
+    /// カスタムプリセット生成時に PreampDb が -12.0〜+12.0 dB へ正規化（NaN/無限大は 0.0 dB）されて保持され、
+    /// 組み込みプリセットでは PreampDb が常に null となることを検証します（#1279）。
+    /// </summary>
+    [Fact]
+    public void Create10Band_カスタムプリセットのPreampDb指定時_正規化保持され組み込みはnullになること()
+    {
+        // Arrange
+        float[] gains = [1f, 2f, 0f, 0f, 0f, 0f, 0f, 0f, -1f, -2f];
+
+        // Act
+        var normalCustom = EqualizerPreset.Create10Band("CustomPreamp", gains, isCustom: true, preampDb: -3.5f);
+        var clampedHigh = EqualizerPreset.Create10Band("ClampHigh", gains, isCustom: true, preampDb: 25.0f);
+        var clampedLow = EqualizerPreset.Create10Band("ClampLow", gains, isCustom: true, preampDb: -25.0f);
+        var nanCustom = EqualizerPreset.Create10Band("NanPreamp", gains, isCustom: true, preampDb: float.NaN);
+        var omittedCustom = EqualizerPreset.Create10Band("OmittedPreamp", gains, isCustom: true);
+        var builtIn = EqualizerPreset.Create10Band("BuiltInRock", gains, isCustom: false, preampDb: -4.0f);
+
+        // Assert
+        Assert.Equal(-3.5f, normalCustom.PreampDb);
+        Assert.Equal(12.0f, clampedHigh.PreampDb);
+        Assert.Equal(-12.0f, clampedLow.PreampDb);
+        Assert.Equal(0.0f, nanCustom.PreampDb);
+        Assert.Null(omittedCustom.PreampDb);
+        Assert.Null(builtIn.PreampDb);
+    }
 }

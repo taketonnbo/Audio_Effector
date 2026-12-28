@@ -2845,6 +2845,237 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// カスタムプリセットの NEW SAVE / SAVE（上書き保存）時に現在の PreampDb も保存され、
+    /// 別プリセット経由後に再選択すると Auto Gain ON でも保存済み PreampDb が優先復元され、
+    /// 復元後の手動バンド変更時は Auto Gain が追従することを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task カスタムプリセット保存と適用_PreampDbが保存されAutoGainONでも優先復元され手動編集時のみAutoGain追従すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmPreampSave_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var appliedPreampHistory = new List<float>();
+            _audioEngineMock.Setup(e => e.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+                .Callback<float, CancellationToken>((db, _) => appliedPreampHistory.Add(db))
+                .Returns(Task.CompletedTask);
+
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+            Assert.True(sut.IsAutoGainEnabled);
+
+            // Act 1: バンド(+4.0 dB) と手動 PREAMP(-1.5 dB) を設定して NEW SAVE
+            sut.Bands[0].Gain = 4.0f;
+            sut.PreampDb = -1.5f;
+            await sut.SaveAsNewPresetAsync("CustomPreampSave");
+            await Task.Delay(50);
+
+            Assert.Equal("CustomPreampSave", sut.SelectedPreset?.Name);
+            Assert.Equal(-1.5f, sut.SelectedPreset?.PreampDb);
+            Assert.Equal(-1.5f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+
+            // Act 2: PREAMP のみ手動変更 (-5.0 dB) -> 未保存扱い -> SAVE（上書き保存）
+            sut.PreampDb = -5.0f;
+            Assert.True(sut.HasUnsavedChanges);
+            await sut.OverwriteSelectedPresetAsync();
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal(-5.0f, sut.SelectedPreset?.PreampDb);
+
+            // Act 3: 組み込み Rock へ切替（Auto Gain で別値へ変化）後、再び CustomPreampSave を選択
+            EqualizerPreset builtInRock = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            sut.SelectedPreset = builtInRock;
+            await Task.Delay(50);
+            Assert.NotEqual(-5.0f, sut.PreampDb);
+
+            appliedPreampHistory.Clear();
+            EqualizerPreset savedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "CustomPreampSave");
+            sut.SelectedPreset = savedCustom;
+            await Task.Delay(50);
+
+            // Assert 1: Auto Gain ON でも保存済み -5.0 dB が優先復元され、二重 DSP 適用が起きないこと
+            Assert.Equal(-5.0f, sut.PreampDb, 3);
+            Assert.Equal("-5.0 dB", sut.PreampDbText);
+            Assert.Equal(-5.0f, _persistedSettings.Equalizer.PreampGain.Value, 3);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Single(appliedPreampHistory, v => Math.Abs(v - (-5.0f)) < 0.001f);
+
+            // Act 4: 復元後に手動でバンドを +7.0 dB へ変更 -> Auto Gain が追従して -7.0 dB になり未保存編集になること
+            sut.Bands[1].Gain = 7.0f;
+            Assert.Equal(-7.0f, sut.PreampDb, 3);
+            Assert.True(sut.HasUnsavedChanges);
+
+            // Act 5: 外部（自動切替等）から EqualizerPresetChangedEvent で保存済みカスタムプリセット適用時も -5.0 dB が復元されること
+            await eqService.ApplyPresetAsync(savedCustom);
+            Assert.Equal(-5.0f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Auto Gain OFF 時にも保存済み PreampDb を持つカスタムプリセットが復元され、
+    /// その状態で Auto Gain を ON へ切り替えて保存済み PreampDb から乖離した場合は未保存編集として検知されることを検証します（#1279）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task AutoGainOFF時のカスタムプリセット適用とAutoGain切替_保存済みPreampDbが復元されAutoGainONで乖離時は未保存編集となること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmAutoGainToggle_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var customPreset = EqualizerPreset.Create10Band(
+                "CustomAutoGainToggle",
+                [4.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f],
+                isCustom: true,
+                preampDb: -1.5f);
+            await eqService.SaveCustomPresetAsync(customPreset);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+
+            // Act 1: Auto Gain OFF で組み込みプリセットへ切替後、保存済みカスタムプリセットを再選択
+            sut.IsAutoGainEnabled = false;
+            sut.PreampDb = 1.0f;
+            EqualizerPreset savedCustom = sut.Presets.First(p => p.IsCustom && p.Name == "CustomAutoGainToggle");
+            sut.SelectedPreset = savedCustom;
+            await Task.Delay(50);
+
+            // Assert 1: Auto Gain OFF でも保存済み -1.5 dB が復元され未保存編集なし
+            Assert.Equal(-1.5f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("CustomAutoGainToggle", sut.ResolveDisplayPresetName());
+
+            // Act 2: Auto Gain を OFF -> ON へ切替（Band0=+4.0 dB のため -4.0 dB へ自動計算され -1.5 dB から乖離）
+            sut.IsAutoGainEnabled = true;
+
+            // Assert 2: 未保存編集として検知され Custom 表示になること
+            Assert.Equal(-4.0f, sut.PreampDb, 3);
+            Assert.True(sut.HasUnsavedChanges);
+            Assert.True(sut.IsCustom);
+            Assert.Equal("Custom", sut.ResolveDisplayPresetName());
+
+            // Act 3: 保存済み PreampDb（-1.5 dB）へ戻すと未保存編集が解消されること
+            sut.PreampDb = -1.5f;
+            Assert.False(sut.HasUnsavedChanges);
+            Assert.Equal("CustomAutoGainToggle", sut.ResolveDisplayPresetName());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// PreampDb が未保存（null）の旧カスタムプリセットでは Auto Gain ON で従来通り自動計算が行われ、
+    /// 適用直後の基準値から PreampDb を手動変更した場合のみ #1254 仕様どおり未保存編集になることを検証します（#1279 / #1254）。
+    /// </summary>
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task PreampDb未保存の旧カスタムプリセット_AutoGainONで自動計算され適用基準値からの手動変更時のみ未保存編集になること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmLegacyPreamp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var legacyCustom = EqualizerPreset.Create10Band(
+                "LegacyCustomNoPreamp",
+                [6.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f],
+                isCustom: true,
+                preampDb: null);
+            await eqService.SaveCustomPresetAsync(legacyCustom);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+            await sut.InitializationTask;
+            Assert.True(sut.IsAutoGainEnabled);
+
+            // Act 1: PreampDb == null の旧カスタムプリセットを選択
+            EqualizerPreset loadedLegacy = sut.Presets.First(p => p.IsCustom && p.Name == "LegacyCustomNoPreamp");
+            Assert.Null(loadedLegacy.PreampDb);
+            sut.SelectedPreset = loadedLegacy;
+            await Task.Delay(50);
+
+            // Assert 1: 従来通り Auto Gain（-6.0 dB）が計算され、適用直後は未保存編集にならない
+            Assert.Equal(-6.0f, sut.PreampDb, 3);
+            Assert.False(sut.HasUnsavedChanges);
+
+            // Act 2: PreampDb 手動変更 -> #1254 仕様どおり未保存編集になり、適用基準値へ戻すと解消される
+            sut.PreampDb = -2.0f;
+            Assert.True(sut.HasUnsavedChanges);
+
+            sut.PreampDb = -6.0f;
+            Assert.False(sut.HasUnsavedChanges);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;

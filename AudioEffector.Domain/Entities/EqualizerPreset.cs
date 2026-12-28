@@ -33,6 +33,11 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
     public bool IsCustom { get; }
 
     /// <summary>
+    /// カスタムプリセットに紐づく保存済みプリアンプゲイン（dB、-12.0〜+12.0。組み込みプリセットまたは未設定時は null）
+    /// </summary>
+    public float? PreampDb { get; }
+
+    /// <summary>
     /// バンド数
     /// </summary>
     public int BandCount => _bands.Count;
@@ -51,8 +56,9 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
     /// <param name="name">プリセット名</param>
     /// <param name="bands">周波数バンド設定コレクション</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
-    public EqualizerPreset(string name, IEnumerable<FrequencyBand> bands, bool isCustom = false)
-        : this(EqualizerPresetId.New(), name, bands, isCustom)
+    /// <param name="preampDb">カスタムプリセットに保存するプリアンプゲイン（dB、省略時は null）</param>
+    public EqualizerPreset(string name, IEnumerable<FrequencyBand> bands, bool isCustom = false, float? preampDb = null)
+        : this(EqualizerPresetId.New(), name, bands, isCustom, preampDb)
     {
     }
 
@@ -63,7 +69,8 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
     /// <param name="name">プリセット名</param>
     /// <param name="bands">周波数バンド設定コレクション</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
-    public EqualizerPreset(EqualizerPresetId id, string name, IEnumerable<FrequencyBand> bands, bool isCustom = false)
+    /// <param name="preampDb">カスタムプリセットに保存するプリアンプゲイン（dB、組み込みプリセットは常に null）</param>
+    public EqualizerPreset(EqualizerPresetId id, string name, IEnumerable<FrequencyBand> bands, bool isCustom = false, float? preampDb = null)
         : base(ValidateId(id))
     {
         Name = string.IsNullOrWhiteSpace(name) ? "Flat" : name.Trim();
@@ -71,6 +78,9 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
 
         _bands = new List<FrequencyBand>(bands);
         IsCustom = isCustom;
+        PreampDb = isCustom && preampDb.HasValue
+            ? EqualizerSettings.NormalizePreampDb(preampDb.Value)
+            : null;
 
         if (_bands.Count == 0)
         {
@@ -133,8 +143,14 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
     /// <param name="gains">10要素のゲイン配列（dB）</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
     /// <param name="id">プリセットID（省略時は新規採番）</param>
+    /// <param name="preampDb">カスタムプリセットに保存するプリアンプゲイン（dB、省略時は null）</param>
     /// <returns>生成されたEqualizerPreset</returns>
-    public static EqualizerPreset Create10Band(string name, float[] gains, bool isCustom = false, EqualizerPresetId? id = null)
+    public static EqualizerPreset Create10Band(
+        string name,
+        float[] gains,
+        bool isCustom = false,
+        EqualizerPresetId? id = null,
+        float? preampDb = null)
     {
         ArgumentNullException.ThrowIfNull(gains);
         if (gains.Length != STANDARD_10_BAND_FREQUENCIES.Length)
@@ -146,7 +162,7 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
             .Select((freq, i) => new FrequencyBand(freq, Gain.FromDecibels(gains[i])))
             .ToList();
 
-        return new EqualizerPreset(id ?? EqualizerPresetId.New(), name, bands, isCustom);
+        return new EqualizerPreset(id ?? EqualizerPresetId.New(), name, bands, isCustom, preampDb);
     }
 
     private static EqualizerPresetId ValidateId(EqualizerPresetId id)

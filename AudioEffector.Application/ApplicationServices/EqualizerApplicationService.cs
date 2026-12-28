@@ -158,9 +158,17 @@ public class EqualizerApplicationService
     {
         ArgumentNullException.ThrowIfNull(preset);
 
+        float? presetPreampDb = preset.PreampDb.HasValue
+            ? EqualizerSettings.NormalizePreampDb(preset.PreampDb.Value)
+            : null;
+
         lock (_lock)
         {
             _currentPreset = preset;
+            if (presetPreampDb.HasValue)
+            {
+                _preampDb = presetPreampDb.Value;
+            }
         }
 
         var gains = preset.Bands.Select(b => b.Gain.Value).ToArray();
@@ -171,6 +179,12 @@ public class EqualizerApplicationService
             {
                 _legacyAudioService.SetGain(i, gains[i]);
             }
+        }
+
+        if (presetPreampDb.HasValue)
+        {
+            await _audioEngine.SetEqualizerPreampAsync(presetPreampDb.Value, cancellationToken);
+            _legacyAudioService?.SetEqualizerPreamp(presetPreampDb.Value);
         }
 
         await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(preset), cancellationToken);
@@ -200,7 +214,8 @@ public class EqualizerApplicationService
                 _currentPreset.Id,
                 _currentPreset.Name,
                 updatedBands,
-                _currentPreset.IsCustom);
+                _currentPreset.IsCustom,
+                _currentPreset.PreampDb);
             _currentPreset = updatedPreset;
         }
 
@@ -690,11 +705,11 @@ public class EqualizerApplicationService
 
         EqualizerPreset finalPreset = string.Equals(resolvedName, parsed.Value.Preset.Name, StringComparison.Ordinal)
             ? parsed.Value.Preset
-            : new EqualizerPreset(resolvedName, parsed.Value.Preset.Bands, isCustom: true);
+            : new EqualizerPreset(resolvedName, parsed.Value.Preset.Bands, isCustom: true, preampDb: parsed.Value.PreampDb);
 
         await SaveCustomPresetAsync(finalPreset, cancellationToken).ConfigureAwait(false);
         await ApplyPresetAsync(finalPreset, cancellationToken).ConfigureAwait(false);
-        if (parsed.Value.PreampDb.HasValue)
+        if (parsed.Value.PreampDb.HasValue && !finalPreset.PreampDb.HasValue)
         {
             await SetPreampAsync(parsed.Value.PreampDb.Value, cancellationToken).ConfigureAwait(false);
         }
@@ -1052,11 +1067,15 @@ public class EqualizerApplicationService
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<float>? Gains { get; set; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? PreampDb { get; set; }
+
         public static PresetDto FromEntity(EqualizerPreset preset) => new()
         {
             Id = preset.Id.Value,
             Name = preset.Name,
-            GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList()
+            GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList(),
+            PreampDb = preset.PreampDb.HasValue ? EqualizerSettings.NormalizePreampDb(preset.PreampDb.Value) : null
         };
 
         public EqualizerPreset ToEntity()
@@ -1073,7 +1092,7 @@ public class EqualizerApplicationService
                 ? EqualizerPresetId.From(Id.Value)
                 : EqualizerPresetId.New();
 
-            return new EqualizerPreset(presetId, Name, bands, isCustom: true);
+            return new EqualizerPreset(presetId, Name, bands, isCustom: true, preampDb: PreampDb);
         }
     }
 }

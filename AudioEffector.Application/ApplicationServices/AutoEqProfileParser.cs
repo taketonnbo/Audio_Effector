@@ -131,7 +131,7 @@ public static class AutoEqProfileParser
             bands[i] = new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(mappedGains[i]));
         }
 
-        var preset = new EqualizerPreset(safeName, bands, isCustom: true);
+        var preset = new EqualizerPreset(safeName, bands, isCustom: true, preampDb: preampDb);
         return Result.Success(new AutoEqParseResult(preset, preampDb, sourceFormat, filterCount));
     }
 
