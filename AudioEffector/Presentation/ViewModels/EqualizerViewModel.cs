@@ -339,15 +339,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(PreampDbText));
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
                 SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
-                if (!_isApplyingPreset && !_isAutoApplyingPreamp && _selectedPreset?.PreampDb.HasValue == true)
+                if (!_isAutoApplyingPreamp)
                 {
-                    bool unsaved = ComputeHasUnsavedChanges();
-                    if (unsaved)
-                    {
-                        IsCustom = true;
-                    }
-
-                    HasUnsavedChanges = unsaved;
+                    UpdateUnsavedChangesForPreampModification();
                 }
             }
         }
@@ -372,6 +366,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 if (value)
                 {
                     ApplyAutoGainFromCurrentBands();
+                    UpdateUnsavedChangesForPreampModification();
                 }
             }
         }
@@ -1199,7 +1194,6 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 }
 
                 IsCustom = true;
-                HasUnsavedChanges = ComputeHasUnsavedChanges();
             }
             finally
             {
@@ -1211,6 +1205,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 ApplyAutoGainFromCurrentBands();
             }
 
+            HasUnsavedChanges = ComputeHasUnsavedChanges();
             NotifyCurveUpdated();
         });
     }
@@ -2195,16 +2190,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _preampDb = normalizedPreamp;
                 OnPropertyChanged(nameof(PreampDb));
                 OnPropertyChanged(nameof(PreampDbText));
-                if (_selectedPreset?.PreampDb.HasValue == true)
-                {
-                    bool unsaved = ComputeHasUnsavedChanges();
-                    if (unsaved)
-                    {
-                        IsCustom = true;
-                    }
-
-                    HasUnsavedChanges = unsaved;
-                }
+                UpdateUnsavedChangesForPreampModification();
             }
 
             if (_isLimiterEnabled != domainEvent.IsLimiterEnabled)
@@ -2219,6 +2205,22 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
         });
         return Task.CompletedTask;
+    }
+
+    private void UpdateUnsavedChangesForPreampModification()
+    {
+        if (_isApplyingPreset || _selectedPreset?.PreampDb.HasValue != true)
+        {
+            return;
+        }
+
+        bool unsaved = ComputeHasUnsavedChanges();
+        if (unsaved)
+        {
+            IsCustom = true;
+        }
+
+        HasUnsavedChanges = unsaved;
     }
 
     private bool ComputeHasUnsavedChanges()
