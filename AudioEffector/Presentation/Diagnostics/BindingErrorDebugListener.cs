@@ -26,9 +26,18 @@ public sealed class BindingErrorDebugListener : TraceListener
     /// <param name="logFileName">出力ログファイル名</param>
     public BindingErrorDebugListener(string logFileName = "binding_errors.log")
     {
-        _logFilePath = Path.IsPathRooted(logFileName)
-            ? logFileName
-            : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, logFileName);
+        if (Path.IsPathRooted(logFileName))
+        {
+            _logFilePath = logFileName;
+        }
+        else
+        {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string baseDir = !string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(localAppData, "AudioEffector", "logs")
+                : AppDomain.CurrentDomain.BaseDirectory;
+            _logFilePath = Path.Combine(baseDir, logFileName);
+        }
 
         PresentationTraceSources.Refresh();
         _originalLevel = PresentationTraceSources.DataBindingSource.Switch.Level;
@@ -116,6 +125,12 @@ public sealed class BindingErrorDebugListener : TraceListener
         {
             lock (_fileLock)
             {
+                string? dir = Path.GetDirectoryName(_logFilePath);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
                 File.AppendAllText(_logFilePath, line + Environment.NewLine);
             }
         }

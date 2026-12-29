@@ -57,7 +57,7 @@ public sealed class LogConfigurationManager : ILogConfigurationManager
     /// <summary>
     /// テストおよび検証用に既定ログディレクトリ・NLog 構成取得デリゲートを指定して初期化します
     /// </summary>
-    /// <param name="defaultLogDirectory">既定のログディレクトリパス（未指定時は実行ディレクトリ配下の logs）</param>
+    /// <param name="defaultLogDirectory">既定のログディレクトリパス（未指定時は %LocalAppData%\AudioEffector\logs）</param>
     /// <param name="configurationAccessor">対象の <see cref="LoggingConfiguration"/> 取得デリゲート</param>
     /// <param name="reconfigureAction">構成反映後に呼び出す再構成アクション</param>
     internal LogConfigurationManager(
@@ -66,12 +66,27 @@ public sealed class LogConfigurationManager : ILogConfigurationManager
         Action? reconfigureAction)
     {
         string rawDefault = string.IsNullOrWhiteSpace(defaultLogDirectory)
-            ? Path.Combine(AppContext.BaseDirectory, "logs")
+            ? ResolveDefaultLogDirectory()
             : defaultLogDirectory;
         DefaultLogDirectory = NormalizeDirectoryPath(rawDefault);
         _currentLogDirectory = DefaultLogDirectory;
         _configurationAccessor = configurationAccessor ?? (() => LogManager.Configuration);
         _reconfigureAction = reconfigureAction ?? LogManager.ReconfigExistingLoggers;
+    }
+
+    /// <summary>
+    /// 既定のログ出力先ディレクトリ（<c>%LocalAppData%\AudioEffector\logs</c>）を解決します
+    /// </summary>
+    /// <returns>既定のログ出力先ディレクトリパス</returns>
+    internal static string ResolveDefaultLogDirectory()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "AudioEffector", "logs");
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "logs");
     }
 
     /// <inheritdoc />
