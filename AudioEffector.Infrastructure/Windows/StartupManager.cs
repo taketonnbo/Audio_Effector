@@ -27,10 +27,10 @@ public static class StartupManager
             if (enable)
             {
                 var exePath = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(exePath))
+                if (!string.IsNullOrWhiteSpace(exePath))
                 {
-                    // 起動パスをレジストリに登録
-                    key.SetValue(AppName, exePath);
+                    // 空白を含むインストールパス（Program Files 等）での誤解釈・Unquoted Path リスクを防ぐため引用符で囲んで登録
+                    key.SetValue(AppName, FormatAutoStartCommand(exePath));
                 }
             }
             else
@@ -43,6 +43,23 @@ public static class StartupManager
         {
             Debug.WriteLine($"自動起動の設定に失敗しました: {ex.Message}");
         }
+    }
+    /// <summary>
+    /// レジストリの Run キーへ登録する実行ファイルコマンド文字列をダブルクォートで整形します。
+    /// </summary>
+    /// <param name="exePath">実行ファイルのパス。</param>
+    /// <returns>両端をダブルクォートで囲んだコマンド文字列。</returns>
+    internal static string FormatAutoStartCommand(string exePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
+
+        string trimmed = exePath.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
+        {
+            return trimmed;
+        }
+
+        return $"\"{trimmed}\"";
     }
 }
 
