@@ -11,13 +11,17 @@ on:
         required: false
         default: ''
       prerelease:
-        description: 'プレリリースとして公開するかどうか（workflow_dispatch 時のみ有効）'
+        description: 'プレリリースとして公開するかどうか（タグ ref での workflow_dispatch 実行時のみ有効。通常ブランチ実行時は Artifact のみ生成）'
         required: false
         type: boolean
         default: true
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-installer:
@@ -37,11 +41,17 @@ jobs:
 
       - name: Resolve release version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          $rawVersion = "${{ inputs.version }}".Trim()
+          $rawVersion = $env:INPUT_VERSION.Trim()
           if ([string]::IsNullOrWhiteSpace($rawVersion)) {
-            if ("${{ github.ref_type }}" -eq "tag") {
-              $rawVersion = "${{ github.ref_name }}".TrimStart('v')
+            if ($env:REF_TYPE -eq "tag") {
+              $rawVersion = $env:REF_NAME -replace '^v', ''
             }
             else {
               [xml]$props = Get-Content -LiteralPath "Directory.Build.props" -Encoding UTF8
@@ -52,8 +62,8 @@ jobs:
             Write-Error "Invalid SemVer release version: '$rawVersion'"
             exit 1
           }
-          $isPrerelease = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            "${{ inputs.prerelease }}" -eq "true"
+          $isPrerelease = if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            $env:INPUT_PRERELEASE -eq "true"
           } else {
             $rawVersion.Contains("-")
           }
@@ -126,6 +136,8 @@ jobs:
                 "LICENSE",
                 "THIRD-PARTY-NOTICES.md",
                 "NAudio.dll",
+                "NAudio.Core.dll",
+                "NAudio.Wasapi.dll",
                 "TagLibSharp.dll",
                 "NLog.dll",
                 "MediaDevices.dll",
@@ -143,6 +155,8 @@ jobs:
                 "THIRD-PARTY-NOTICES.md",
                 "ModelContextProtocol.dll",
                 "NAudio.dll",
+                "NAudio.Core.dll",
+                "NAudio.Wasapi.dll",
                 "TagLibSharp.dll",
                 "NLog.dll"
               )
@@ -239,15 +253,16 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Create or update Draft GitHub Release (tag push only)
+      - name: Create or update Draft GitHub Release (tag ref only)
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          OUTPUT_DIR: ${{ steps.artifacts.outputs.output_dir }}
           RELEASE_VERSION: ${{ steps.version.outputs.value }}
           IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          $outputDir = "${{ steps.artifacts.outputs.output_dir }}"
+          $outputDir = $env:OUTPUT_DIR
           $setupExe = Join-Path $outputDir "AudioEffector-Setup-$env:RELEASE_VERSION.exe"
           $sumsPath = Join-Path $outputDir "SHA256SUMS.txt"
 
@@ -261,9 +276,30 @@ jobs:
           $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
           [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
 
-          $releaseArgs = @("release", "create", $env:TAG_NAME, $setupExe, $sumsPath, "--draft", "--title", "Audio Effector $env:RELEASE_VERSION", "--notes-file", $notesPath)
-          if ($env:IS_PRERELEASE -eq "true") {
-            $releaseArgs += "--prerelease"
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          gh release view $env:TAG_NAME *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
+
+          if ($releaseExists) {
+            gh release upload $env:TAG_NAME $setupExe $sumsPath --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $editArgs = @("release", "edit", $env:TAG_NAME, "--title", "Audio Effector $env:RELEASE_VERSION", "--notes-file", $notesPath)
+            if ($env:IS_PRERELEASE -eq "true") {
+              $editArgs += "--prerelease"
+            }
+            else {
+              $editArgs += "--prerelease=false"
+            }
+            gh @editArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          gh @releaseArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          else {
+            $releaseArgs = @("release", "create", $env:TAG_NAME, $setupExe, $sumsPath, "--draft", "--title", "Audio Effector $env:RELEASE_VERSION", "--notes-file", $notesPath)
+            if ($env:IS_PRERELEASE -eq "true") {
+              $releaseArgs += "--prerelease"
+            }
+            gh @releaseArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
