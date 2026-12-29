@@ -19,6 +19,7 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="DeviceManagerDialog"/> のダーク／ライト両テーマでの描画整合、逆転送進捗パネル可視性、ProgressBar OneWay バインディング、および中止ボタン活性遷移を検証するテストクラス
 /// </summary>
 [Trait("Category", "Integration")]
+[Collection(AppServiceProviderTestGroup.Name)]
 public sealed class DeviceManagerDialogTests
 {
     /// <summary>
