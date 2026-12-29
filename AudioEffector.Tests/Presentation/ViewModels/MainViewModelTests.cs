@@ -81,11 +81,14 @@ public sealed class MainViewModelTests
     {
         private readonly IServiceProvider? _previous;
         private readonly ServiceProvider _provider;
+        private readonly string _tempDataDir;
 
         public ServiceProviderScope(
             Func<LyricsApplicationService, IAudioService, IUiDispatcher, LrcGeneratorViewModel>? lrcGeneratorFactory = null)
         {
             _previous = App.ServiceProvider;
+            _tempDataDir = Path.Combine(Path.GetTempPath(), $"MainVmTests_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_tempDataDir);
 
             var services = new ServiceCollection();
             var eventBus = new InMemoryEventBus();
@@ -119,6 +122,7 @@ public sealed class MainViewModelTests
 
             services.AddSingleton<IEventBus>(eventBus);
             services.AddSingleton<IUiDispatcher>(dispatcher);
+            services.AddSingleton<IDataDirectoryProvider>(new DataDirectoryProvider(_tempDataDir));
             services.AddSingleton(settingsMock.Object);
             services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
             services.AddSingleton(audioServiceMock.Object);
@@ -129,6 +133,7 @@ public sealed class MainViewModelTests
             services.AddSingleton(libraryService);
             services.AddSingleton(lyricsService);
             services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<LibraryStatsApplicationService>();
 
             services.AddSingleton<PlayerControlViewModel>();
             services.AddSingleton<LibraryViewModel>();
@@ -152,6 +157,17 @@ public sealed class MainViewModelTests
         {
             App.ServiceProvider = _previous;
             _provider.Dispose();
+            try
+            {
+                if (Directory.Exists(_tempDataDir))
+                {
+                    Directory.Delete(_tempDataDir, recursive: true);
+                }
+            }
+            catch
+            {
+                // 一時ディレクトリ削除失敗は無視
+            }
         }
     }
 
@@ -742,6 +758,7 @@ public sealed class MainViewModelTests
     public void LibraryStats統合_ビュー切替およびアーティスト遷移時_IsActiveView連動と未存在アーティスト遷移ガードが機能すること()
     {
         // Arrange
+        using var scope = new ServiceProviderScope();
         using var sut = new MainViewModel();
         var track = new Track
         {
@@ -4309,6 +4326,7 @@ public sealed class MainViewModelTests
     public void CommandPalette_ヘルプ関連コマンド実行時_バージョン情報とショートカット一覧の起動フックが呼ばれること()
     {
         // Arrange
+        using var scope = new ServiceProviderScope();
         using var sut = new MainViewModel();
         int aboutCount = 0;
         int shortcutsCount = 0;
@@ -4350,6 +4368,7 @@ public sealed class MainViewModelTests
         {
             // Arrange
             _ = WpfStaTestHelper.EnsureApplication();
+            using var scope = new ServiceProviderScope();
             using var sut = new MainViewModel();
             var defaultArt = sut.DefaultNowPlayingImage;
             var changedProperties = new List<string?>();
