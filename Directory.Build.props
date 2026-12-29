@@ -3,7 +3,7 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0-beta.1</Version>
+    <Version>0.1.0</Version>
     <Product>Audio Effector</Product>
     <Company>Audio Effector</Company>
     <Copyright>Copyright (c) 2024-2026 taketonnbo</Copyright>

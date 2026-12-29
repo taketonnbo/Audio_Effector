@@ -2,7 +2,7 @@
 ; ※ LGPL-2.1 (TagLibSharp.dll) 遵守のため PublishSingleFile=false の動的リンク分離配置を維持すること
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0-beta.1"
+  #define MyAppVersion "0.1.0"
 #endif
 
 #ifndef MyAppName
