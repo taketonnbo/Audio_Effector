@@ -17,7 +17,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="ShortcutInputBox"/> のメディアキー・単一キー・IME処理キーおよび WM_APPCOMMAND 入力割り当てを検証するテストクラス
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection(AppServiceProviderTestGroup.Name)]
 public sealed class ShortcutInputBoxTests
 {
     [DllImport("user32.dll", CharSet = CharSet.Auto)]

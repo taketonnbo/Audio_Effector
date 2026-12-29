@@ -12,7 +12,6 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.ViewModels;
-using AudioEffector.Tests.Presentation.Helpers;
 using AudioEffector.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -24,7 +23,6 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <see cref="StatusBarViewModel"/> の各ステータス表示更新・インタラクション・高頻度更新抑止・リソース解放を検証する単体テスト
 /// </summary>
 [Trait("Category", "Unit")]
-[Collection(AppServiceProviderTestGroup.Name)]
 public sealed class StatusBarViewModelTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

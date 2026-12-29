@@ -28,7 +28,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="StatusBarView"/> の Dark / Light 両テーマ描画・高さ 24px・バインディングエラー 0 件・表示切替を検証する単体テスト
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection(AppServiceProviderTestGroup.Name)]
 public sealed class StatusBarViewTests
 {
     private sealed class ImmediateDispatcherStub : IUiDispatcher

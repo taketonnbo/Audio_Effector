@@ -38,7 +38,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// <see cref="PlayQueueSidePanel"/> のヘッダーおよび各行アクションボタンの UIA AutomationProperties.Name 露出を検証するテストクラス。
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection(AppServiceProviderTestGroup.Name)]
 public sealed class PlayQueueSidePanelTests
 {
     /// <summary>
