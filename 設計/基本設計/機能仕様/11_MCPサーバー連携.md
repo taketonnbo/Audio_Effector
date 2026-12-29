@@ -15,7 +15,7 @@
   - CLI 引数（`--transport`, `--data-dir`, `--log-level`, `--wpf-app-path` 等）および環境変数（CLI 引数優先）で構成できる。不正引数が指定された場合は標準エラーへ案内を出力し終了コード 1 で終了する。
   - `stdin` の終了や終了シグナル受信時はログフラッシュ等のリソース解放を行って正常終了し、起動済みのデスクトップ本体は独立プロセスとして稼働を継続する。
 - **`stdout` 汚染の完全防止**:
-  - `stdio` 稼働中は `stdout` へ MCP JSON-RPC メッセージ以外のログや診断文字列を 1 バイトも出力せず、すべてのログを `stderr` および MCP 専用ログファイルへ分離出力する。
+  - `stdio` 稼働中は `stdout` へ MCP JSON-RPC メッセージ以外のログや診断文字列を 1 バイトも出力せず、すべてのログを `stderr` および `%LocalAppData%\AudioEffector\logs\mcp-server.log` へ分離出力する。
 
 ### 2.2 2 系統の連携方式とセキュリティ隔離 `[CN-MCP-002]` `[CN-MCP-INV-003]` `[CN-MCP-INV-004]` `[CN-MCP-INV-006]` `[CN-MCP-INV-007]`
 - **直接ストア連携（本体未起動でも利用可能）**:
