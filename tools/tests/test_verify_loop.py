@@ -167,6 +167,22 @@ def _wait_for_file(path: Path, timeout_sec: float = 15.0) -> bool:
     return False
 
 
+def _wait_for_pid_file(path: Path, timeout_sec: float = 10.0) -> int | None:
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        if path.is_file():
+            try:
+                raw = path.read_text(encoding="utf-8").strip()
+                if raw:
+                    pid = int(raw)
+                    if pid > 0:
+                        return pid
+            except (OSError, ValueError):
+                pass
+        time.sleep(0.025)
+    return None
+
+
 class VerifyLoopParallelWorktreeTests(unittest.TestCase):
     """tools/verify_loop.ps1 の構文・比較ベース解決・JSON スキーマ・Mutex 保護テスト。"""
 
@@ -1892,15 +1908,19 @@ $payload = [PSCustomObject]@{{
         (wt_dir / "StubBuild.csproj").write_text(csproj_content, encoding="utf-8")
 
         pid_file = self.base_dir / "gate5_grandchild_pid.txt"
+        tmp_pid_file = self.base_dir / "gate5_grandchild_pid.txt.tmp"
         escaped_pid_file = str(pid_file).replace("\\", "\\\\")
+        escaped_tmp_pid_file = str(tmp_pid_file).replace("\\", "\\\\")
         (wt_tests / "test_hang_with_child.py").write_text(
-            "import subprocess, sys, time, unittest\n\n"
+            "import os, subprocess, sys, time, unittest\n\n"
             "class HangWithChildTests(unittest.TestCase):\n"
             "    def test_01_spawn_grandchild_and_hang(self):\n"
             "        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
-            f"        with open('{escaped_pid_file}', 'w', encoding='utf-8') as f:\n"
+            f"        with open('{escaped_tmp_pid_file}', 'w', encoding='utf-8') as f:\n"
             "            f.write(str(child.pid))\n"
             "            f.flush()\n"
+            "            os.fsync(f.fileno())\n"
+            f"        os.replace('{escaped_tmp_pid_file}', '{escaped_pid_file}')\n"
             "        print('HANG_CHILD_SPAWNED', flush=True)\n"
             "        time.sleep(60)\n",
             encoding="utf-8",
@@ -1974,18 +1994,26 @@ $payload = [PSCustomObject]@{{
     def test_StopProcessTreeが子孫プロセスを終了しRemoveAgentBuildDirが読取専用ファイルと空ルートを削除すること(self) -> None:
         # Arrange: 親子孫の Python プロセスツリーを起動
         pid_file = self.base_dir / "tree_grandchild_pid.txt"
+        tmp_pid_file = self.base_dir / "tree_grandchild_pid.txt.tmp"
         escaped_pid_file = str(pid_file).replace("\\", "\\\\")
+        escaped_tmp_pid_file = str(tmp_pid_file).replace("\\", "\\\\")
         parent_code = (
-            "import subprocess, sys, time; "
-            "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
-            f"open('{escaped_pid_file}', 'w', encoding='utf-8').write(str(c.pid)); "
-            "time.sleep(60)"
+            "import os, subprocess, sys, time\n"
+            "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"with open('{escaped_tmp_pid_file}', 'w', encoding='utf-8') as f:\n"
+            "    f.write(str(c.pid))\n"
+            "    f.flush()\n"
+            "    os.fsync(f.fileno())\n"
+            f"os.replace('{escaped_tmp_pid_file}', '{escaped_pid_file}')\n"
+            "time.sleep(60)\n"
         )
         parent_proc = subprocess.Popen([sys.executable, "-c", parent_code])
         grandchild_pid = 0
         try:
-            self.assertTrue(_wait_for_file(pid_file, timeout_sec=10.0), "孫プロセス PID の記録に失敗しました。")
-            grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            loaded_pid = _wait_for_pid_file(pid_file, timeout_sec=10.0)
+            self.assertIsNotNone(loaded_pid, "孫プロセス PID の記録に失敗しました。")
+            assert loaded_pid is not None
+            grandchild_pid = loaded_pid
             self.assertTrue(_is_pid_alive(parent_proc.pid))
             self.assertTrue(_is_pid_alive(grandchild_pid))
 
