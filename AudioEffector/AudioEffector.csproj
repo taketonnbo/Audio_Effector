@@ -4,7 +4,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <ApplicationIcon>Audio_Effector_icon_1.0.1.ico</ApplicationIcon>
+    <ApplicationIcon>AudioEffector.ico</ApplicationIcon>
+    <AssemblyTitle>Audio Effector</AssemblyTitle>
+    <Description>Windows オーディオプレイヤー／エフェクター</Description>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
@@ -20,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Audio_Effector_icon_1.0.1.ico" />
+    <Resource Include="AudioEffector.ico" />
     <Resource Include="Assets\Images\default_now_playing_bg.png" />
   </ItemGroup>
 
