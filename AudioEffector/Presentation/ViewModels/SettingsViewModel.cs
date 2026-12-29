@@ -1901,7 +1901,11 @@ public class SettingsViewModel : ViewModelBase
         _defaultDataDirectoryFallback = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AudioEffector");
-        _defaultLogDirectoryFallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "logs"))
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string defaultLogsRoot = !string.IsNullOrWhiteSpace(localAppData)
+            ? Path.Combine(localAppData, "AudioEffector", "logs")
+            : Path.Combine(AppContext.BaseDirectory, "logs");
+        _defaultLogDirectoryFallback = Path.GetFullPath(defaultLogsRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _appSettings = SettingsSyncRunner.LoadSettings(_settingsService) ?? AppSettings.Default;
         _systemSettings = SettingsSyncRunner.LoadSystemSettings(_settingsService) ?? SystemAppSettings.Default;

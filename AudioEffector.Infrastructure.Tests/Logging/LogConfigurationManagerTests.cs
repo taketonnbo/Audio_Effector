@@ -368,7 +368,8 @@ public sealed class LogConfigurationManagerTests : IDisposable
 
         // Assert
         Assert.NotNull(fileTarget);
-        Assert.Equal("logs/app.log", (string?)fileTarget!.Attribute("fileName"));
+        Assert.Equal("${specialfolder:folder=LocalApplicationData}/AudioEffector/logs/app.log", (string?)fileTarget!.Attribute("fileName"));
+        Assert.Equal("${specialfolder:folder=LocalApplicationData}/AudioEffector/logs/app.log", (string?)fileTarget.Attribute("archiveFileName"));
         Assert.Equal("utf-8", (string?)fileTarget.Attribute("encoding"));
         Assert.Equal("false", (string?)fileTarget.Attribute("keepFileOpen"));
         Assert.Equal("Day", (string?)fileTarget.Attribute("archiveEvery"));
@@ -381,6 +382,27 @@ public sealed class LogConfigurationManagerTests : IDisposable
         Assert.False(loadedFileTarget.KeepFileOpen);
         Assert.Equal(Encoding.UTF8, loadedFileTarget.Encoding);
         Assert.True(loadedFileTarget.MaxArchiveFiles >= 14);
+    }
+
+    /// <summary>
+    /// ResolveDefaultLogDirectory が LocalApplicationData 配下の AudioEffector\logs を返すことを検証します
+    /// </summary>
+    [Fact]
+    public void ResolveDefaultLogDirectory_既定呼び出し時_LocalAppData配下のlogsパスを返すこと()
+    {
+        // Act
+        string actual = LogConfigurationManager.ResolveDefaultLogDirectory();
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        // Assert
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            Assert.Equal(Path.Combine(localAppData, "AudioEffector", "logs"), actual);
+        }
+        else
+        {
+            Assert.Equal(Path.Combine(AppContext.BaseDirectory, "logs"), actual);
+        }
     }
 
     public void Dispose()

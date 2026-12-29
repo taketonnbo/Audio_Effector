@@ -108,4 +108,42 @@ public sealed class BindingErrorDebugListenerTests : IDisposable
         var logContent = File.ReadAllText(_testLogFile);
         Assert.Contains("DataBinding Error Trace Stopped", logContent);
     }
+
+    /// <summary>
+    /// 相対ファイル名指定時に基準ディレクトリ配下へ解決され、未作成ディレクトリも自動生成されることを検証します
+    /// </summary>
+    [Fact]
+    public void コンストラクタ_相対ファイル名と未作成基準ディレクトリ指定時_ディレクトリを作成して出力されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AudioEffector_BindingLogTest_{Guid.NewGuid():N}");
+        string targetDir = Path.Combine(tempRoot, "logs");
+        string relativeName = "test_binding_rel.log";
+        string expectedPath = Path.Combine(targetDir, relativeName);
+
+        try
+        {
+            // Act
+            using var sut = new BindingErrorDebugListener(relativeName, targetDir);
+
+            // Assert
+            Assert.Equal(expectedPath, sut.LogFilePath);
+            Assert.True(Directory.Exists(targetDir));
+            Assert.True(File.Exists(expectedPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch
+                {
+                    // テスト後クリーンアップの例外は無視
+                }
+            }
+        }
+    }
 }
