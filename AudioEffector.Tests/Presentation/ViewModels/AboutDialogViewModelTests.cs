@@ -41,6 +41,9 @@ public sealed class AboutDialogViewModelTests
     /// 未指定時フォールバックの各分岐を正しく整形することを検証します。
     /// </summary>
     [Theory]
+    [InlineData("0.1.0-beta.1+abcdef1234567890", "0.1.0.0", "0.1.0-beta.1 (abcdef1)")]
+    [InlineData("0.1.0-beta.1", "0.1.0.0", "0.1.0-beta.1")]
+    [InlineData("0.1.0", "0.1.0.0", "0.1.0")]
     [InlineData("1.2.3+abcdef1234567890", "1.0.0.0", "1.2.3 (abcdef1)")]
     [InlineData("1.2.3+abc12", "1.0.0.0", "1.2.3 (abc12)")]
     [InlineData("2.0.0-beta.1", "1.0.0.0", "2.0.0-beta.1")]

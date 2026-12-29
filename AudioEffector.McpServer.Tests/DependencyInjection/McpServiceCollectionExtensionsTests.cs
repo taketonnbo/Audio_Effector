@@ -209,4 +209,21 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
                 || string.Equals(type, "ColoredConsole", StringComparison.OrdinalIgnoreCase);
         });
     }
+
+    /// <summary>
+    /// GetServerVersion がアセンブリの 0.1.0 体系バージョンを返すことを検証します
+    /// </summary>
+    [Fact]
+    public void GetServerVersion_McpServerアセンブリ指定時_010体系のバージョンを返す()
+    {
+        // Arrange
+        var assembly = typeof(McpServiceCollectionExtensions).Assembly;
+
+        // Act
+        string version = McpServiceCollectionExtensions.GetServerVersion(assembly);
+
+        // Assert
+        Assert.StartsWith("0.1.0", version, StringComparison.Ordinal);
+        Assert.DoesNotContain("+", version, StringComparison.Ordinal);
+    }
 }
