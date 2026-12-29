@@ -110,35 +110,34 @@ public sealed class BindingErrorDebugListenerTests : IDisposable
     }
 
     /// <summary>
-    /// 相対ファイル名指定時に LocalApplicationData 配下の AudioEffector\logs 配下へ解決されることを検証します
+    /// 相対ファイル名指定時に基準ディレクトリ配下へ解決され、未作成ディレクトリも自動生成されることを検証します
     /// </summary>
     [Fact]
-    public void コンストラクタ_相対ファイル名指定時_LocalAppData配下logsディレクトリへ解決されること()
+    public void コンストラクタ_相対ファイル名と未作成基準ディレクトリ指定時_ディレクトリを作成して出力されること()
     {
         // Arrange
-        string relativeName = $"test_binding_rel_{Guid.NewGuid():N}.log";
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string expectedDir = !string.IsNullOrWhiteSpace(localAppData)
-            ? Path.Combine(localAppData, "AudioEffector", "logs")
-            : AppDomain.CurrentDomain.BaseDirectory;
-        string expectedPath = Path.Combine(expectedDir, relativeName);
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AudioEffector_BindingLogTest_{Guid.NewGuid():N}");
+        string targetDir = Path.Combine(tempRoot, "logs");
+        string relativeName = "test_binding_rel.log";
+        string expectedPath = Path.Combine(targetDir, relativeName);
 
         try
         {
             // Act
-            using var sut = new BindingErrorDebugListener(relativeName);
+            using var sut = new BindingErrorDebugListener(relativeName, targetDir);
 
             // Assert
             Assert.Equal(expectedPath, sut.LogFilePath);
+            Assert.True(Directory.Exists(targetDir));
             Assert.True(File.Exists(expectedPath));
         }
         finally
         {
-            if (File.Exists(expectedPath))
+            if (Directory.Exists(tempRoot))
             {
                 try
                 {
-                    File.Delete(expectedPath);
+                    Directory.Delete(tempRoot, recursive: true);
                 }
                 catch
                 {

@@ -25,10 +25,24 @@ public sealed class BindingErrorDebugListener : TraceListener
     /// </summary>
     /// <param name="logFileName">出力ログファイル名</param>
     public BindingErrorDebugListener(string logFileName = "binding_errors.log")
+        : this(logFileName, defaultLogDirectory: null)
+    {
+    }
+
+    /// <summary>
+    /// テスト用に既定ログ出力ディレクトリを指定してリスナーを初期化します
+    /// </summary>
+    /// <param name="logFileName">出力ログファイル名</param>
+    /// <param name="defaultLogDirectory">相対ファイル名指定時の基準ディレクトリ（省略時は %LocalAppData%\AudioEffector\logs）</param>
+    internal BindingErrorDebugListener(string logFileName, string? defaultLogDirectory)
     {
         if (Path.IsPathRooted(logFileName))
         {
             _logFilePath = logFileName;
+        }
+        else if (!string.IsNullOrWhiteSpace(defaultLogDirectory))
+        {
+            _logFilePath = Path.Combine(defaultLogDirectory, logFileName);
         }
         else
         {
