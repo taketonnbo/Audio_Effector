@@ -1,0 +1,279 @@
+name: Release Build & Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'リリースバージョン（例: 0.1.0-beta.1 / 0.1.0）。空欄時は Directory.Build.props またはタグ名を使用'
+        required: false
+        default: ''
+      prerelease:
+        description: 'プレリリースとして公開するかどうか（workflow_dispatch 時のみ有効）'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    name: Build Installer & Checksums
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      ENABLE_CODE_SIGNING: 'false' # SignPath Foundation 導入時に Secrets / 変数経由で有効化 (#760)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        run: |
+          $rawVersion = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($rawVersion)) {
+            if ("${{ github.ref_type }}" -eq "tag") {
+              $rawVersion = "${{ github.ref_name }}".TrimStart('v')
+            }
+            else {
+              [xml]$props = Get-Content -LiteralPath "Directory.Build.props" -Encoding UTF8
+              $rawVersion = $props.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($rawVersion) -or $rawVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            Write-Error "Invalid SemVer release version: '$rawVersion'"
+            exit 1
+          }
+          $isPrerelease = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ inputs.prerelease }}" -eq "true"
+          } else {
+            $rawVersion.Contains("-")
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "value=$rawVersion"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "is_prerelease=$($isPrerelease.ToString().ToLowerInvariant())"
+          Write-Host "Resolved version: $rawVersion (prerelease: $isPrerelease)"
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Publish AudioEffector and AudioEffector.McpServer (self-contained win-x64)
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $artifactsPath = Join-Path $env:RUNNER_TEMP "ae-release-build"
+          $publishRoot = Join-Path $env:RUNNER_TEMP "ae-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+
+          if (Test-Path $publishRoot) { Remove-Item -Recurse -Force $publishRoot }
+          New-Item -ItemType Directory -Path $appPublishDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $mcpPublishDir -Force | Out-Null
+
+          # LGPL-2.1 (TagLibSharp.dll) 遵守のため PublishSingleFile=false を明示
+          dotnet publish AudioEffector/AudioEffector.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -warnaserror `
+            -p:PublishSingleFile=false `
+            -p:Version="$env:RELEASE_VERSION" `
+            -p:UseArtifactsOutput=true `
+            -p:ArtifactsPath="$artifactsPath" `
+            -o "$appPublishDir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet publish AudioEffector.McpServer/AudioEffector.McpServer.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -warnaserror `
+            -p:PublishSingleFile=false `
+            -p:Version="$env:RELEASE_VERSION" `
+            -p:UseArtifactsOutput=true `
+            -p:ArtifactsPath="$artifactsPath" `
+            -o "$mcpPublishDir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify required publish files (LGPL-2.1 dynamic linking & notices)
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "ae-release-publish"
+          $requiredChecks = @(
+            @{
+              Name = "AudioEffector"
+              Dir = (Join-Path $publishRoot "AudioEffector")
+              Files = @(
+                "AudioEffector.exe",
+                "AudioEffector.dll",
+                "nlog.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "NAudio.dll",
+                "TagLibSharp.dll",
+                "NLog.dll",
+                "MediaDevices.dll",
+                "Whisper.net.dll"
+              )
+            },
+            @{
+              Name = "AudioEffector.McpServer"
+              Dir = (Join-Path $publishRoot "AudioEffector.McpServer")
+              Files = @(
+                "AudioEffector.McpServer.exe",
+                "AudioEffector.McpServer.dll",
+                "nlog.mcp.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "ModelContextProtocol.dll",
+                "NAudio.dll",
+                "TagLibSharp.dll",
+                "NLog.dll"
+              )
+            }
+          )
+          $missing = @()
+          foreach ($check in $requiredChecks) {
+            foreach ($file in $check.Files) {
+              $fullPath = Join-Path $check.Dir $file
+              if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf) -or (Get-Item -LiteralPath $fullPath).Length -le 0) {
+                $missing += "$($check.Name): $file"
+              }
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error ("Required publish files missing or empty:`n - " + ($missing -join "`n - "))
+            exit 1
+          }
+          Write-Host "All required publish files verified."
+
+      - name: '[Signing Hook] Sign application binaries (skipped for unsigned beta)'
+        if: env.ENABLE_CODE_SIGNING == 'true'
+        run: |
+          Write-Host "SignPath Foundation signing step placeholder (#760)."
+
+      - name: Install Inno Setup 6 (if missing)
+        run: |
+          $isccCandidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            Write-Error "ISCC.exe was not found after installing Inno Setup."
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "ISCC_EXE=$iscc"
+          Write-Host "Using ISCC: $iscc"
+
+      - name: Compile Inno Setup installer
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "ae-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+          $outputDir = Join-Path $env:RUNNER_TEMP "ae-release-installer"
+          if (Test-Path $outputDir) { Remove-Item -Recurse -Force $outputDir }
+          New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
+
+          & "$env:ISCC_EXE" `
+            "/DMyAppVersion=$env:RELEASE_VERSION" `
+            "/DAppSourceDir=$appPublishDir" `
+            "/DMcpSourceDir=$mcpPublishDir" `
+            "/DOutputDir=$outputDir" `
+            "installer\AudioEffector.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: '[Signing Hook] Sign installer executable (skipped for unsigned beta)'
+        if: env.ENABLE_CODE_SIGNING == 'true'
+        run: |
+          Write-Host "SignPath Foundation installer signing step placeholder (#760)."
+
+      - name: Generate SHA-256 checksums
+        id: artifacts
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $outputDir = Join-Path $env:RUNNER_TEMP "ae-release-installer"
+          $setupExe = Join-Path $outputDir "AudioEffector-Setup-$env:RELEASE_VERSION.exe"
+          if (-not (Test-Path -LiteralPath $setupExe -PathType Leaf)) {
+            Write-Error "Installer executable not found: $setupExe"
+            exit 1
+          }
+          $hash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sumsPath = Join-Path $outputDir "SHA256SUMS.txt"
+          $line = "$hash  $(Split-Path -Leaf $setupExe)`n"
+          [System.IO.File]::WriteAllText($sumsPath, $line, [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Generated checksum: $line"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "output_dir=$outputDir"
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioEffector-Installer-${{ steps.version.outputs.value }}
+          path: |
+            ${{ steps.artifacts.outputs.output_dir }}/AudioEffector-Setup-*.exe
+            ${{ steps.artifacts.outputs.output_dir }}/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Create or update Draft GitHub Release (tag push only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $outputDir = "${{ steps.artifacts.outputs.output_dir }}"
+          $setupExe = Join-Path $outputDir "AudioEffector-Setup-$env:RELEASE_VERSION.exe"
+          $sumsPath = Join-Path $outputDir "SHA256SUMS.txt"
+
+          $notes = @"
+## Audio Effector $env:RELEASE_VERSION
+
+### インストール方法
+1. ``AudioEffector-Setup-$env:RELEASE_VERSION.exe`` をダウンロードして実行します。
+2. 自己完結型（Self-contained）ビルドのため、.NET ランタイムの事前インストールは不要です。
+
+### 未署名ベータ版での Windows SmartScreen 警告について
+ベータ版は未署名のため、初回実行時に「Windows によって PC が保護されました」と表示される場合があります。
+SHA-256 チェックサムでファイル整合性を確認したうえで、「**詳細情報**」→「**実行**」をクリックして起動してください。
+
+### SHA-256 検証手順（PowerShell）
+``````powershell
+Get-FileHash .\AudioEffector-Setup-$env:RELEASE_VERSION.exe -Algorithm SHA256
+``````
+出力されたハッシュ値が ``SHA256SUMS.txt`` の値と一致することを確認してください。
+"@
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          $releaseArgs = @("release", "create", $env:TAG_NAME, $setupExe, $sumsPath, "--draft", "--title", "Audio Effector $env:RELEASE_VERSION", "--notes-file", $notesPath)
+          if ($env:IS_PRERELEASE -eq "true") {
+            $releaseArgs += "--prerelease"
+          }
+          gh @releaseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
