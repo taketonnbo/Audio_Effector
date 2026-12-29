@@ -4146,7 +4146,7 @@ public class ThemeResourceTests
             Assert.False(File.Exists(Path.Combine(rootDir, "AudioEffector", "Assets", "Images", "favorites_bg.png")));
             Assert.False(File.Exists(Path.Combine(rootDir, "AudioEffector", "AudioEffector_icon.ico")));
             Assert.True(File.Exists(Path.Combine(rootDir, "AudioEffector", "Assets", "Images", "default_now_playing_bg.png")));
-            Assert.True(File.Exists(Path.Combine(rootDir, "AudioEffector", "Audio_Effector_icon_1.0.1.ico")));
+            Assert.True(File.Exists(Path.Combine(rootDir, "AudioEffector", "AudioEffector.ico")));
         });
     }
 

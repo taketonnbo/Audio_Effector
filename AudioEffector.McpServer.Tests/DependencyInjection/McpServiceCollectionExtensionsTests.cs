@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Xml.Linq;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -208,5 +209,27 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
             return string.Equals(type, "Console", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(type, "ColoredConsole", StringComparison.OrdinalIgnoreCase);
         });
+    }
+
+    /// <summary>
+    /// GetServerVersion がアセンブリの InformationalVersion（メタデータ除去済み）と一致するバージョン文字列を返すことを検証します
+    /// </summary>
+    [Fact]
+    public void GetServerVersion_McpServerアセンブリ指定時_メタデータ除去済みバージョンを返す()
+    {
+        // Arrange
+        var assembly = typeof(McpServiceCollectionExtensions).Assembly;
+        string? infoVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        Assert.False(string.IsNullOrWhiteSpace(infoVersion));
+        string expected = infoVersion!.Split('+')[0];
+
+        // Act
+        string version = McpServiceCollectionExtensions.GetServerVersion(assembly);
+
+        // Assert
+        Assert.Equal(expected, version);
+        Assert.DoesNotContain("+", version, StringComparison.Ordinal);
     }
 }

@@ -19,7 +19,7 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class AboutDialog : Window
 {
-    private const string AppIconPackUri = "pack://application:,,,/AudioEffector;component/Audio_Effector_icon_1.0.1.ico";
+    private const string AppIconPackUri = "pack://application:,,,/AudioEffector;component/AudioEffector.ico";
     private static readonly object IconCacheLock = new();
     private static ImageSource? _cachedHighResolutionAppIcon;
 

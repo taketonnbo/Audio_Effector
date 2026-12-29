@@ -38,7 +38,7 @@
                         VerticalAlignment="Center"
                         Margin="10,0,0,0">
                 <Image x:Name="AppIconImage"
-                       Source="pack://application:,,,/Audio_Effector_icon_1.0.1.ico"
+                       Source="pack://application:,,,/AudioEffector.ico"
                        Width="18"
                        Height="18"
                        VerticalAlignment="Center"

@@ -78,6 +78,7 @@ sequenceDiagram
 - **IPC 隔離とデッドライン管理**: パイプ名は `AudioEffector.Ipc.v1.<CurrentUserSidHash>.s<SessionId>` とし、同一ログオンユーザーかつ同一 Windows セッションへ隔離する。クライアント接続 500ms・コマンド 3,000ms・サーバー実行 5,000ms のタイムアウトによりハングを防ぐ。
 - **複数クライアント同時起動調停**: `SessionFileAppLaunchCoordinator` が Windows セッション単位の OS ファイルロック＋共有状態ファイルで同時 `launch_app` 要求を直列化し、既存起動確認・多重起動防止・IPC 準備完了待機（既定最大 10 秒）を行う。
 - **グレースフル終了**: `stdin` EOF・`SIGINT`・`SIGTERM` で `IHost` 配下の全 `IDisposable` を解放し、`finally` で `NLog.LogManager.Shutdown()` を実行する（起動済み WPF 本体は独立継続）。
+- **サーバーバージョン解決**: `McpServiceCollectionExtensions.GetServerVersion` は `AssemblyInformationalVersionAttribute`（メタデータ `+sha` 除去）を優先し、未設定時はアセンブリバージョンの 3 桁表記、それも取得不可の場合は `"0.1.0"` をフォールバック返却する。
 
 ---
 
