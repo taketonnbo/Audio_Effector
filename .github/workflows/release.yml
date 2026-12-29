@@ -87,7 +87,7 @@ jobs:
           New-Item -ItemType Directory -Path $appPublishDir -Force | Out-Null
           New-Item -ItemType Directory -Path $mcpPublishDir -Force | Out-Null
 
-          # LGPL-2.1 (TagLibSharp.dll) 遵守のため PublishSingleFile=false を明示
+          # Enforce PublishSingleFile=false to comply with LGPL-2.1 (TagLibSharp.dll)
           dotnet publish AudioEffector/AudioEffector.csproj `
             -c Release `
             -r win-x64 `
@@ -251,23 +251,13 @@ jobs:
           $setupExe = Join-Path $outputDir "AudioEffector-Setup-$env:RELEASE_VERSION.exe"
           $sumsPath = Join-Path $outputDir "SHA256SUMS.txt"
 
-          $notes = @"
-## Audio Effector $env:RELEASE_VERSION
-
-### インストール方法
-1. ``AudioEffector-Setup-$env:RELEASE_VERSION.exe`` をダウンロードして実行します。
-2. 自己完結型（Self-contained）ビルドのため、.NET ランタイムの事前インストールは不要です。
-
-### 未署名ベータ版での Windows SmartScreen 警告について
-ベータ版は未署名のため、初回実行時に「Windows によって PC が保護されました」と表示される場合があります。
-SHA-256 チェックサムでファイル整合性を確認したうえで、「**詳細情報**」→「**実行**」をクリックして起動してください。
-
-### SHA-256 検証手順（PowerShell）
-``````powershell
-Get-FileHash .\AudioEffector-Setup-$env:RELEASE_VERSION.exe -Algorithm SHA256
-``````
-出力されたハッシュ値が ``SHA256SUMS.txt`` の値と一致することを確認してください。
-"@
+          $templatePath = ".github/RELEASE_NOTES_TEMPLATE.md"
+          if (-not (Test-Path -LiteralPath $templatePath -PathType Leaf)) {
+            Write-Error "Release notes template not found: $templatePath"
+            exit 1
+          }
+          $notes = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $templatePath).Path, [System.Text.Encoding]::UTF8)
+          $notes = $notes.Replace("{{VERSION}}", $env:RELEASE_VERSION)
           $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
           [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
 
