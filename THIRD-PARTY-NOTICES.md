@@ -1212,7 +1212,7 @@ Apache License
 ```
 
 ### Application Icon & Default Background Image
-- **`AudioEffector/Audio_Effector_icon_1.0.1.ico`**: Project-generated original app icon asset created for Audio Effector (minimalist geometric 7-bar equalizer with wave line; background transparency and multi-size ICO packaging `256/128/64/48/32/24/16px` applied in Issue #758).
+- **`AudioEffector/AudioEffector.ico`**: Project-generated original app icon asset created for Audio Effector (minimalist geometric 7-bar equalizer with wave line; background transparency and multi-size ICO packaging `256/128/64/48/32/24/16px` applied in Issue #758; renamed from `Audio_Effector_icon_1.0.1.ico` in Issue #1294).
 - **`AudioEffector/Assets/Images/default_now_playing_bg.png`**: Project-generated original default background / fallback artwork asset created for Audio Effector (diagonal neon acoustic wave arcs on dark background, generated without watermarks or text in Issue #758).
 - Unused legacy assets (`default_spectrum_bg.png`, `favorites_bg.png`, `AudioEffector_icon.ico`) were removed in Issue #758.
 - Simple integer-grid geometric UI primitives (`MainWindow.xaml` right-panel chevron handle, `MainWindow.xaml` / `MiniPlayerWindow.xaml` 16×16 symmetric expand/collapse diagonal arrows, and `CommonControlStyles.xaml` loading spinner arc) are original project-authored vector line primitives retained for exact stroke/pixel-snapped rendering.
