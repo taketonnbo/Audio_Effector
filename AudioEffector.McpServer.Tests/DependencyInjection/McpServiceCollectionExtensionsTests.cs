@@ -181,12 +181,14 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
     }
 
     /// <summary>
-    /// nlog.mcp.config が logs/mcp-server.log へ分離されており stdout を汚染する Console ターゲットを含まないことを検証します。
+    /// nlog.mcp.config が %LocalAppData%\AudioEffector\logs\mcp-server.log へ分離されており stdout を汚染する Console ターゲットを含まないことを検証します
     /// </summary>
     [Fact]
     public void NLogMcpConfig_出力設定確認_Consoleターゲットを含まず専用ログファイルへ分離されている()
     {
         // Arrange
+        const string expectedLogFile = "${specialfolder:folder=LocalApplicationData}/AudioEffector/logs/mcp-server.log";
+        const string expectedArchiveFile = "${specialfolder:folder=LocalApplicationData}/AudioEffector/logs/mcp-server.{#}.log";
         string configPath = Path.Combine(AppContext.BaseDirectory, Program.NLOG_CONFIG_FILE_NAME);
 
         // Act
@@ -197,7 +199,9 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
         var targets = doc.Descendants(ns + "target").ToList();
 
         // Assert
-        Assert.Contains(targets, t => string.Equals(t.Attribute("fileName")?.Value, "logs/mcp-server.log", StringComparison.Ordinal));
+        Assert.Contains(targets, t =>
+            string.Equals(t.Attribute("fileName")?.Value, expectedLogFile, StringComparison.Ordinal)
+            && string.Equals(t.Attribute("archiveFileName")?.Value, expectedArchiveFile, StringComparison.Ordinal));
         Assert.DoesNotContain(targets, t =>
         {
             string? type = t.Attribute(xsi + "type")?.Value;
