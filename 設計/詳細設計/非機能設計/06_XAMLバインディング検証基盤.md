@@ -81,7 +81,7 @@ WPF 内部実装（`AvTrace`）では、`PresentationTraceSources.Refresh()` を
 
 | 定数 / 指標 | 目標値 / 既定値 | 確認・計測方法 |
 | :--- | :--- | :--- |
-| DEBUG ログ出力ファイル | `binding_errors.log`（実行ファイル直下） | DEBUG 起動時の目視確認・`BindingErrorDebugListenerTests` |
+| DEBUG ログ出力ファイル | `%LocalAppData%\AudioEffector\logs\binding_errors.log`（相対名指定時。絶対パス指定時はそのパス） | DEBUG 起動時の目視確認・`BindingErrorDebugListenerTests` |
 | トレース監視レベル | `SourceLevels.Error \| SourceLevels.Warning` | `BindingErrorDebugListener` / `BindingErrorTraceListener` |
 | アクティブ XAML バインディング不整合 | `0` 件（全アクティブバインディング `PASS`） | `python tools/check_equivalence.py --xaml` |
 | 固定インデクサ監視箇所 | 把握済みの代表トラック参照のみ（現在 `DeviceSyncView.xaml:233` の 1 件を監視） | `python tools/check_equivalence.py --indexer` |
