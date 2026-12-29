@@ -35,6 +35,7 @@ AppId={{8C5E2D4B-9F3A-4A72-B6E1-3D9C4F7A2E10}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
+VersionInfoTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
@@ -64,14 +65,28 @@ RestartApplications=no
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+japanese.TypeFull=標準インストール（Audio Effector 本体 + MCP サーバー）
+japanese.TypeCompact=本体のみ（Audio Effector 本体）
+japanese.TypeCustom=カスタムインストール
+japanese.CompMain=Audio Effector 本体（必須）
+japanese.CompMcp=AudioEffector.McpServer（AI / MCP 連携用オプション）
+japanese.ThirdPartyNotices=サードパーティライセンス
+english.TypeFull=Full installation (Audio Effector + MCP Server)
+english.TypeCompact=Compact installation (Audio Effector only)
+english.TypeCustom=Custom installation
+english.CompMain=Audio Effector (required)
+english.CompMcp=AudioEffector.McpServer (optional AI / MCP integration)
+english.ThirdPartyNotices=Third-Party Licenses
+
 [Types]
-Name: "full"; Description: "標準インストール（Audio Effector 本体 + MCP サーバー）"
-Name: "compact"; Description: "本体のみ（Audio Effector 本体）"
-Name: "custom"; Description: "カスタムインストール"; Flags: iscustom
+Name: "full"; Description: "{cm:TypeFull}"
+Name: "compact"; Description: "{cm:TypeCompact}"
+Name: "custom"; Description: "{cm:TypeCustom}"; Flags: iscustom
 
 [Components]
-Name: "main"; Description: "Audio Effector 本体（必須）"; Types: full compact custom; Flags: fixed
-Name: "mcp"; Description: "AudioEffector.McpServer（AI / MCP 連携用オプション）"; Types: full
+Name: "main"; Description: "{cm:CompMain}"; Types: full compact custom; Flags: fixed
+Name: "mcp"; Description: "{cm:CompMcp}"; Types: full
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -87,7 +102,7 @@ Source: "{#McpSourceDir}\*"; DestDir: "{app}\mcp"; Flags: ignoreversion recurses
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\AudioEffector.exe"; WorkingDir: "{app}"; IconFilename: "{app}\AudioEffector.exe"; Components: main
-Name: "{group}\サードパーティライセンス"; Filename: "{app}\THIRD-PARTY-NOTICES.md"; Components: main
+Name: "{group}\{cm:ThirdPartyNotices}"; Filename: "{app}\THIRD-PARTY-NOTICES.md"; Components: main
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\AudioEffector.exe"; WorkingDir: "{app}"; IconFilename: "{app}\AudioEffector.exe"; Tasks: desktopicon; Components: main
 
