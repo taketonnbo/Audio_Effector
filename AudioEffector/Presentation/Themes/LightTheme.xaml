@@ -1,0 +1,183 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    
+    <!-- Colors -->
+    <Color x:Key="WindowBackgroundColor">#F5F5F5</Color>
+    <Color x:Key="PanelBackgroundColor">#EAEAEA</Color>
+    <Color x:Key="ControlBackgroundColor">#FFFFFF</Color>
+    <Color x:Key="ControlBackgroundHighlightColor">#F0F0F0</Color>
+    
+    <Color x:Key="TextForegroundColor">#1E1E1E</Color>
+    <Color x:Key="SecondaryTextForegroundColor">#404040</Color>
+    <Color x:Key="MutedTextForegroundColor">#606060</Color>
+    <Color x:Key="InverseTextForegroundColor">#FFFFFF</Color>
+    
+    <Color x:Key="BorderColor">#CCCCCC</Color>
+    
+    <!-- Accent Colors -->
+    <Color x:Key="NeonCyanColor">#0078D7</Color>
+    <Color x:Key="DarkNeonCyanColor">#005A9E</Color>
+
+    <!-- Title Bar Colors -->
+    <Color x:Key="TitleBarBackgroundColor">#F5F5F5</Color>
+    <Color x:Key="TitleBarForegroundColor">#1E1E1E</Color>
+    <Color x:Key="TitleBarBorderColor">#E2E8F0</Color>
+    <Color x:Key="TitleBarButtonHoverColor">#E5E5E5</Color>
+    <Color x:Key="TitleBarButtonPressedColor">#CCCCCC</Color>
+    <Color x:Key="TitleBarCloseButtonHoverColor">#E81123</Color>
+    <Color x:Key="TitleBarCloseButtonPressedColor">#C4101E</Color>
+    <Color x:Key="TitleBarSurfaceColor">#EAEAEA</Color>
+    <Color x:Key="TitleBarSurfaceHoverColor">#E0E0E0</Color>
+    <Color x:Key="TitleBarDropdownBackgroundColor">#FFFFFF</Color>
+    <Color x:Key="TitleBarDropdownBorderColor">#CBD5E1</Color>
+    <Color x:Key="TitleBarDropdownItemHoverColor">#E5E5E5</Color>
+    <Color x:Key="TitleBarActiveIndicatorColor">#200078D7</Color>
+
+    <!-- Status Bar Colors -->
+    <Color x:Key="StatusBarBackgroundColor">#E4E8EE</Color>
+    <Color x:Key="StatusBarForegroundColor">#475569</Color>
+    <Color x:Key="StatusBarBorderColor">#CBD5E1</Color>
+    <Color x:Key="StatusBarItemHoverColor">#D5DCE6</Color>
+    <Color x:Key="StatusBarItemPressedColor">#C4CDD9</Color>
+    <Color x:Key="StatusBarActiveIndicatorColor">#200078D7</Color>
+
+    <!-- ScrollBar Colors -->
+    <Color x:Key="ScrollBarTrackColor">#00000000</Color>
+    <Color x:Key="ScrollBarThumbColor">#CBD5E1</Color>
+    <Color x:Key="ScrollBarThumbHoverColor">#94A3B8</Color>
+    <Color x:Key="ScrollBarThumbDraggingColor">#0078D7</Color>
+
+    <!-- Semantic & Badge Colors -->
+    <Color x:Key="DangerColor">#DC2626</Color>
+    <Color x:Key="DangerSurfaceColor">#1ADC2626</Color>
+    <Color x:Key="WarningColor">#B7791F</Color>
+    <Color x:Key="SuccessColor">#15803D</Color>
+    <Color x:Key="HiResBadgeColor">#B45309</Color>
+
+    <!-- Overlay Colors -->
+    <Color x:Key="OverlayBackdropColor">#80000000</Color>
+    <Color x:Key="OverlaySurfaceColor">#CC1E242E</Color>
+    <Color x:Key="OverlayTraySurfaceColor">#F21E242E</Color>
+    <Color x:Key="OverlayForegroundColor">#F0F4F8</Color>
+    <Color x:Key="OverlayBorderColor">#40FFFFFF</Color>
+
+    <!-- Accent Translucent & Slider Colors -->
+    <Color x:Key="AccentHoverBackgroundColor">#1F0078D7</Color>
+    <Color x:Key="AccentSelectedBackgroundColor">#330078D7</Color>
+    <Color x:Key="SliderThumbColor">#FFFFFF</Color>
+
+    <!-- Translucent Surface Colors (Phase 3: Frosted White Glassmorphism & 1px Subtle Dark Border) -->
+    <Color x:Key="SurfaceCardColor">#B8FFFFFF</Color>
+    <Color x:Key="SurfaceCardBorderColor">#1F000000</Color>
+    <Color x:Key="SurfacePanelColor">#CCFFFFFF</Color>
+    <Color x:Key="SurfacePanelBorderColor">#1F000000</Color>
+
+    <!-- State Overlay Colors (Translucent State Layers) -->
+    <Color x:Key="StateHoverOverlayColor">#10000000</Color>
+    <Color x:Key="StateSelectedOverlayColor">#1C000000</Color>
+    <Color x:Key="StatePressedOverlayColor">#24000000</Color>
+
+    <!-- Brushes -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource WindowBackgroundColor}"/>
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{StaticResource PanelBackgroundColor}"/>
+    <SolidColorBrush x:Key="ControlBackgroundBrush" Color="{StaticResource ControlBackgroundColor}"/>
+    <SolidColorBrush x:Key="ControlBackgroundHighlightBrush" Color="{StaticResource ControlBackgroundHighlightColor}"/>
+    
+    <SolidColorBrush x:Key="TextForegroundBrush" Color="{StaticResource TextForegroundColor}"/>
+    <SolidColorBrush x:Key="SecondaryTextForegroundBrush" Color="{StaticResource SecondaryTextForegroundColor}"/>
+    <SolidColorBrush x:Key="MutedTextForegroundBrush" Color="{StaticResource MutedTextForegroundColor}"/>
+    <SolidColorBrush x:Key="InverseTextForegroundBrush" Color="{StaticResource InverseTextForegroundColor}"/>
+    
+    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
+    
+    <SolidColorBrush x:Key="NeonCyanBrush" Color="{StaticResource NeonCyanColor}"/>
+    <SolidColorBrush x:Key="DarkNeonCyanBrush" Color="{StaticResource DarkNeonCyanColor}"/>
+
+    <!-- Title Bar Brushes -->
+    <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="{StaticResource TitleBarBackgroundColor}"/>
+    <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="{StaticResource TitleBarForegroundColor}"/>
+    <SolidColorBrush x:Key="TitleBarBorderBrush" Color="{StaticResource TitleBarBorderColor}"/>
+    <SolidColorBrush x:Key="TitleBarButtonHoverBrush" Color="{StaticResource TitleBarButtonHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarButtonPressedBrush" Color="{StaticResource TitleBarButtonPressedColor}"/>
+    <SolidColorBrush x:Key="TitleBarCloseButtonHoverBrush" Color="{StaticResource TitleBarCloseButtonHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarCloseButtonPressedBrush" Color="{StaticResource TitleBarCloseButtonPressedColor}"/>
+    <SolidColorBrush x:Key="TitleBarSurfaceBrush" Color="{StaticResource TitleBarSurfaceColor}"/>
+    <SolidColorBrush x:Key="TitleBarSurfaceHoverBrush" Color="{StaticResource TitleBarSurfaceHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownBackgroundBrush" Color="{StaticResource TitleBarDropdownBackgroundColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownBorderBrush" Color="{StaticResource TitleBarDropdownBorderColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownItemHoverBrush" Color="{StaticResource TitleBarDropdownItemHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarActiveIndicatorBrush" Color="{StaticResource TitleBarActiveIndicatorColor}"/>
+
+    <!-- Status Bar Brushes -->
+    <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="{StaticResource StatusBarBackgroundColor}"/>
+    <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="{StaticResource StatusBarForegroundColor}"/>
+    <SolidColorBrush x:Key="StatusBarBorderBrush" Color="{StaticResource StatusBarBorderColor}"/>
+    <SolidColorBrush x:Key="StatusBarItemHoverBrush" Color="{StaticResource StatusBarItemHoverColor}"/>
+    <SolidColorBrush x:Key="StatusBarItemPressedBrush" Color="{StaticResource StatusBarItemPressedColor}"/>
+    <SolidColorBrush x:Key="StatusBarActiveIndicatorBrush" Color="{StaticResource StatusBarActiveIndicatorColor}"/>
+
+    <!-- ScrollBar Brushes -->
+    <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="{StaticResource ScrollBarTrackColor}"/>
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="{StaticResource ScrollBarThumbColor}"/>
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="{StaticResource ScrollBarThumbHoverColor}"/>
+    <SolidColorBrush x:Key="ScrollBarThumbDraggingBrush" Color="{StaticResource ScrollBarThumbDraggingColor}"/>
+
+    <!-- Semantic & Badge Brushes -->
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}"/>
+    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="{StaticResource DangerSurfaceColor}"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
+    <SolidColorBrush x:Key="HiResBadgeBrush" Color="{StaticResource HiResBadgeColor}"/>
+
+    <!-- Overlay Brushes -->
+    <SolidColorBrush x:Key="OverlayBackdropBrush" Color="{StaticResource OverlayBackdropColor}"/>
+    <SolidColorBrush x:Key="OverlaySurfaceBrush" Color="{StaticResource OverlaySurfaceColor}"/>
+    <SolidColorBrush x:Key="OverlayTraySurfaceBrush" Color="{StaticResource OverlayTraySurfaceColor}"/>
+    <SolidColorBrush x:Key="OverlayForegroundBrush" Color="{StaticResource OverlayForegroundColor}"/>
+    <SolidColorBrush x:Key="OverlayBorderBrush" Color="{StaticResource OverlayBorderColor}"/>
+
+    <!-- Accent Translucent & Slider Brushes -->
+    <SolidColorBrush x:Key="AccentHoverBackgroundBrush" Color="{StaticResource AccentHoverBackgroundColor}"/>
+    <SolidColorBrush x:Key="AccentSelectedBackgroundBrush" Color="{StaticResource AccentSelectedBackgroundColor}"/>
+    <SolidColorBrush x:Key="SliderThumbBrush" Color="{StaticResource SliderThumbColor}"/>
+
+    <!-- Translucent Surface Brushes (Phase 3: Frosted White Glassmorphism & 1px Subtle Dark Border) -->
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="{StaticResource SurfaceCardColor}"/>
+    <SolidColorBrush x:Key="SurfaceCardBorderBrush" Color="{StaticResource SurfaceCardBorderColor}"/>
+    <SolidColorBrush x:Key="SurfacePanelBrush" Color="{StaticResource SurfacePanelColor}"/>
+    <SolidColorBrush x:Key="SurfacePanelBorderBrush" Color="{StaticResource SurfacePanelBorderColor}"/>
+
+    <!-- State Overlay Brushes (Translucent State Layers) -->
+    <SolidColorBrush x:Key="StateHoverOverlayBrush" Color="{StaticResource StateHoverOverlayColor}"/>
+    <SolidColorBrush x:Key="StateSelectedOverlayBrush" Color="{StaticResource StateSelectedOverlayColor}"/>
+    <SolidColorBrush x:Key="StatePressedOverlayBrush" Color="{StaticResource StatePressedOverlayColor}"/>
+
+    <!-- Constant Accent Colors (for Dark Surfaces like Album Art Overlay) -->
+    <Color x:Key="AlwaysNeonCyanColor">#00FFFF</Color>
+    <SolidColorBrush x:Key="AlwaysNeonCyanBrush" Color="{StaticResource AlwaysNeonCyanColor}"/>
+
+    <!-- Metallic Card Background & Border Brushes (Translucent frosted gradient preserving backdrop hue) -->
+    <LinearGradientBrush x:Key="MetallicCardBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#C7FFFFFF" Offset="0.0"/>
+        <GradientStop Color="#BDF0F3F6" Offset="0.45"/>
+        <GradientStop Color="#CCDFE3E8" Offset="1.0"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="MetallicCardBorderBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#E2E8F0" Offset="0.0"/>
+        <GradientStop Color="#CBD5E1" Offset="0.5"/>
+        <GradientStop Color="#94A3B8" Offset="1.0"/>
+    </LinearGradientBrush>
+
+    <!-- Zebra Stripe Brush (Subtle dynamic dark multiply for Light Theme) -->
+    <SolidColorBrush x:Key="ZebraOddBackgroundBrush" Color="#0C000000"/>
+
+    <!-- Metallic Frame Edge Highlight Brushes -->
+    <SolidColorBrush x:Key="MetallicFrameOuterEdgeBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="MetallicFrameInnerEdgeBrush" Color="#FFFFFF"/>
+
+    <!-- Dynamic Theme Drop Shadows (Light Theme: Soft, subtle opacity) -->
+    <DropShadowEffect x:Key="CardDropShadowEffect" Color="#000000" BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.30"/>
+    <DropShadowEffect x:Key="AlbumArtDropShadowEffect" Color="#000000" BlurRadius="20" ShadowDepth="5" Direction="270" Opacity="0.35"/>
+
+</ResourceDictionary>

@@ -1,0 +1,498 @@
+<UserControl x:Class="AudioEffector.Presentation.Views.SmartTagsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:domain="clr-namespace:AudioEffector.Domain.Enums;assembly=AudioEffector.Domain"
+             xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
+             mc:Ignorable="d"
+             x:Name="SmartTagsViewRoot"
+             d:DesignHeight="420" d:DesignWidth="420"
+             d:DataContext="{d:DesignInstance vm:SmartTagsViewModel}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
+
+        <!-- タグ削除ミニボタン (×) -->
+        <Style x:Key="TagChipRemoveButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="4,0,2,0"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- タグクラウドチップボタン -->
+        <Style x:Key="TagCloudChipButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- オートコンプリート候補行ボタン -->
+        <Style x:Key="AutocompleteItemButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- スコープ切替ラジオボタン -->
+        <Style x:Key="ScopeRadioButtonStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Border Background="Transparent">
+        <Grid Margin="14,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="150"/>
+                <RowDefinition Height="10"/>
+                <RowDefinition Height="*" MinHeight="150"/>
+            </Grid.RowDefinitions>
+
+            <!-- 上部: ① この曲のタグ編集 -->
+            <Border Grid.Row="0"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
+                    Padding="12,10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <!-- 再生中以外の曲を表示中バナー＋戻す導線 -->
+                        <Grid Margin="0,0,0,8"
+                              Visibility="{Binding IsShowingNonPlayingTrack, Converter={StaticResource LocalBoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0"
+                                    Style="{DynamicResource StatusBadgeBorderStyle}"
+                                    Padding="8,3"
+                                    HorizontalAlignment="Left">
+                                <TextBlock Text="選択中の曲を表示中"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource NeonCyanBrush}"/>
+                            </Border>
+                            <Button x:Name="ReturnToPlayingTrackButton"
+                                    Grid.Column="1"
+                                    Content="再生中の曲に戻す"
+                                    Command="{Binding ReturnToPlayingTrackCommand}"
+                                    Style="{DynamicResource AccentOutlineButtonStyle}"
+                                    FontSize="11"
+                                    Padding="8,4"
+                                    Visibility="{Binding CanReturnToPlayingTrack, Converter={StaticResource LocalBoolToVis}}"
+                                    AutomationProperties.Name="再生中の曲に戻す"/>
+                        </Grid>
+
+                        <!-- 対象曲情報 -->
+                        <TextBlock x:Name="TargetTrackTitleText"
+                                   Text="{Binding TargetTrackTitle}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="TargetTrackArtistText"
+                                   Text="{Binding TargetTrackArtist}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,2,0,8"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasTargetTrack, Converter={StaticResource LocalBoolToVis}}"/>
+
+                        <!-- 編集スコープ切替（◉この曲 / ○アルバム全曲） -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <RadioButton x:Name="TrackScopeRadioButton"
+                                         GroupName="TagEditScopeGroup"
+                                         Content="この曲"
+                                         IsChecked="{Binding IsTrackScopeSelected, Mode=TwoWay}"
+                                         Style="{StaticResource ScopeRadioButtonStyle}"
+                                         Margin="0,0,14,0"
+                                         AutomationProperties.Name="この曲のみにタグを適用"/>
+                            <RadioButton x:Name="AlbumScopeRadioButton"
+                                         GroupName="TagEditScopeGroup"
+                                         Content="{Binding AlbumScopeLabel}"
+                                         IsChecked="{Binding IsAlbumScopeSelected, Mode=TwoWay}"
+                                         Style="{StaticResource ScopeRadioButtonStyle}"
+                                         AutomationProperties.Name="アルバム全曲へ一括でタグを適用"/>
+                        </StackPanel>
+
+                        <!-- 付与済みタグチップ一覧 -->
+                        <ItemsControl x:Name="TargetTrackTagsItemsControl"
+                                      ItemsSource="{Binding TargetTrackTags}"
+                                      Visibility="{Binding HasTargetTrackTags, Converter={StaticResource LocalBoolToVis}}"
+                                      Margin="0,0,0,6">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{DynamicResource TagChipBorderStyle}"
+                                            Margin="0,0,6,6">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StringFormat='#{0}'}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource NeonCyanBrush}"
+                                                       VerticalAlignment="Center"/>
+                                            <Button Content="×"
+                                                    Command="{Binding DataContext.RemoveTagCommand, ElementName=SmartTagsViewRoot}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource TagChipRemoveButtonStyle}"
+                                                    ToolTip="このタグを解除"
+                                                    AutomationProperties.Name="{Binding StringFormat='タグ {0} を解除'}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- タグ未付与時の案内 -->
+                        <TextBlock x:Name="NoTargetTrackTagsText"
+                                   Text="この曲にはまだタグが登録されていません。"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   Margin="0,0,0,8">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTargetTrackTags}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <!-- タグ入力欄＋追加ボタン -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Style="{DynamicResource SearchBoxBorderStyle}">
+                                <TextBox x:Name="TagInputTextBox"
+                                         Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                         Text="{Binding TagInputText, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="カスタムタグ入力">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return" Command="{Binding AddTagCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                            </Border>
+
+                            <Button x:Name="AddTagButton"
+                                    Grid.Column="2"
+                                    Content="追加"
+                                    Command="{Binding AddTagCommand}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
+                                    Padding="12,5"
+                                    FontSize="11"
+                                    AutomationProperties.Name="タグを追加"/>
+                        </Grid>
+
+                        <!-- オートコンプリート候補リスト -->
+                        <Border x:Name="AutocompleteSuggestionsPanel"
+                                Margin="0,6,0,0"
+                                Background="{DynamicResource PanelBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="4"
+                                Visibility="{Binding HasAutocompleteSuggestions, Converter={StaticResource LocalBoolToVis}}">
+                            <ItemsControl x:Name="AutocompleteSuggestionsItemsControl"
+                                          ItemsSource="{Binding AutocompleteSuggestions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding StringFormat='#{0}'}"
+                                                Command="{Binding DataContext.SelectSuggestionCommand, ElementName=SmartTagsViewRoot}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource AutocompleteItemButtonStyle}"
+                                                AutomationProperties.Name="{Binding StringFormat='候補 #{0} を追加'}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 下部: ② タグクラウド＆スマートミックス -->
+            <Border Grid.Row="2"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
+                    Padding="12,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- ヘッダー: タイトル・AND/OR 切替・選択クリア -->
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="タグクラウド &amp; スマートミックス"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+
+                        <!-- [AND | OR] セグメント切替 -->
+                        <Border Grid.Column="1"
+                                Background="{DynamicResource PanelBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="2"
+                                Margin="8,0,6,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="MatchModeAndButton"
+                                        Content="AND"
+                                        Style="{DynamicResource SegmentToggleButtonStyle}"
+                                        Tag="{Binding IsAndMatchMode}"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        FontSize="11"
+                                        Padding="10,4"
+                                        Command="{Binding SetMatchModeCommand}"
+                                        CommandParameter="{x:Static domain:TagMatchMode.And}"
+                                        AutomationProperties.Name="AND 条件に切り替え"/>
+                                <Button x:Name="MatchModeOrButton"
+                                        Content="OR"
+                                        Style="{DynamicResource SegmentToggleButtonStyle}"
+                                        Tag="{Binding IsOrMatchMode}"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        FontSize="11"
+                                        Padding="10,4"
+                                        Command="{Binding SetMatchModeCommand}"
+                                        CommandParameter="{x:Static domain:TagMatchMode.Or}"
+                                        AutomationProperties.Name="OR 条件に切り替え"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Button x:Name="ClearSelectedTagsButton"
+                                Grid.Column="2"
+                                Content="クリア"
+                                Command="{Binding ClearSelectedTagsCommand}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                    FontSize="11"
+                                    Padding="8,4"
+                                AutomationProperties.Name="選択中タグをクリア"/>
+                    </Grid>
+
+                    <!-- リアルタイム一致曲数＆ミックス名プレビュー -->
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock x:Name="MatchedTrackCountText"
+                                   Grid.Column="0"
+                                   Text="{Binding MatchedTrackCountDisplay}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NeonCyanBrush}"
+                                   VerticalAlignment="Center"/>
+
+                        <TextBlock x:Name="PreviewSmartMixNameText"
+                                   Grid.Column="1"
+                                   Text="{Binding PreviewSmartMixName}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="8,0,0,0"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding HasSelectedTags, Converter={StaticResource LocalBoolToVis}}"/>
+                    </Grid>
+
+                    <!-- タグクラウド一覧 / エンプティ状態 -->
+                    <ScrollViewer Grid.Row="2"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Margin="0,0,0,8">
+                        <Grid>
+                            <ItemsControl x:Name="TagCloudItemsControl"
+                                          ItemsSource="{Binding TagCloudItems}"
+                                          Visibility="{Binding HasAnyTags, Converter={StaticResource LocalBoolToVis}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:TagCloudItemViewModel}">
+                                        <Button Content="{Binding ChipLabel}"
+                                                Command="{Binding DataContext.ToggleTagSelectionCommand, ElementName=SmartTagsViewRoot}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource TagCloudChipButtonStyle}"
+                                                AutomationProperties.Name="{Binding ChipLabel}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="TagCloudEmptyText"
+                                       Text="タグがまだ登録されていません。上部の入力欄から楽曲へカスタムタグを追加すると、ここにタグクラウドが表示されます。"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center"
+                                       Margin="8">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasAnyTags}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- スマートミックス操作ボタン行（再生 / プレイリスト保存） -->
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="GenerateSmartMixButton"
+                                Grid.Column="0"
+                                Content="▶ スマートミックスを再生"
+                                Command="{Binding GenerateSmartMixCommand}"
+                                Style="{DynamicResource PrimaryButtonStyle}"
+                                FontSize="11"
+                                Padding="6,6"
+                                MinWidth="0"
+                                HorizontalAlignment="Stretch"
+                                ToolTip="選択中のタグ条件に一致する楽曲をシャッフル再生します"
+                                AutomationProperties.Name="スマートミックスを再生"/>
+
+                        <Button x:Name="SaveSmartMixAsPlaylistButton"
+                                Grid.Column="2"
+                                Content="＋ プレイリスト保存"
+                                Command="{Binding SaveSmartMixAsPlaylistCommand}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                FontSize="11"
+                                Padding="6,6"
+                                MinWidth="0"
+                                HorizontalAlignment="Stretch"
+                                ToolTip="選択中のタグ条件に一致する楽曲を新しいプレイリストとして保存します"
+                                AutomationProperties.Name="スマートミックスをプレイリストとして保存"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

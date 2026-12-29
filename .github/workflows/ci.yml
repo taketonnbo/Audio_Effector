@@ -1,0 +1,315 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Build solution (zero errors & warnings)
+        run: |
+          $artifactsPath = Join-Path $env:GITHUB_WORKSPACE ".agent_build"
+          dotnet build AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -warnaserror
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Run unit tests (all 5 test projects with coverage)
+        run: |
+          $artifactsPath = Join-Path $env:GITHUB_WORKSPACE ".agent_build"
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          if (Test-Path $coverageDir) {
+            Remove-Item -Recurse -Force $coverageDir
+          }
+          dotnet test AudioEffector.sln --no-build -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" --verbosity normal --collect:"XPlat Code Coverage" --results-directory "$coverageDir"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Publish coverage summary to Step Summary
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          python tools/format_coverage_summary.py --coverage-dir "$coverageDir" --summary-file "$env:GITHUB_STEP_SUMMARY"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Generate HTML coverage report
+        run: |
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          $reportDir = Join-Path $env:RUNNER_TEMP "coverage-report"
+          $toolsDir = Join-Path $env:RUNNER_TEMP "dotnet-tools"
+          $reportGenerator = Join-Path $toolsDir "reportgenerator.exe"
+          if (Test-Path $reportDir) {
+            Remove-Item -Recurse -Force $reportDir
+          }
+          if (-not (Test-Path $reportGenerator)) {
+            dotnet tool install --tool-path "$toolsDir" dotnet-reportgenerator-globaltool --version 5.6.3
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
+          & $reportGenerator `
+            "-reports:$coverageDir\**\coverage.cobertura.xml" `
+            "-targetdir:$reportDir" `
+            "-reporttypes:Html" `
+            "-assemblyfilters:+AudioEffector;+AudioEffector.Application;+AudioEffector.Domain;+AudioEffector.Infrastructure;+AudioEffector.McpServer" `
+            "-filefilters:-**/obj/**;-**/bin/**;-**/*.g.cs;-**/*.g.i.cs;-**/*.Designer.cs;-**/*.designer.cs"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload HTML coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/coverage-report
+          retention-days: 14
+          if-no-files-found: error
+
+  license-sync:
+    name: License Sync
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Verify third-party license synchronization
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ($env:EVENT_NAME -eq "pull_request") {
+            if ([string]::IsNullOrWhiteSpace($env:BASE_REF)) {
+              Write-Error "BASE_REF is empty on pull_request event."
+              exit 1
+            }
+            $originBase = "origin/$env:BASE_REF"
+            git rev-parse --verify --quiet "$originBase^{commit}" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              git fetch --no-tags origin "+refs/heads/$($env:BASE_REF):refs/remotes/origin/$($env:BASE_REF)"
+              if ($LASTEXITCODE -ne 0) {
+                exit $LASTEXITCODE
+              }
+            }
+            python tools/check_license_sync.py --base $originBase --committed-only --strict
+          }
+          else {
+            python tools/check_license_sync.py --strict
+          }
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+  release-publish:
+    name: Release Publish Check
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Publish AudioEffector and AudioEffector.McpServer (Release)
+        run: |
+          $artifactsPath = Join-Path $env:RUNNER_TEMP "audio-effector-release-build"
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+
+          if (Test-Path $publishRoot) {
+            Remove-Item -Recurse -Force $publishRoot
+          }
+          New-Item -ItemType Directory -Path $appPublishDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $mcpPublishDir -Force | Out-Null
+
+          # Avoid PublishSingleFile to comply with LGPL licensing
+          dotnet publish AudioEffector/AudioEffector.csproj -c Release -warnaserror -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -o "$appPublishDir"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+          dotnet publish AudioEffector.McpServer/AudioEffector.McpServer.csproj -c Release -warnaserror -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -o "$mcpPublishDir"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Verify required publish files
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+
+          $requiredChecks = @(
+            @{
+              Name = "AudioEffector"
+              Dir = $appPublishDir
+              Files = @(
+                "AudioEffector.exe",
+                "AudioEffector.dll",
+                "nlog.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "NAudio.dll",
+                "NAudio.Core.dll",
+                "NAudio.Wasapi.dll",
+                "TagLibSharp.dll",
+                "NLog.dll",
+                "MediaDevices.dll",
+                "Whisper.net.dll"
+              )
+            },
+            @{
+              Name = "AudioEffector.McpServer"
+              Dir = $mcpPublishDir
+              Files = @(
+                "AudioEffector.McpServer.exe",
+                "AudioEffector.McpServer.dll",
+                "nlog.mcp.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "ModelContextProtocol.dll",
+                "NAudio.dll",
+                "TagLibSharp.dll",
+                "NLog.dll"
+              )
+            }
+          )
+
+          $missing = @()
+          foreach ($check in $requiredChecks) {
+            foreach ($file in $check.Files) {
+              $fullPath = Join-Path $check.Dir $file
+              if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+                $missing += "$($check.Name): $file (missing)"
+              }
+              elseif ((Get-Item -LiteralPath $fullPath).Length -le 0) {
+                $missing += "$($check.Name): $file (empty)"
+              }
+            }
+          }
+
+          if ($missing.Count -gt 0) {
+            Write-Error ("Required publish files are missing or empty:`n - " + ($missing -join "`n - "))
+            exit 1
+          }
+
+          Write-Host "All required publish files verified successfully."
+
+      - name: Create Release ZIP archives
+        id: package-release
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+          $artifactDir = Join-Path $env:RUNNER_TEMP "audio-effector-release-artifacts"
+
+          if (Test-Path $artifactDir) {
+            Remove-Item -Recurse -Force $artifactDir
+          }
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+
+          $appZip = Join-Path $artifactDir "AudioEffector-Release.zip"
+          $mcpZip = Join-Path $artifactDir "AudioEffector.McpServer-Release.zip"
+
+          Compress-Archive -Path (Join-Path $appPublishDir "*") -DestinationPath $appZip -Force
+          Compress-Archive -Path (Join-Path $mcpPublishDir "*") -DestinationPath $mcpZip -Force
+
+          if (-not (Test-Path -LiteralPath $appZip -PathType Leaf) -or -not (Test-Path -LiteralPath $mcpZip -PathType Leaf)) {
+            Write-Error "Failed to create Release ZIP archives."
+            exit 1
+          }
+
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact_dir=$artifactDir"
+
+      - name: Upload Release publish artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioEffector-Release-Publish
+          path: ${{ steps.package-release.outputs.artifact_dir }}/*.zip
+          retention-days: 14
+          if-no-files-found: error

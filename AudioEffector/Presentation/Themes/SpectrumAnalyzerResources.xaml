@@ -1,0 +1,88 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Spectrum Analyzer Dedicated Instrument Palette (Theme-Independent Dark Console) -->
+
+    <!-- Clip Indicator -->
+    <Color x:Key="SpectrumClipBackgroundColor">#DC2626</Color>
+    <Color x:Key="SpectrumClipBorderColor">#EF4444</Color>
+    <Color x:Key="SpectrumClipHoverBackgroundColor">#B91C1C</Color>
+    <Color x:Key="SpectrumBadgeForegroundColor">#FFFFFF</Color>
+
+    <!-- Instrument Backdrop, Dividers & Meter Tracks -->
+    <Color x:Key="SpectrumBackdropColor">#0A0D14</Color>
+    <Color x:Key="SpectrumDividerColor">#22FFFFFF</Color>
+    <Color x:Key="SpectrumMeterTrackColor">#22FFFFFF</Color>
+    <Color x:Key="SpectrumChipBackgroundColor">#22FFFFFF</Color>
+    <Color x:Key="SpectrumPhaseTrackColor">#26FFFFFF</Color>
+    <Color x:Key="SpectrumPhaseCenterLineColor">#88FFFFFF</Color>
+
+    <!-- Phase Correlation -->
+    <Color x:Key="SpectrumPhaseNegativeBarColor">#EF4444</Color>
+    <Color x:Key="SpectrumPhasePositiveBarColor">#10B981</Color>
+    <Color x:Key="SpectrumPhasePositiveTextColor">#34D399</Color>
+    <Color x:Key="SpectrumPhaseNegativeTextColor">#F87171</Color>
+
+    <!-- L/R Peak & RMS Meters -->
+    <Color x:Key="SpectrumRmsOverlayColor">#80F8FAFC</Color>
+    <Color x:Key="SpectrumPeakHoldLineColor">#F8FAFC</Color>
+
+    <!-- Telemetry Typography -->
+    <Color x:Key="SpectrumLabelForegroundColor">#94A3B8</Color>
+    <Color x:Key="SpectrumArrowForegroundColor">#64748B</Color>
+    <Color x:Key="SpectrumValuePrimaryForegroundColor">#F1F5F9</Color>
+    <Color x:Key="SpectrumValueSecondaryForegroundColor">#CBD5E1</Color>
+    <Color x:Key="SpectrumValueHighlightForegroundColor">#F8FAFC</Color>
+
+    <!-- Status Badges (Crest Factor / Signal Path) -->
+    <Color x:Key="SpectrumStatusNeutralBadgeColor">#334155</Color>
+    <Color x:Key="SpectrumStatusGoodBadgeColor">#059669</Color>
+    <Color x:Key="SpectrumStatusNormalBadgeColor">#0284C7</Color>
+    <Color x:Key="SpectrumStatusWarnBadgeColor">#D97706</Color>
+
+    <!-- Signal Output, Limiter GR & 3-Band Energy Ratio -->
+    <Color x:Key="SpectrumSignalOutputForegroundColor">#38BDF8</Color>
+    <Color x:Key="SpectrumLimiterActiveColor">#F59E0B</Color>
+    <Color x:Key="SpectrumLowBandColor">#38BDF8</Color>
+    <Color x:Key="SpectrumMidBandColor">#34D399</Color>
+    <Color x:Key="SpectrumHighBandColor">#FBBF24</Color>
+
+    <!-- Brushes -->
+    <SolidColorBrush x:Key="SpectrumClipBackgroundBrush" Color="{StaticResource SpectrumClipBackgroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumClipBorderBrush" Color="{StaticResource SpectrumClipBorderColor}"/>
+    <SolidColorBrush x:Key="SpectrumClipHoverBackgroundBrush" Color="{StaticResource SpectrumClipHoverBackgroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumBadgeForegroundBrush" Color="{StaticResource SpectrumBadgeForegroundColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumBackdropBrush" Color="{StaticResource SpectrumBackdropColor}"/>
+    <SolidColorBrush x:Key="SpectrumDividerBrush" Color="{StaticResource SpectrumDividerColor}"/>
+    <SolidColorBrush x:Key="SpectrumMeterTrackBrush" Color="{StaticResource SpectrumMeterTrackColor}"/>
+    <SolidColorBrush x:Key="SpectrumChipBackgroundBrush" Color="{StaticResource SpectrumChipBackgroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumPhaseTrackBrush" Color="{StaticResource SpectrumPhaseTrackColor}"/>
+    <SolidColorBrush x:Key="SpectrumPhaseCenterLineBrush" Color="{StaticResource SpectrumPhaseCenterLineColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumPhaseNegativeBarBrush" Color="{StaticResource SpectrumPhaseNegativeBarColor}"/>
+    <SolidColorBrush x:Key="SpectrumPhasePositiveBarBrush" Color="{StaticResource SpectrumPhasePositiveBarColor}"/>
+    <SolidColorBrush x:Key="SpectrumPhasePositiveTextBrush" Color="{StaticResource SpectrumPhasePositiveTextColor}"/>
+    <SolidColorBrush x:Key="SpectrumPhaseNegativeTextBrush" Color="{StaticResource SpectrumPhaseNegativeTextColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumRmsOverlayBrush" Color="{StaticResource SpectrumRmsOverlayColor}"/>
+    <SolidColorBrush x:Key="SpectrumPeakHoldLineBrush" Color="{StaticResource SpectrumPeakHoldLineColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumLabelForegroundBrush" Color="{StaticResource SpectrumLabelForegroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumArrowForegroundBrush" Color="{StaticResource SpectrumArrowForegroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumValuePrimaryForegroundBrush" Color="{StaticResource SpectrumValuePrimaryForegroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumValueSecondaryForegroundBrush" Color="{StaticResource SpectrumValueSecondaryForegroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumValueHighlightForegroundBrush" Color="{StaticResource SpectrumValueHighlightForegroundColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumStatusNeutralBadgeBrush" Color="{StaticResource SpectrumStatusNeutralBadgeColor}"/>
+    <SolidColorBrush x:Key="SpectrumStatusGoodBadgeBrush" Color="{StaticResource SpectrumStatusGoodBadgeColor}"/>
+    <SolidColorBrush x:Key="SpectrumStatusNormalBadgeBrush" Color="{StaticResource SpectrumStatusNormalBadgeColor}"/>
+    <SolidColorBrush x:Key="SpectrumStatusWarnBadgeBrush" Color="{StaticResource SpectrumStatusWarnBadgeColor}"/>
+
+    <SolidColorBrush x:Key="SpectrumSignalOutputForegroundBrush" Color="{StaticResource SpectrumSignalOutputForegroundColor}"/>
+    <SolidColorBrush x:Key="SpectrumLimiterActiveBrush" Color="{StaticResource SpectrumLimiterActiveColor}"/>
+    <SolidColorBrush x:Key="SpectrumLowBandBrush" Color="{StaticResource SpectrumLowBandColor}"/>
+    <SolidColorBrush x:Key="SpectrumMidBandBrush" Color="{StaticResource SpectrumMidBandColor}"/>
+    <SolidColorBrush x:Key="SpectrumHighBandBrush" Color="{StaticResource SpectrumHighBandColor}"/>
+
+</ResourceDictionary>

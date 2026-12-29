@@ -6,6 +6,7 @@ publish/
 *.user
 .vs/
 *.pdb
+*_wpftmp.csproj
 
 # Release binaries (GitHub Releasesで管理)
 Release_*/
@@ -16,9 +17,21 @@ Release/
 _site/
 api/
 docs/
-docfx.json
-index.md
-toc.yml
+scratch/
+/docfx.json
+/index.md
+/toc.yml
 
 # Misc
 objects.txt
+.agent_build/
+.agent_test_build/
+.agent_logs/
+.agent_worktrees/
+PowerShell/
+__pycache__/
+*.py[cod]
+
+# Proposal documents (リモート管理対象外)
+設計/提案書/
+*提案書*
