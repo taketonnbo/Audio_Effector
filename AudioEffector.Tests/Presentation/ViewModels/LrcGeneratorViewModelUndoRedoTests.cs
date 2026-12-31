@@ -9,6 +9,7 @@ using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Infrastructure.LrcGeneration;
 using AudioEffector.Infrastructure.Lyrics;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
@@ -195,11 +196,11 @@ public sealed class LrcGeneratorViewModelUndoRedoTests : IDisposable
         modelManager.Setup(m => m.GetActiveModelInfo())
             .Returns(new LocalSpeechModelInfo("base", "Whisper (base)", "ggml-base.bin", "ggml-base.bin", isAvailable: true, estimatedSizeBytes: 1024));
         var engine = new Mock<IAudioAlignmentEngine>();
-        var encoding = new Mock<ITextEncodingService>();
+        var encoding = new TextEncodingService();
         var lyricsApp = new LyricsApplicationService(new Mock<ILyricsProvider>().Object, new InMemoryEventBus());
         var genService = new LrcGenerationApplicationService(
             engine.Object,
-            encoding.Object,
+            encoding,
             modelManager.Object,
             parser,
             lyricsApp);
