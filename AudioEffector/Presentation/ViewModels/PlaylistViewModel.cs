@@ -1563,23 +1563,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             _deletingPlaylistIds.TryRemove(playlist.Id, out _);
         }
 
-        if (deleted is null)
+        if (deleted is not null)
         {
-            return;
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                $"プレイリスト「{deleteSnapshot.Name}」を削除",
+                async ct =>
+                {
+                    await _playlistService.RestorePlaylistSnapshotAsync(deleteSnapshot, ct).ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
+                },
+                async ct =>
+                {
+                    _ = await _playlistService.DeletePlaylistAsync(deleteSnapshot.Id, ct).ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
+                }));
         }
-
-        _undoRedoService?.Record(new DelegateUndoableOperation(
-            $"プレイリスト「{deleteSnapshot.Name}」を削除",
-            async ct =>
-            {
-                await _playlistService.RestorePlaylistSnapshotAsync(deleteSnapshot, ct).ConfigureAwait(false);
-                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
-            },
-            async ct =>
-            {
-                _ = await _playlistService.DeletePlaylistAsync(deleteSnapshot.Id, ct).ConfigureAwait(false);
-                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
-            }));
 
         if (_disposed)
         {
