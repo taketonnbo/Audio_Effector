@@ -1386,6 +1386,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         try
         {
             LyricsDocument currentDoc = RebuildDocumentFromPreviewLines();
+            string savedSnapshot = LrcGenerationHelper.FormatDocument(currentDoc, _lrcParser);
             Result<string> saveResult = await _generationService
                 .SaveLrcAsync(_targetTrack, currentDoc, destinationPath: null, overwrite: overwrite)
                 .ConfigureAwait(false);
@@ -1409,8 +1410,8 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 }
 
                 SaveErrorMessage = string.Empty;
-                HasUnsavedEdits = false;
-                _savedLrcTextSnapshot = PreviewLrcText;
+                _savedLrcTextSnapshot = savedSnapshot;
+                UpdateUnsavedEditsFromSnapshot();
                 SavedFilePath = saveResult.Value;
                 SaveCompletedMessage = $"保存しました: {Path.GetFileName(saveResult.Value)}";
                 LrcSaved?.Invoke(saveResult.Value);
@@ -1731,6 +1732,9 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
             RefreshGeneratedDocumentFromPreviewLines(markAsUnsaved: false);
         }
+
+        // 生成直後（defaultOffset 適用後）を基準スナップショットとすることで、編集後に Undo で戻した際 HasUnsavedEdits が false へ復帰する
+        _savedLrcTextSnapshot = PreviewLrcText;
     }
 
     private void AdjustOffset(object? parameter)
@@ -1753,8 +1757,9 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         }
 
         ApplyGlobalOffsetCore(nextOffset, markAsUnsaved: true);
+        UpdateUnsavedEditsFromSnapshot();
         long docGen = Volatile.Read(ref _documentGeneration);
-        _localUndoRedoService.Record(new LrcOffsetOperation(this, docGen, previousOffset, nextOffset, mergeKey: "lrc-offset"));
+        _localUndoRedoService.Record(new LrcOffsetOperation(this, docGen, previousOffset, nextOffset, isReset: false, mergeKey: "lrc-offset"));
     }
 
     private void ResetOffset()
@@ -1771,8 +1776,9 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         }
 
         ApplyGlobalOffsetCore(0.0, markAsUnsaved: true);
+        UpdateUnsavedEditsFromSnapshot();
         long docGen = Volatile.Read(ref _documentGeneration);
-        _localUndoRedoService.Record(new LrcOffsetOperation(this, docGen, previousOffset, 0.0, mergeKey: null));
+        _localUndoRedoService.Record(new LrcOffsetOperation(this, docGen, previousOffset, 0.0, isReset: true, mergeKey: null));
     }
 
     private void OnPreviewLineEditedWithHistory(
@@ -1784,6 +1790,8 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         double nextOffset,
         string nextText)
     {
+        _ = previousOffset;
+        _ = nextOffset;
         RefreshGeneratedDocumentFromPreviewLines(markAsUnsaved: true);
 
         long docGen = Volatile.Read(ref _documentGeneration);
@@ -1791,8 +1799,8 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         string description = $"行 {lineIndex + 1} の歌詞・時刻を編集";
         _localUndoRedoService.Record(new DelegateUndoableOperation(
             description,
-            ct => ApplyLineStateForUndoRedoAsync(docGen, lineIndex, previousBaseTimestamp, previousOffset, previousText, ct),
-            ct => ApplyLineStateForUndoRedoAsync(docGen, lineIndex, nextBaseTimestamp, nextOffset, nextText, ct)));
+            ct => ApplyLineStateForUndoRedoAsync(docGen, lineIndex, previousBaseTimestamp, previousText, ct),
+            ct => ApplyLineStateForUndoRedoAsync(docGen, lineIndex, nextBaseTimestamp, nextText, ct)));
     }
 
     private void ApplyGlobalOffsetCore(double targetOffsetSeconds, bool markAsUnsaved)
@@ -1830,7 +1838,6 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         long expectedDocGeneration,
         int lineIndex,
         TimeSpan baseTimestamp,
-        double appliedOffsetSeconds,
         string text,
         CancellationToken cancellationToken)
     {
@@ -1848,7 +1855,8 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 throw new InvalidOperationException("編集対象ドキュメントが切り替わったため操作を取り消しました。");
             }
 
-            PreviewLines[lineIndex].RestoreState(baseTimestamp, appliedOffsetSeconds, text);
+            // 単一行のオフセットズレを防ぐため、常に現在の _totalOffsetSeconds を基準に再計算して復元する
+            PreviewLines[lineIndex].RestoreState(baseTimestamp, _totalOffsetSeconds, text);
             RefreshGeneratedDocumentFromPreviewLines(markAsUnsaved: false);
             UpdateUnsavedEditsFromSnapshot();
         });
@@ -1874,6 +1882,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         private readonly LrcGeneratorViewModel _owner;
         private readonly long _docGeneration;
         private readonly double _beforeOffset;
+        private readonly bool _isReset;
         private double _afterOffset;
 
         public LrcOffsetOperation(
@@ -1881,14 +1890,16 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             long docGeneration,
             double beforeOffset,
             double afterOffset,
+            bool isReset,
             string? mergeKey)
         {
             _owner = owner;
             _docGeneration = docGeneration;
             _beforeOffset = beforeOffset;
             _afterOffset = afterOffset;
+            _isReset = isReset;
             MergeKey = mergeKey;
-            Description = FormatDescription(afterOffset);
+            Description = FormatDescription(afterOffset, isReset);
         }
 
         public string Description { get; private set; }
@@ -1903,7 +1914,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             }
 
             _afterOffset = other._afterOffset;
-            Description = FormatDescription(_afterOffset);
+            Description = FormatDescription(_afterOffset, isReset: _isReset && other._isReset);
             return true;
         }
 
@@ -1913,8 +1924,8 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         public Task RedoAsync(CancellationToken cancellationToken = default)
             => _owner.ApplyGlobalOffsetForUndoRedoAsync(_docGeneration, _afterOffset, cancellationToken);
 
-        private static string FormatDescription(double offsetSeconds)
-            => Math.Abs(offsetSeconds) <= 0.0001
+        private static string FormatDescription(double offsetSeconds, bool isReset)
+            => isReset
                 ? "LRC 全体オフセットをリセット"
                 : string.Create(CultureInfo.InvariantCulture, $"LRC 全体オフセットを {offsetSeconds:+0.0;-0.0;0.0}s に調整");
     }

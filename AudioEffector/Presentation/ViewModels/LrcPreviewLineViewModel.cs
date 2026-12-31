@@ -137,8 +137,8 @@ public sealed partial class LrcPreviewLineViewModel : ViewModelBase
     /// <param name="index">0 始まりの行インデックス</param>
     /// <param name="timestamp">初期タイムスタンプ</param>
     /// <param name="text">初期歌詞本文</param>
-    /// <param name="onEdited">編集確定時に親 ViewModel へ通知するコールバック（任意）</param>
-    /// <param name="onEditedWithHistory">変更前後の状態を伴う編集確定通知コールバック（任意）</param>
+    /// <param name="onEdited">編集確定時に親 ViewModel へ通知するコールバック（任意。<paramref name="onEditedWithHistory"/> 未指定時のみ呼び出されます）</param>
+    /// <param name="onEditedWithHistory">変更前後の状態を伴う編集確定通知コールバック（任意。指定時は <paramref name="onEdited"/> より優先して単独で呼び出されます）</param>
     public LrcPreviewLineViewModel(
         int index,
         TimeSpan timestamp,
@@ -213,15 +213,21 @@ public sealed partial class LrcPreviewLineViewModel : ViewModelBase
             return true;
         }
 
-        _onEdited?.Invoke(this);
-        _onEditedWithHistory?.Invoke(
-            this,
-            previousBaseTimestamp,
-            previousOffset,
-            previousText,
-            nextBaseTimestamp,
-            _appliedGlobalOffsetSeconds,
-            trimmedText);
+        if (_onEditedWithHistory is not null)
+        {
+            _onEditedWithHistory(
+                this,
+                previousBaseTimestamp,
+                previousOffset,
+                previousText,
+                nextBaseTimestamp,
+                _appliedGlobalOffsetSeconds,
+                trimmedText);
+        }
+        else
+        {
+            _onEdited?.Invoke(this);
+        }
         return true;
     }
 
