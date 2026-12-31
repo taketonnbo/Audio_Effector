@@ -2592,15 +2592,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             FavoriteToggled?.Invoke(track);
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher != null && !dispatcher.CheckAccess())
-        {
-            dispatcher.Invoke(UpdateUi);
-        }
-        else
-        {
-            UpdateUi();
-        }
+        RunOnUiThread(UpdateUi);
     }
 
     /// <summary>
