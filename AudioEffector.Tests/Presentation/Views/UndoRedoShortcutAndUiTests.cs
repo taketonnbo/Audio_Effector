@@ -194,4 +194,108 @@ public sealed class UndoRedoShortcutAndUiTests
             Assert.DoesNotContain(vm.CommandPalette.Results, r => r.Id == "cmd:redo");
         });
     }
+
+    /// <summary>
+    /// PasswordBox・編集可能 ComboBox では抑止し、読み取り専用 TextBox では Undo が実行されることを検証します
+    /// </summary>
+    [Fact]
+    public void HandleUndoRedoKeyInput_コントロール種別別の入力保護が正しく動作すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = new MainViewModel();
+            int undoCount = 0;
+            vm.UndoRedoService.Record(new DelegateUndoableOperation(
+                "操作",
+                _ => { undoCount++; return Task.CompletedTask; },
+                _ => Task.CompletedTask));
+            var passwordBox = new PasswordBox();
+            var editableCombo = new ComboBox { IsEditable = true };
+            var readOnlyTextBox = new TextBox { IsReadOnly = true };
+
+            // Act & Assert
+            Assert.False(MainWindow.HandleUndoRedoKeyInput(Key.Z, ModifierKeys.Control, vm, passwordBox));
+            Assert.False(MainWindow.HandleUndoRedoKeyInput(Key.Z, ModifierKeys.Control, vm, editableCombo));
+            Assert.True(MainWindow.HandleUndoRedoKeyInput(Key.Z, ModifierKeys.Control, vm, readOnlyTextBox));
+            WpfStaTestHelper.FlushDispatcher();
+            Assert.Equal(1, undoCount);
+
+            // 空履歴のリピート時は非対称消費せず false を返すこと
+            Assert.False(MainWindow.HandleUndoRedoKeyInput(Key.Z, ModifierKeys.Control, vm, focusedElement: null, isRepeat: true));
+        });
+    }
+
+    /// <summary>
+    /// Ctrl+Z がカスタムショートカットに割り当てられている場合、カスタム側が優先されることを検証します
+    /// </summary>
+    [Fact]
+    public void HandleShortcutOrWorkspaceRefreshKeyInput_カスタム割当時のCtrlZがUndoより優先されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = new MainViewModel();
+            int undoCount = 0;
+            vm.UndoRedoService.Record(new DelegateUndoableOperation(
+                "Undo側",
+                _ => { undoCount++; return Task.CompletedTask; },
+                _ => Task.CompletedTask));
+            var handler = new WindowShortcutHandler();
+            handler.UpdateSettings(new AudioEffector.Presentation.Settings.UiSettings
+            {
+                MuteShortcut = ShortcutKeyHelper.CreateConfig(Key.Z, ModifierKeys.Control)
+            });
+
+            // Act
+            bool handled = MainWindow.HandleShortcutOrWorkspaceRefreshKeyInput(
+                handler,
+                Key.Z,
+                ModifierKeys.Control,
+                vm,
+                vm,
+                focusedElement: null);
+
+            // Assert
+            Assert.True(handled);
+            Assert.Equal(0, undoCount);
+        });
+    }
+
+    /// <summary>
+    /// ローカルスコープ A から B へ切替時に A 側の購読が解除され、Cleanup 後は通知されないことを検証します
+    /// </summary>
+    [Fact]
+    public void MainViewModel_スコープ切替とCleanup後に旧スコープ通知が発生しないこと()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+        var scopeA = new UndoRedoService();
+        var scopeB = new UndoRedoService();
+        int propChangedCount = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.CanUndo))
+            {
+                propChangedCount++;
+            }
+        };
+
+        // Act: A → B 切替後に A を更新
+        vm.SetActiveUndoRedoScopeProvider(() => scopeA);
+        vm.SetActiveUndoRedoScopeProvider(() => scopeB);
+        propChangedCount = 0;
+        scopeA.Record(new DelegateUndoableOperation("A", _ => Task.CompletedTask, _ => Task.CompletedTask));
+        Assert.Equal(0, propChangedCount);
+
+        // Act: Cleanup 後に B を更新
+        vm.Cleanup();
+        scopeB.Record(new DelegateUndoableOperation("B", _ => Task.CompletedTask, _ => Task.CompletedTask));
+        Assert.Equal(0, propChangedCount);
+
+        // Cleanup 後の再設定ガード
+        vm.SetActiveUndoRedoScopeProvider(() => scopeA);
+        scopeA.Record(new DelegateUndoableOperation("A2", _ => Task.CompletedTask, _ => Task.CompletedTask));
+        Assert.Equal(0, propChangedCount);
+    }
 }

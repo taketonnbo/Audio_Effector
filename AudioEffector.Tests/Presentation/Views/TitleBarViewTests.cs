@@ -522,8 +522,13 @@ public sealed class TitleBarViewTests
                 Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(menu));
                 Assert.NotNull(fileMenu);
                 Assert.NotNull(editMenu);
-                Assert.NotNull(editUndoItem);
-                Assert.NotNull(editRedoItem);
+                editMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+                Assert.Same(vm.UndoCommand, editUndoItem.Command);
+                Assert.Same(vm.RedoCommand, editRedoItem.Command);
+                Assert.False(editUndoItem.IsEnabled);
+                Assert.False(editRedoItem.IsEnabled);
+                editMenu.IsSubmenuOpen = false;
                 Assert.NotNull(playbackMenu);
                 Assert.NotNull(viewMenu);
                 Assert.NotNull(windowMenu);

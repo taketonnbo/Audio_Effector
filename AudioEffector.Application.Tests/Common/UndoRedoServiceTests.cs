@@ -278,6 +278,66 @@ public sealed class UndoRedoServiceTests
     }
 
     /// <summary>
+    /// StateChanged 開始通知の購読者が例外を投げた場合でも、IsExecuting ガードが finally で確実に解除されて後続操作が継続できることを検証します
+    /// </summary>
+    [Fact]
+    public async Task UndoAsync_StateChanged購読者例外時もIsExecutingが解除され継続できること()
+    {
+        // Arrange
+        var sut = new UndoRedoService();
+        sut.Record(CreateNoOp("操作1"));
+        bool throwOnce = true;
+        sut.StateChanged += (_, _) =>
+        {
+            if (throwOnce && sut.IsExecuting)
+            {
+                throwOnce = false;
+                throw new InvalidOperationException("listener boom");
+            }
+        };
+
+        // Act
+        UndoRedoExecutionResult first = await sut.UndoAsync();
+
+        // Assert
+        Assert.True(first.Executed);
+        Assert.False(first.Succeeded);
+        Assert.False(sut.IsExecuting);
+        Assert.Equal(0, sut.UndoCount);
+        Assert.Equal(0, sut.RedoCount);
+
+        // 後続の Record / Undo が固着せず機能すること
+        sut.Record(CreateNoOp("操作2"));
+        Assert.Equal(1, sut.UndoCount);
+    }
+
+    /// <summary>
+    /// Undo 実行中に Clear が呼ばれた場合、完了後にエントリが Redo スタックへ再追加されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task UndoAsync_実行中にClearが呼ばれた場合はRedoへ再追加されないこと()
+    {
+        // Arrange
+        var sut = new UndoRedoService();
+        sut.Record(new DelegateUndoableOperation(
+            "実行中クリアテスト",
+            _ =>
+            {
+                sut.Clear();
+                return Task.CompletedTask;
+            },
+            _ => Task.CompletedTask));
+
+        // Act
+        UndoRedoExecutionResult result = await sut.UndoAsync();
+
+        // Assert
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, sut.UndoCount);
+        Assert.Equal(0, sut.RedoCount);
+    }
+
+    /// <summary>
     /// DI コンテナ登録で <see cref="IUndoRedoService"/> が Singleton として登録されることを検証します
     /// </summary>
     [Fact]
