@@ -58,7 +58,7 @@ public sealed class ShortcutListDialogTests
             Assert.Same(themeDict["WindowBackgroundBrush"], sut.Background);
             Assert.Same(themeDict["NeonCyanBrush"], closeButton.Background);
             Assert.Equal(7, customList.Items.Count);
-            Assert.Equal(6, standardList.Items.Count);
+            Assert.Equal(8, standardList.Items.Count);
             Assert.True(closeButton.IsDefault);
             Assert.True(closeButton.IsCancel);
             Assert.NotNull(openSettingsButton.Command);

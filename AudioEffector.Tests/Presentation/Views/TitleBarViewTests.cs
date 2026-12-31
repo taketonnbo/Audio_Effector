@@ -1117,6 +1117,8 @@ public sealed class TitleBarViewTests
             OpenDataDirectoryCommand = new RelayCommand(_ => { });
             ShowSettingsCommand = new RelayCommand(_ => { });
             ExitApplicationCommand = new RelayCommand(_ => { });
+            UndoCommand = new RelayCommand(_ => { }, _ => false);
+            RedoCommand = new RelayCommand(_ => { }, _ => false);
             TogglePlayPauseCommand = new RelayCommand(_ => { });
             PreviousCommand = new RelayCommand(_ => { });
             NextCommand = new RelayCommand(_ => { });
@@ -1373,6 +1375,18 @@ public sealed class TitleBarViewTests
         public ICommand ShowSettingsCommand { get; }
 
         public ICommand ExitApplicationCommand { get; }
+
+        public ICommand UndoCommand { get; }
+
+        public ICommand RedoCommand { get; }
+
+        public string UndoMenuHeader => "元に戻す";
+
+        public string RedoMenuHeader => "やり直す";
+
+        public string UndoToolTip => "元に戻せる操作はありません (Ctrl+Z)";
+
+        public string RedoToolTip => "やり直せる操作はありません (Ctrl+Y / Ctrl+Shift+Z)";
 
         public ICommand TogglePlayPauseCommand { get; }
 
