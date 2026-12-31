@@ -90,18 +90,14 @@ public sealed class LibraryViewModelUndoRedoTests
         var favRepo = new Mock<IFavoriteRepository>();
         favRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => favoriteStore.Values.ToList());
-        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
-            .Returns<FavoriteTrackEntry, CancellationToken>((entry, _) =>
-            {
-                bool added = !favoriteStore.ContainsKey(entry.TrackId);
-                favoriteStore[entry.TrackId] = entry;
-                return Task.FromResult(added);
-            });
+        favRepo.Setup(r => r.ContainsAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Returns<TrackId, CancellationToken>((id, _) => Task.FromResult(favoriteStore.ContainsKey(id)));
+        favRepo.Setup(r => r.AddAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((id, _) => favoriteStore[id] = new FavoriteTrackEntry(id, string.Empty, DateTime.UtcNow))
+            .Returns(Task.CompletedTask);
         favRepo.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
-            .Returns<TrackId, CancellationToken>((id, _) =>
-            {
-                return Task.FromResult(favoriteStore.Remove(id));
-            });
+            .Callback<TrackId, CancellationToken>((id, _) => favoriteStore.Remove(id))
+            .Returns(Task.CompletedTask);
 
         var metadata = new Mock<IMetadataExtractor>();
         var eventBus = new InMemoryEventBus();
