@@ -17,7 +17,7 @@ using Xunit;
 namespace AudioEffector.Tests.Presentation.ViewModels;
 
 /// <summary>
-/// <see cref="EqualizerViewModel"/> の Undo / Redo（バンドドラッグ合算・フラットリセット・プリセット切替・バイパス/AutoGain/リミッター・スマート自動切替非登録・削除済みプリセット保護・破棄安全）を検証する単体テストクラス
+/// <see cref="EqualizerViewModel"/> の Undo / Redo（バンドドラッグ合算・フラットリセット・プリセット切替・バイパス/AutoGain/リミッター・スマート自動切替非登録・削除済みプリセット保護・A/Bスロット整合・破棄安全）を検証する単体テストクラス
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class EqualizerViewModelUndoRedoTests
@@ -50,10 +50,10 @@ public sealed class EqualizerViewModelUndoRedoTests
     }
 
     /// <summary>
-    /// プリアンプの連続調整が 1 履歴へ合算され、Undo / Redo で往復することを検証します
+    /// プリアンプの連続調整が 1 履歴へ合算され、Undo / Redo で往復し、非有限値も 0dB 正規化されることを検証します
     /// </summary>
     [Fact]
-    public async Task PreampDb_連続調整が1履歴へ合算されUndoとRedoが往復すること()
+    public async Task PreampDb_連続調整が1履歴へ合算され異常値正規化されること()
     {
         using TestFixture ctx = CreateSut();
         ctx.Sut.IsAutoGainEnabled = false;
@@ -71,6 +71,10 @@ public sealed class EqualizerViewModelUndoRedoTests
         UndoRedoExecutionResult redoResult = await ctx.UndoRedo.RedoAsync();
         Assert.True(redoResult.Succeeded);
         Assert.Equal(-4.0f, ctx.Sut.PreampDb, 2);
+
+        // 非有限値は正規化される（CN-EQ-INV-002）
+        ctx.Sut.PreampDb = float.NaN;
+        Assert.Equal(0.0f, ctx.Sut.PreampDb, 2);
     }
 
     /// <summary>
@@ -108,7 +112,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     {
         using TestFixture ctx = CreateSut();
         var flat = EqualizerPreset.CreateFlat();
-        var rock = EqualizerPreset.BuiltInPresets.First(p => p.Name == "Rock");
+        var rock = EqualizerPreset.Create10Band("Rock", [4.0f, 3.0f, 1.0f, -1.0f, -2.0f, 0.0f, 2.0f, 3.0f, 3.5f, 3.0f]);
         ctx.Sut.Presets.Add(flat);
         ctx.Sut.Presets.Add(rock);
         ctx.Sut.IsAutoGainEnabled = false;
@@ -144,7 +148,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     public async Task AutoSwitchEvent_外部イベントによるプリセット適用はUndo履歴に登録されないこと()
     {
         using TestFixture ctx = CreateSut();
-        var jazz = EqualizerPreset.BuiltInPresets.First(p => p.Name == "Jazz");
+        var jazz = EqualizerPreset.Create10Band("Jazz", [2.0f, 1.0f, 0.0f, 1.0f, 2.0f, 1.0f, 0.0f, 1.0f, 2.0f, 1.5f]);
         ctx.Sut.Presets.Add(jazz);
         Assert.Equal(0, ctx.UndoRedo.UndoCount);
 
@@ -184,6 +188,26 @@ public sealed class EqualizerViewModelUndoRedoTests
     }
 
     /// <summary>
+    /// スロット B でバンド変更後に Undo するとスロット B へ整合復元され、スロット A のゲインが破壊されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task SlotAB_スロットB編集のUndo時にスロットAが破壊されず整合復元されること()
+    {
+        using TestFixture ctx = CreateSut();
+        ctx.Sut.IsAutoGainEnabled = false;
+        ctx.Sut.Bands[0].Gain = 3.0f;
+        await ctx.Sut.SelectSlotAsync("B");
+        ctx.UndoRedo.Clear();
+
+        ctx.Sut.Bands[1].Gain = -4.0f;
+        UndoRedoExecutionResult undoResult = await ctx.UndoRedo.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Equal("B", ctx.Sut.ActiveSlot);
+        Assert.Equal(0.0f, ctx.Sut.Bands[1].Gain, 2);
+        Assert.Equal(3.0f, ctx.Sut.SlotAGains[0], 2);
+    }
+
+    /// <summary>
     /// ViewModel 破棄後に Undo を実行した場合はサイレント成功せず失敗結果となることを検証します
     /// </summary>
     [Fact]
@@ -212,38 +236,47 @@ public sealed class EqualizerViewModelUndoRedoTests
     private static TestFixture CreateSut()
     {
         var eventBus = new InMemoryEventBus();
-        var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
-        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
-        settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(AppSettings.Default);
+        AppSettings persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => persistedSettings);
 
-        var presetRepoMock = new Mock<IEqualizerPresetRepository>();
-        presetRepoMock.Setup(r => r.GetCustomPresetsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<EqualizerPreset>());
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
 
-        var audioMock = new Mock<IAudioService>();
-        audioMock.Setup(a => a.ApplyEqualizerPresetAsync(It.IsAny<EqualizerPreset>(), It.IsAny<CancellationToken>()))
+        var audioEngineMock = new Mock<IAudioEngine>();
+        audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        audioMock.Setup(a => a.SetEqualizerEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        audioEngineMock.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        audioMock.Setup(a => a.SetEqualizerPreampAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        audioMock.Setup(a => a.SetEqualizerLimiterEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        audioMock.Setup(a => a.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<Gain>(), It.IsAny<CancellationToken>()))
+        audioEngineMock.Setup(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var eqService = new EqualizerApplicationService(audioMock.Object, presetRepoMock.Object, eventBus, settingsMock.Object);
-        var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioMock.Object);
+        var legacyAudioServiceMock = new Mock<IAudioService>();
+        var eqService = new EqualizerApplicationService(
+            audioEngineMock.Object,
+            settingsRepoMock.Object,
+            eventBus,
+            legacyAudioServiceMock.Object);
+        var trackRepoMock = new Mock<ITrackRepository>();
+        var audioAppService = new AudioApplicationService(
+            audioEngineMock.Object,
+            trackRepoMock.Object,
+            eventBus,
+            playbackOrderStrategy: null,
+            legacyAudioService: legacyAudioServiceMock.Object);
         var undoRedo = new UndoRedoService();
 
         var sut = new EqualizerViewModel(
             eqService,
             audioAppService,
             eventBus,
-            settingsMock.Object,
-            audioMock.Object,
+            settingsServiceMock.Object,
+            legacyAudioServiceMock.Object,
             uiSettingsService: new InMemoryUiSettingsService(),
             undoRedoService: undoRedo);
 
