@@ -89,5 +89,6 @@
 - **操作トリガー**:
   - `.txt` ドロップゾーンのクリック（`TextFileDropZone_MouseLeftButtonUp`）でファイル選択、ドラッグ＆ドロップ（`PreviewDragOver` / `DragLeave` / `Drop`）で `.txt` 読込を行う。
   - プレビュー行のクリック（`PreviewLineBorder_MouseLeftButtonUp`、非編集中のみ）で対象時刻へシーク確認を行い、`✎` で行編集開始、編集欄内の `Enter` / `Esc`（`EditTextBox_KeyDown`）で確定／取消を実行する。
+  - 個別行編集確定および全体オフセット調整（連続操作合算）／リセットは独立ローカル履歴（`LocalUndoRedoService`）へ記録され、LRC 編集パネル表示中のみタイトルバー「編集」メニュー・`Ctrl+Z` / `Ctrl+Y` がローカル履歴へルーティングされる（インライン編集中はテキスト編集標準 Undo / Redo および `Esc` を最優先）。別曲切替・再生成・`.lrc` 再読込時はローカル履歴のみクリアし、`[re:]` メタデータと未保存状態を正確に追従させる。
   - ヘッダーの `← 歌詞へ戻る`（`BackToLyricsCommand`）で `LyricsView` へ戻り、`✕`（`CloseGeneratorCommand`）で下部拡張パネルを閉じる（生成・DL 中は無効化）。
   - `LRC を保存`（`SaveLrcCommand`）実行時、既存ファイルがある場合は `OverwriteConfirmBanner` を表示して上書き確認後に保存し、`保存先フォルダを開く`（`OpenSavedFolderCommand`）で保存先を開く。

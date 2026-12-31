@@ -6,7 +6,7 @@
 ## 1. 概要
 
 Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン構造・オーバーレイ層、および右側情報パネルの開閉・表示サイズ切り替え（最大化／コンパクト＋下部 3 タブ拡張領域）を定義します。
-主要な表示対象は `Track`・`Album`・`UserPlaylist`・`PlayQueue`・`Device` であり、`DataContext` には `MainViewModel` を使用します。`MainViewModel` が保持する共通 `IUndoRedoService` は DI 経路・非 DI フォールバック経路の双方で `LibraryViewModel` / `SmartTagsViewModel` 等と共有し、お気に入り登録・解除やスマートタグ付与・削除などの履歴をタイトルバー「編集」メニュー・ショートカットへ反映します。
+主要な表示対象は `Track`・`Album`・`UserPlaylist`・`PlayQueue`・`Device` であり、`DataContext` には `MainViewModel` を使用します。`MainViewModel` が保持する共通 `IUndoRedoService` は DI 経路・非 DI フォールバック経路の双方で `LibraryViewModel` / `SmartTagsViewModel` 等と共有し、LRC 手動編集パネル表示中のみ `LrcGeneratorViewModel.LocalUndoRedoService` へ自動ルーティングしてタイトルバー「編集」メニュー・ショートカットへ反映します。
 
 ## 2. 画面イメージ（ASCII モックアップ）
 

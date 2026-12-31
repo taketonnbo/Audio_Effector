@@ -5982,6 +5982,11 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 SmartTags.IsActiveView = IsTagsViewVisible;
             }
+
+            SetActiveUndoRedoScopeProvider(
+                IsLrcGeneratorViewVisible && LrcGenerator != null
+                    ? () => LrcGenerator.LocalUndoRedoService
+                    : null);
         }
 
         private void OnSmartTagsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
