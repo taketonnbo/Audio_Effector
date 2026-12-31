@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
@@ -192,14 +193,14 @@ public sealed class LrcGeneratorViewModelUndoRedoTests : IDisposable
         var parser = new LrcParser();
         var modelManager = new Mock<ILocalSpeechModelManager>();
         modelManager.Setup(m => m.GetActiveModelInfo())
-            .Returns(new LocalSpeechModelInfo("base", "base", isDownloaded: true, localPath: "base.bin", fileSizeBytes: 1024));
+            .Returns(new LocalSpeechModelInfo("base", "Whisper (base)", "ggml-base.bin", "ggml-base.bin", isAvailable: true, estimatedSizeBytes: 1024));
         var engine = new Mock<IAudioAlignmentEngine>();
         var encoding = new Mock<ITextEncodingService>();
-        var lyricsApp = new LyricsApplicationService(new Mock<ILyricsProvider>().Object);
+        var lyricsApp = new LyricsApplicationService(new Mock<ILyricsProvider>().Object, new InMemoryEventBus());
         var genService = new LrcGenerationApplicationService(
             engine.Object,
-            modelManager.Object,
             encoding.Object,
+            modelManager.Object,
             parser,
             lyricsApp);
         var audioMock = new Mock<IAudioService>();
@@ -207,10 +208,13 @@ public sealed class LrcGeneratorViewModelUndoRedoTests : IDisposable
             genService,
             audioMock.Object,
             new ImmediateUiDispatcherStub(),
+            selectTextFileFunc: null,
+            selectModelFileFunc: null,
+            openFolderAction: null,
+            fileExistsFunc: File.Exists,
             settingsService: null,
             toastService: null,
-            lrcParser: parser,
-            fileExistsFunc: File.Exists);
+            lrcParser: parser);
 
         return (sut, lrcPath, track);
     }
