@@ -2505,7 +2505,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public void ToggleFavorite(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track == null || track.Id.Value == Guid.Empty)
+        if (_disposed || track == null || track.Id.Value == Guid.Empty)
         {
             return;
         }
@@ -2514,13 +2514,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         bool previousFavoriteState = track.IsFavorite;
         bool newFavoriteState = !previousFavoriteState;
-        bool persisted;
-        ApplyFavoriteStateToMemory(track, newFavoriteState);
-        lock (_favoritesLock)
+
+        // 永続化はロック外で先行実行し、失敗時はメモリ・UI 状態を変更しない
+        (bool succeeded, bool changed) = SetFavoriteStateSafe(track.Id, newFavoriteState);
+        if (!succeeded)
         {
-            persisted = SetFavoriteStateSafe(track.Id, newFavoriteState);
+            return;
         }
 
+        ApplyFavoriteStateToMemory(track, newFavoriteState);
         NotifyTrackFavoriteChanged(track.Id);
         if (parameter is TrackItemViewModel paramItem)
         {
@@ -2529,13 +2531,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         FavoriteToggled?.Invoke(track);
 
-        if (persisted && previousFavoriteState != newFavoriteState)
+        if (changed && previousFavoriteState != newFavoriteState)
         {
             TrackId targetTrackId = track.Id;
             Track targetTrack = track;
+            string displayTitle = string.IsNullOrWhiteSpace(track.Title) ? "無題の楽曲" : track.Title;
             string opDesc = newFavoriteState
-                ? $"「{track.Title}」をお気に入りに追加"
-                : $"「{track.Title}」をお気に入りから解除";
+                ? $"「{displayTitle}」をお気に入りに追加"
+                : $"「{displayTitle}」をお気に入りから解除";
             _undoRedoService?.Record(new DelegateUndoableOperation(
                 opDesc,
                 ct => ApplyFavoriteStateForUndoRedoAsync(targetTrackId, targetTrack, previousFavoriteState, ct),
@@ -2546,6 +2549,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private void ApplyFavoriteStateToMemory(Track track, bool isFavorite)
     {
         track.SetFavorite(isFavorite);
+
+        // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期し、Tracks 残留有無を判定
+        bool existsInLibraryTracks = false;
+        foreach (var libraryTrack in Tracks)
+        {
+            if (libraryTrack.Id == track.Id)
+            {
+                existsInLibraryTracks = true;
+                if (!ReferenceEquals(libraryTrack, track))
+                {
+                    libraryTrack.SetFavorite(isFavorite);
+                }
+            }
+        }
+
         lock (_favoritesLock)
         {
             if (isFavorite)
@@ -2555,7 +2573,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     _favoriteEntries.Add(FavoriteTrackEntry.FromTrack(track));
                 }
 
-                if (!track.IsAvailable)
+                // オフライン曲だけでなく DeleteTrack 等で Tracks から除外済み（IsAvailable が true のまま）の曲もキャッシュへ保持する
+                if (!track.IsAvailable || !existsInLibraryTracks)
                 {
                     _offlineFavoriteTracksCache[track.Id] = track;
                 }
@@ -2566,15 +2585,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 _offlineFavoriteTracksCache.Remove(track.Id);
             }
         }
-
-        // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期
-        foreach (var libraryTrack in Tracks)
-        {
-            if (!ReferenceEquals(libraryTrack, track) && libraryTrack.Id == track.Id)
-            {
-                libraryTrack.SetFavorite(isFavorite);
-            }
-        }
     }
 
     private async Task ApplyFavoriteStateForUndoRedoAsync(
@@ -2583,16 +2593,48 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         bool targetState,
         CancellationToken cancellationToken)
     {
-        _ = await _libraryService.SetFavoriteStateAsync(trackId, targetState, cancellationToken).ConfigureAwait(false);
-
-        void UpdateUi()
+        if (_disposed)
         {
+            return;
+        }
+
+        // 冪等再同期ポリシー: 外部変更等で戻り値 changed が false でもメモリ・UI 状態は targetState へ揃える
+        _ = await _libraryService.SetFavoriteStateAsync(trackId, targetState, cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        InvokeOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
             ApplyFavoriteStateToMemory(track, targetState);
             NotifyTrackFavoriteChanged(trackId);
             FavoriteToggled?.Invoke(track);
+        });
+    }
+
+    private static void InvokeOnUiThread(Action action)
+    {
+        var dispatcher = GetActiveUiDispatcher();
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
         }
 
-        RunOnUiThread(UpdateUi);
+        try
+        {
+            dispatcher.Invoke(action);
+        }
+        catch (TaskCanceledException)
+        {
+            action();
+        }
     }
 
     /// <summary>
@@ -2860,16 +2902,17 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool SetFavoriteStateSafe(TrackId trackId, bool isFavorite)
+    private (bool Succeeded, bool Changed) SetFavoriteStateSafe(TrackId trackId, bool isFavorite)
     {
         try
         {
-            return _libraryService.SetFavoriteStateAsync(trackId, isFavorite).GetAwaiter().GetResult();
+            bool changed = _libraryService.SetFavoriteStateAsync(trackId, isFavorite).GetAwaiter().GetResult();
+            return (true, changed);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
-            return false;
+            return (false, false);
         }
     }
 
