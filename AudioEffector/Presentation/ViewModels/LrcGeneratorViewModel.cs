@@ -1386,7 +1386,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         try
         {
             LyricsDocument currentDoc = RebuildDocumentFromPreviewLines();
-            string savedSnapshot = LrcGenerationHelper.FormatDocument(currentDoc, _lrcParser);
+            string savedSnapshot = PreviewLrcText;
             Result<string> saveResult = await _generationService
                 .SaveLrcAsync(_targetTrack, currentDoc, destinationPath: null, overwrite: overwrite)
                 .ConfigureAwait(false);
