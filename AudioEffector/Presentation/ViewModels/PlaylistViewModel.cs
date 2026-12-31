@@ -1176,14 +1176,14 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 {
                     PlaylistUpdateResult? undone = await _playlistService.ReorderTrackAsync(targetPlaylistId, targetIdIndex, sourceIdIndex, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                     _ = undone;
                 },
                 async ct =>
                 {
                     PlaylistUpdateResult? redone = await _playlistService.ReorderTrackAsync(targetPlaylistId, sourceIdIndex, targetIdIndex, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                     _ = redone;
                 }));
         }
@@ -1573,12 +1573,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             async ct =>
             {
                 await _playlistService.RestorePlaylistSnapshotAsync(deleteSnapshot, ct).ConfigureAwait(false);
-                await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
             },
             async ct =>
             {
                 _ = await _playlistService.DeletePlaylistAsync(deleteSnapshot.Id, ct).ConfigureAwait(false);
-                await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
             }));
 
         if (_disposed)
@@ -1711,13 +1711,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 {
                     _ = await _playlistService.RenamePlaylistAsync(targetPlaylistId, previousName, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                 },
                 async ct =>
                 {
                     _ = await _playlistService.RenamePlaylistAsync(targetPlaylistId, updatedName, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                 }));
         }
 
@@ -1857,13 +1857,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             {
                 _ = await _playlistService.RestoreTrackEntriesAsync(targetPlaylistId, [(removedIdIndex, removedTrackId)], ct).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
             },
             async ct =>
             {
                 _ = await _playlistService.RemoveTracksAsync(targetPlaylistId, trackIds: [removedTrackId], cancellationToken: ct).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
             }));
     }
 
@@ -1966,6 +1966,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
     }
 
+    /// <summary>
+    /// 指定されたプレイリストへ重複を除いた新規楽曲を追加し、表示更新および Undo / Redo 履歴登録を行います
+    /// </summary>
+    /// <param name="playlist">追加先プレイリスト</param>
+    /// <param name="requestedTracks">追加要求トラック一覧</param>
+    /// <returns>実際に追加された曲数</returns>
     internal int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
     {
         var requestedList = requestedTracks.Where(t => t != null).ToList();
@@ -2078,13 +2084,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 {
                     _ = await _playlistService.RemoveTracksAsync(targetPlaylistId, trackIds: addedTrackIds, cancellationToken: ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                 },
                 async ct =>
                 {
                     _ = await _playlistService.RestoreTrackEntriesAsync(targetPlaylistId, addedEntries, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
-                    await SyncPlaylistsFromRepositoryAsync().ConfigureAwait(false);
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
                 }));
         }
 
