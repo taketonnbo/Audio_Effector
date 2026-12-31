@@ -739,7 +739,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     }
 
     private void RecordTagEditOperation(
-        IReadOnlyList<TrackId> changedTrackIds,
+        List<TrackId> changedTrackIds,
         IReadOnlyList<Track> hydrationTargets,
         string normalizedTag,
         bool isAdd,
