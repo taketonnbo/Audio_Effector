@@ -1986,7 +1986,8 @@ namespace AudioEffector.Presentation.ViewModels
                     _audioService,
                     sharedUiDispatcher,
                     Library,
-                    _toastService);
+                    _toastService,
+                    undoRedoService: _undoRedoService);
                 _ownsSmartTags = true;
             }
 

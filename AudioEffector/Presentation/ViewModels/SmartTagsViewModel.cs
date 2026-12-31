@@ -34,6 +34,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private readonly LibraryViewModel? _libraryViewModel;
     private readonly PlaylistViewModel? _playlistViewModel;
     private readonly IToastService? _toastService;
+    private readonly IUndoRedoService? _undoRedoService;
 
     private readonly SmartTagsCommand _returnToPlayingTrackCommand;
     private readonly SmartTagsCommand _addTagCommand;
@@ -76,7 +77,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private TagMatchMode _matchMode = TagMatchMode.And;
     private int _matchedTrackCount;
     private int _targetAlbumTrackCount;
-    private bool _suppressTagsChangedRefresh;
+    private int _suppressTagsChangedRefreshCount;
     private bool _isSavingSmartMix;
     private bool _disposed;
 
@@ -442,13 +443,15 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// <param name="libraryViewModel">ライブラリ楽曲・アルバム解決に用いる ViewModel（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="playlistViewModel">保存後のプレイリスト一覧最新化・重複確認に用いる ViewModel（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     public SmartTagsViewModel(
         SmartTagsApplicationService tagsService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
         LibraryViewModel? libraryViewModel = null,
         IToastService? toastService = null,
-        PlaylistViewModel? playlistViewModel = null)
+        PlaylistViewModel? playlistViewModel = null,
+        IUndoRedoService? undoRedoService = null)
     {
         _tagsService = tagsService ?? throw new ArgumentNullException(nameof(tagsService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -456,6 +459,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         _libraryViewModel = libraryViewModel;
         _playlistViewModel = playlistViewModel;
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _undoRedoService = undoRedoService ?? App.ServiceProvider?.GetService<IUndoRedoService>();
 
         _returnToPlayingTrackCommand = new SmartTagsCommand(
             _ => ReturnToPlayingTrack(),
@@ -617,8 +621,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         }
 
         string candidate = explicitTag ?? _tagInputText;
-        string normalized = TagName.Normalize(candidate);
-        if (string.IsNullOrEmpty(normalized))
+        if (!TagName.TryParse(candidate, out TagName parsedTag))
         {
             return;
         }
@@ -629,21 +632,42 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        try
+        IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
+            ? targetTracks
+            : [targetTracks[0]];
+
+        // 大文字・小文字を区別して「実際に新規付与される TrackId の差分」のみ抽出する
+        var changedTrackIds = new List<TrackId>();
+        foreach (Track track in hydrationTargets)
         {
-            _suppressTagsChangedRefresh = true;
-            IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
-                ? targetTracks
-                : [targetTracks[0]];
-            _tagsService.AddTagToTracks(hydrationTargets.Select(t => t.Id), normalized, hydrationTargets);
+            IReadOnlyList<string> existingTags = _tagsService.GetTagsForTrack(track.Id);
+            if (!existingTags.Contains(parsedTag.Value, StringComparer.Ordinal))
+            {
+                changedTrackIds.Add(track.Id);
+            }
         }
-        finally
+
+        int addedCount = 0;
+        if (changedTrackIds.Count > 0)
         {
-            _suppressTagsChangedRefresh = false;
+            Interlocked.Increment(ref _suppressTagsChangedRefreshCount);
+            try
+            {
+                addedCount = _tagsService.AddTagToTracks(changedTrackIds, parsedTag.Value, hydrationTargets);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _suppressTagsChangedRefreshCount);
+            }
         }
 
         TagInputText = string.Empty;
         RefreshCore();
+
+        if (addedCount > 0)
+        {
+            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: true, _targetTrack.Title);
+        }
     }
 
     /// <summary>
@@ -666,7 +690,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// <param name="tag">削除するタグ名</param>
     public void RemoveTag(string? tag)
     {
-        if (_disposed || _targetTrack == null || string.IsNullOrWhiteSpace(tag))
+        if (_disposed || _targetTrack == null || !TagName.TryParse(tag, out TagName parsedTag))
         {
             return;
         }
@@ -677,20 +701,120 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        try
+        IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
+            ? targetTracks
+            : [targetTracks[0]];
+
+        // 大文字・小文字を区別して「実際に削除される TrackId の差分」のみ抽出する
+        var changedTrackIds = new List<TrackId>();
+        foreach (Track track in hydrationTargets)
         {
-            _suppressTagsChangedRefresh = true;
-            IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
-                ? targetTracks
-                : [targetTracks[0]];
-            _tagsService.RemoveTagFromTracks(hydrationTargets.Select(t => t.Id), tag, hydrationTargets);
+            IReadOnlyList<string> existingTags = _tagsService.GetTagsForTrack(track.Id);
+            if (existingTags.Contains(parsedTag.Value, StringComparer.Ordinal))
+            {
+                changedTrackIds.Add(track.Id);
+            }
         }
-        finally
+
+        int removedCount = 0;
+        if (changedTrackIds.Count > 0)
         {
-            _suppressTagsChangedRefresh = false;
+            Interlocked.Increment(ref _suppressTagsChangedRefreshCount);
+            try
+            {
+                removedCount = _tagsService.RemoveTagFromTracks(changedTrackIds, parsedTag.Value, hydrationTargets);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _suppressTagsChangedRefreshCount);
+            }
         }
 
         RefreshCore();
+
+        if (removedCount > 0)
+        {
+            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: false, _targetTrack.Title);
+        }
+    }
+
+    private void RecordTagEditOperation(
+        IReadOnlyList<TrackId> changedTrackIds,
+        IReadOnlyList<Track> hydrationTargets,
+        string normalizedTag,
+        bool isAdd,
+        string? targetTrackTitle)
+    {
+        if (_undoRedoService == null || changedTrackIds.Count == 0)
+        {
+            return;
+        }
+
+        TrackId[] targetIdsSnapshot = changedTrackIds.ToArray();
+        Track[] hydrationSnapshot = hydrationTargets.ToArray();
+        string opDesc;
+        if (targetIdsSnapshot.Length > 1)
+        {
+            opDesc = isAdd
+                ? $"アルバム {targetIdsSnapshot.Length} 曲にタグ「#{normalizedTag}」を追加"
+                : $"アルバム {targetIdsSnapshot.Length} 曲からタグ「#{normalizedTag}」を削除";
+        }
+        else
+        {
+            string displayTitle = string.IsNullOrWhiteSpace(targetTrackTitle) ? "無題の楽曲" : targetTrackTitle;
+            opDesc = isAdd
+                ? $"「{displayTitle}」にタグ「#{normalizedTag}」を追加"
+                : $"「{displayTitle}」からタグ「#{normalizedTag}」を削除";
+        }
+
+        _undoRedoService.Record(new DelegateUndoableOperation(
+            opDesc,
+            ct => ApplyTagEditForUndoRedoAsync(targetIdsSnapshot, hydrationSnapshot, normalizedTag, add: !isAdd, ct),
+            ct => ApplyTagEditForUndoRedoAsync(targetIdsSnapshot, hydrationSnapshot, normalizedTag, add: isAdd, ct)));
+    }
+
+    private Task ApplyTagEditForUndoRedoAsync(
+        IReadOnlyList<TrackId> trackIds,
+        IReadOnlyList<Track> hydrationTargets,
+        string normalizedTag,
+        bool add,
+        CancellationToken cancellationToken)
+    {
+        if (_disposed)
+        {
+            return Task.CompletedTask;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Interlocked.Increment(ref _suppressTagsChangedRefreshCount);
+        try
+        {
+            if (add)
+            {
+                _tagsService.AddTagToTracks(trackIds, normalizedTag, hydrationTargets);
+            }
+            else
+            {
+                _tagsService.RemoveTagFromTracks(trackIds, normalizedTag, hydrationTargets);
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressTagsChangedRefreshCount);
+        }
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            RefreshCore();
+        });
+
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -1026,7 +1150,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
 
     private void OnTagsChanged()
     {
-        if (_suppressTagsChangedRefresh)
+        if (Volatile.Read(ref _suppressTagsChangedRefreshCount) > 0)
         {
             return;
         }
