@@ -59,8 +59,6 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly IUndoRedoService _undoRedoService;
         private readonly RelayCommand _undoCommand;
         private readonly RelayCommand _redoCommand;
-        private IUndoRedoService? _subscribedActiveUndoRedoService;
-        private Func<IUndoRedoService?>? _activeUndoRedoScopeProvider;
         private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
         private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
@@ -68,6 +66,8 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly RelayCommand _refreshWorkspaceCommand;
         private readonly RelayCommand _switchViewCommand;
         private readonly RelayCommand _switchToDeviceSyncCommand;
+        private IUndoRedoService? _subscribedActiveUndoRedoService;
+        private Func<IUndoRedoService?>? _activeUndoRedoScopeProvider;
         private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
         private SmartTagsApplicationService? _smartTagsService;
