@@ -2364,7 +2364,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="snapshot">復元対象のスナップショット</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <returns>非同期タスク</returns>
-    internal async Task ApplySnapshotForUndoRedoAsync(EqualizerSnapshot snapshot, CancellationToken cancellationToken = default)
+    private async Task ApplySnapshotForUndoRedoAsync(EqualizerSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
