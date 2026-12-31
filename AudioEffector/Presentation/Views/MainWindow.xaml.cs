@@ -861,20 +861,20 @@ public partial class MainWindow : Window
             return false;
         }
 
+        bool isUndo = key == Key.Z && modifiers == ModifierKeys.Control;
+        ICommand command = isUndo ? viewModel.UndoCommand : viewModel.RedoCommand;
+        if (!command.CanExecute(null))
+        {
+            return false;
+        }
+
         if (isRepeat)
         {
             return true;
         }
 
-        bool isUndo = key == Key.Z && modifiers == ModifierKeys.Control;
-        ICommand command = isUndo ? viewModel.UndoCommand : viewModel.RedoCommand;
-        if (command.CanExecute(null))
-        {
-            command.Execute(null);
-            return true;
-        }
-
-        return false;
+        command.Execute(null);
+        return true;
     }
 
     /// <summary>

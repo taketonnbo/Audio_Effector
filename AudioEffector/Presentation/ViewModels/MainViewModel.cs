@@ -68,6 +68,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly RelayCommand _switchToDeviceSyncCommand;
         private IUndoRedoService? _subscribedActiveUndoRedoService;
         private Func<IUndoRedoService?>? _activeUndoRedoScopeProvider;
+        private bool _undoRedoDetached;
         private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
         private SmartTagsApplicationService? _smartTagsService;
@@ -319,6 +320,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// <param name="provider">ローカル履歴サービスを返すデリゲート（グローバルへ戻す場合は <see langword="null"/>）</param>
         public void SetActiveUndoRedoScopeProvider(Func<IUndoRedoService?>? provider)
         {
+            if (_disposed || _undoRedoDetached)
+            {
+                return;
+            }
+
             _activeUndoRedoScopeProvider = provider;
             RefreshUndoRedoState();
         }
@@ -328,6 +334,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public void RefreshUndoRedoState()
         {
+            if (_disposed || _undoRedoDetached)
+            {
+                return;
+            }
+
             UpdateUndoRedoSubscription();
             RaiseUndoRedoPropertiesChanged();
         }
@@ -339,6 +350,11 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void UpdateUndoRedoSubscription()
         {
+            if (_disposed || _undoRedoDetached)
+            {
+                return;
+            }
+
             IUndoRedoService active = ResolveActiveUndoRedoService();
             if (ReferenceEquals(_subscribedActiveUndoRedoService, active))
             {
@@ -354,9 +370,20 @@ namespace AudioEffector.Presentation.ViewModels
             _subscribedActiveUndoRedoService.StateChanged += OnUndoRedoStateChanged;
         }
 
+        private void DetachUndoRedoSubscription()
+        {
+            _undoRedoDetached = true;
+            _activeUndoRedoScopeProvider = null;
+            if (_subscribedActiveUndoRedoService != null)
+            {
+                _subscribedActiveUndoRedoService.StateChanged -= OnUndoRedoStateChanged;
+                _subscribedActiveUndoRedoService = null;
+            }
+        }
+
         private void OnUndoRedoStateChanged(object? sender, EventArgs e)
         {
-            if (_disposed)
+            if (_disposed || _undoRedoDetached)
             {
                 return;
             }
@@ -364,6 +391,13 @@ namespace AudioEffector.Presentation.ViewModels
             if (_uiDispatcher != null)
             {
                 _uiDispatcher.BeginInvoke(RaiseUndoRedoPropertiesChanged);
+                return;
+            }
+
+            Dispatcher? appDispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (appDispatcher != null && !appDispatcher.CheckAccess())
+            {
+                appDispatcher.BeginInvoke(RaiseUndoRedoPropertiesChanged);
                 return;
             }
 
@@ -4368,6 +4402,7 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public void Cleanup()
         {
+            DetachUndoRedoSubscription();
             StopDeviceSyncFallbackTimer();
             CancelDeviceChangeDebounce();
             try
@@ -6595,11 +6630,7 @@ namespace AudioEffector.Presentation.ViewModels
                             LibraryStats.Dispose();
                         }
                     }
-                    if (_subscribedActiveUndoRedoService != null)
-                    {
-                        _subscribedActiveUndoRedoService.StateChanged -= OnUndoRedoStateChanged;
-                        _subscribedActiveUndoRedoService = null;
-                    }
+                    DetachUndoRedoSubscription();
                     if (_ownsToastService)
                     {
                         _toastService.Dispose();

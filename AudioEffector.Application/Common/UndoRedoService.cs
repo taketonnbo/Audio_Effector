@@ -26,6 +26,7 @@ public sealed class UndoRedoService : IUndoRedoService
     private readonly TimeSpan _mergeWindow;
     private readonly Func<DateTimeOffset> _clock;
     private bool _isExecuting;
+    private long _clearGeneration;
 
     /// <summary>
     /// 既定設定（上限 50 件・合算時間窓 1500ms）でインスタンスを初期化します
@@ -195,6 +196,7 @@ public sealed class UndoRedoService : IUndoRedoService
             hadItems = _undoStack.Count > 0 || _redoStack.Count > 0;
             _undoStack.Clear();
             _redoStack.Clear();
+            _clearGeneration++;
         }
 
         if (hadItems)
@@ -206,6 +208,7 @@ public sealed class UndoRedoService : IUndoRedoService
     private async Task<UndoRedoExecutionResult> ExecuteAsync(bool isUndo, CancellationToken cancellationToken)
     {
         HistoryEntry? entry;
+        long startGeneration;
         lock (_gate)
         {
             List<HistoryEntry> source = isUndo ? _undoStack : _redoStack;
@@ -217,14 +220,15 @@ public sealed class UndoRedoService : IUndoRedoService
             entry = source[^1];
             source.RemoveAt(source.Count - 1);
             _isExecuting = true;
+            startGeneration = _clearGeneration;
         }
-
-        RaiseStateChanged();
 
         string description = entry.Operation.Description;
         UndoRedoExecutionResult result;
         try
         {
+            RaiseStateChanged();
+
             if (isUndo)
             {
                 await entry.Operation.UndoAsync(cancellationToken).ConfigureAwait(false);
@@ -236,9 +240,12 @@ public sealed class UndoRedoService : IUndoRedoService
 
             lock (_gate)
             {
-                List<HistoryEntry> target = isUndo ? _redoStack : _undoStack;
-                target.Add(new HistoryEntry(entry.Operation, _clock()));
-                TrimToMaxUnsafe(target);
+                if (_clearGeneration == startGeneration)
+                {
+                    List<HistoryEntry> target = isUndo ? _redoStack : _undoStack;
+                    target.Add(new HistoryEntry(entry.Operation, _clock()));
+                    TrimToMaxUnsafe(target);
+                }
             }
 
             result = new UndoRedoExecutionResult(Executed: true, Succeeded: true, Description: description);
