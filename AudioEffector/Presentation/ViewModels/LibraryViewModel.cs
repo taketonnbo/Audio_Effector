@@ -784,6 +784,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
@@ -794,8 +795,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         IToastService? toastService = null,
         IFileSystemService? fileSystemService = null,
         IUiSettingsService? uiSettingsService = null,
-        AudioApplicationService? audioApplicationService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService, audioApplicationService: audioApplicationService)
+        AudioApplicationService? audioApplicationService = null,
+        IUndoRedoService? undoRedoService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService, audioApplicationService: audioApplicationService, undoRedoService: undoRedoService)
     {
     }
 
