@@ -188,10 +188,7 @@ public sealed class SmartTagsViewModelUndoRedoTests
         var t1 = new Track { FilePath = @"C:\Music\a1.mp3", Title = "A1", Album = "Album X", Artist = "Art" };
         var t2 = new Track { FilePath = @"C:\Music\a2.mp3", Title = "A2", Album = "Album X", Artist = "Art" };
         var t3 = new Track { FilePath = @"C:\Music\a3.mp3", Title = "A3", Album = "Album X", Artist = "Art" };
-        var album = new Album { Title = "Album X", Artist = "Art" };
-        album.AddTrack(t1);
-        album.AddTrack(t2);
-        album.AddTrack(t3);
+        var album = new Album("Album X", "Art", tracks: [t1, t2, t3]);
         libraryVm.Tracks.Add(t1);
         libraryVm.Tracks.Add(t2);
         libraryVm.Tracks.Add(t3);
@@ -222,6 +219,50 @@ public sealed class SmartTagsViewModelUndoRedoTests
         Assert.Contains("Night", tagsService.GetTagsForTrack(t1.Id));
         Assert.Contains("Night", tagsService.GetTagsForTrack(t2.Id));
         Assert.Contains("Night", tagsService.GetTagsForTrack(t3.Id));
+    }
+
+    /// <summary>
+    /// アルバム一括削除で元々タグを保持していた差分曲のみが Undo で復元され、未保持曲へ誤付与されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task RemoveTag_アルバム一括削除のUndoで元保持曲のみ復活すること()
+    {
+        // Arrange
+        var (sut, tagsService, undoRedo, libraryVm, _) = CreateSut();
+        var t1 = new Track { FilePath = @"C:\Music\r1.mp3", Title = "R1", Album = "Album R", Artist = "Art" };
+        var t2 = new Track { FilePath = @"C:\Music\r2.mp3", Title = "R2", Album = "Album R", Artist = "Art" };
+        var t3 = new Track { FilePath = @"C:\Music\r3.mp3", Title = "R3", Album = "Album R", Artist = "Art" };
+        var album = new Album("Album R", "Art", tracks: [t1, t2, t3]);
+        libraryVm.Tracks.Add(t1);
+        libraryVm.Tracks.Add(t2);
+        libraryVm.Tracks.Add(t3);
+        libraryVm.Albums.Add(album);
+
+        // t1, t3 のみ事前に #Drive を付与（t2 は未付与）
+        tagsService.AddTagToTracks([t1.Id, t3.Id], "Drive", [t1, t3]);
+        sut.SetTargetTrack(t1);
+        sut.EditScope = TagEditScope.Album;
+
+        // Act: 一括削除（差分は t1, t3 のみ・0 件消滅）
+        sut.RemoveTag("Drive");
+        Assert.Equal(1, undoRedo.UndoCount);
+        Assert.Empty(tagsService.GetTagCloud());
+
+        // Undo: t1, t3 のみ復活し、t2 には付与されない
+        UndoRedoExecutionResult undoResult = await undoRedo.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Contains("Drive", tagsService.GetTagsForTrack(t1.Id));
+        Assert.DoesNotContain("Drive", tagsService.GetTagsForTrack(t2.Id));
+        Assert.Contains("Drive", tagsService.GetTagsForTrack(t3.Id));
+        Assert.Contains(sut.TagCloudItems, i => i.TagName == "Drive" && i.TrackCount == 2);
+
+        // Redo: 再び全曲から削除される
+        UndoRedoExecutionResult redoResult = await undoRedo.RedoAsync();
+        Assert.True(redoResult.Succeeded);
+        Assert.DoesNotContain("Drive", tagsService.GetTagsForTrack(t1.Id));
+        Assert.DoesNotContain("Drive", tagsService.GetTagsForTrack(t2.Id));
+        Assert.DoesNotContain("Drive", tagsService.GetTagsForTrack(t3.Id));
+        Assert.Empty(sut.TagCloudItems);
     }
 
     /// <summary>
