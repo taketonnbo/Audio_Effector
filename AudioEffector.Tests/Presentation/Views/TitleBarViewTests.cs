@@ -493,6 +493,9 @@ public sealed class TitleBarViewTests
 
                 var menu = Assert.IsType<Menu>(sut.FindName("HeaderMenuBar"));
                 var fileMenu = Assert.IsType<MenuItem>(sut.FindName("FileMenuItem"));
+                var editMenu = Assert.IsType<MenuItem>(sut.FindName("EditMenuItem"));
+                var editUndoItem = Assert.IsType<MenuItem>(sut.FindName("EditUndoMenuItem"));
+                var editRedoItem = Assert.IsType<MenuItem>(sut.FindName("EditRedoMenuItem"));
                 var playbackMenu = Assert.IsType<MenuItem>(sut.FindName("PlaybackMenuItem"));
                 var viewMenu = Assert.IsType<MenuItem>(sut.FindName("ViewMenuItem"));
                 var windowMenu = Assert.IsType<MenuItem>(sut.FindName("WindowMenuItem"));
@@ -514,10 +517,13 @@ public sealed class TitleBarViewTests
                 var windowAlwaysOnTopItem = Assert.IsType<MenuItem>(sut.FindName("WindowAlwaysOnTopMenuItem"));
                 var eqPresetsItem = Assert.IsType<MenuItem>(sut.FindName("PlaybackEqPresetsMenuItem"));
 
-                // Assert: 6 メニュー構成と WindowChrome ヒットテスト
-                Assert.Equal(6, menu.Items.Count);
+                // Assert: 7 メニュー構成（編集メニュー含む）と WindowChrome ヒットテスト
+                Assert.Equal(7, menu.Items.Count);
                 Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(menu));
                 Assert.NotNull(fileMenu);
+                Assert.NotNull(editMenu);
+                Assert.NotNull(editUndoItem);
+                Assert.NotNull(editRedoItem);
                 Assert.NotNull(playbackMenu);
                 Assert.NotNull(viewMenu);
                 Assert.NotNull(windowMenu);
