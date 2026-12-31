@@ -822,4 +822,84 @@ public class PlaylistApplicationService
 
         return result;
     }
+
+    /// <summary>
+    /// 削除取り消し（Undo）用にプレイリストを同一 ID・元属性・元トラック順で復元します。
+    /// </summary>
+    /// <param name="snapshot">復元対象のプレイリストスナップショット。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>復元後のプレイリスト。</returns>
+    public async Task<UserPlaylist> RestorePlaylistSnapshotAsync(
+        UserPlaylist snapshot,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var restored = new UserPlaylist(
+            snapshot.Id,
+            snapshot.Name,
+            snapshot.TrackIds.ToList(),
+            snapshot.CreatedAt,
+            snapshot.UpdatedAt);
+
+        await _playlistRepository.SaveAsync(restored, cancellationToken).ConfigureAwait(false);
+        await _eventBus.PublishAsync(new PlaylistUpdatedEvent(restored), cancellationToken).ConfigureAwait(false);
+        return restored;
+    }
+
+    /// <summary>
+    /// プレイリストの収録トラック ID 一覧へ指定のトラック ID を指定位置（範囲クランプ・重複除外）で再挿入します。
+    /// </summary>
+    /// <param name="playlistId">対象プレイリスト ID。</param>
+    /// <param name="entries">再挿入する (元インデックス, トラック ID) の一覧。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>更新後のプレイリスト（対象が存在しない場合は <see langword="null"/>）。</returns>
+    public async Task<UserPlaylist?> RestoreTrackEntriesAsync(
+        PlaylistId playlistId,
+        IReadOnlyList<(int Index, TrackId TrackId)> entries,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        if (entries.Count == 0)
+        {
+            return null;
+        }
+
+        bool changed = false;
+        UserPlaylist? updated = await _playlistRepository.UpdateAsync(
+            playlistId,
+            current =>
+            {
+                changed = false;
+                var list = current.TrackIds.ToList();
+                var existing = new HashSet<TrackId>(list);
+                foreach ((int rawIndex, TrackId trackId) in entries.OrderBy(e => e.Index))
+                {
+                    if (trackId.Value == Guid.Empty || !existing.Add(trackId))
+                    {
+                        continue;
+                    }
+
+                    int insertAt = Math.Clamp(rawIndex, 0, list.Count);
+                    list.Insert(insertAt, trackId);
+                    changed = true;
+                }
+
+                if (!changed)
+                {
+                    return false;
+                }
+
+                current.ReplaceTracks(list);
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (updated is not null && changed)
+        {
+            await _eventBus.PublishAsync(new PlaylistUpdatedEvent(updated), cancellationToken).ConfigureAwait(false);
+        }
+
+        return updated;
+    }
 }
