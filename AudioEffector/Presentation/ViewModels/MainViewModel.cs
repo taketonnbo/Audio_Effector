@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -55,6 +56,11 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsLibraryStats;
         private readonly IToastService _toastService;
         private readonly bool _ownsToastService;
+        private readonly IUndoRedoService _undoRedoService;
+        private readonly RelayCommand _undoCommand;
+        private readonly RelayCommand _redoCommand;
+        private IUndoRedoService? _subscribedActiveUndoRedoService;
+        private Func<IUndoRedoService?>? _activeUndoRedoScopeProvider;
         private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
         private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
@@ -224,6 +230,210 @@ namespace AudioEffector.Presentation.ViewModels
         /// コマンドパレットをコマンド実行モード（&gt;）で開くコマンド
         /// </summary>
         public ICommand OpenCommandPaletteCommandsCommand { get; }
+
+        /// <summary>
+        /// アプリケーション横断の Undo / Redo 履歴サービスを取得します
+        /// </summary>
+        public IUndoRedoService UndoRedoService => _undoRedoService;
+
+        /// <summary>
+        /// 現在アクティブなスコープの Undo / Redo 履歴サービス（ローカル履歴優先、未指定時はグローバル履歴）を取得します
+        /// </summary>
+        public IUndoRedoService ActiveUndoRedoService => ResolveActiveUndoRedoService();
+
+        /// <summary>
+        /// 直近の対象操作を元に戻すコマンドを取得します
+        /// </summary>
+        public ICommand UndoCommand => _undoCommand;
+
+        /// <summary>
+        /// 元に戻した直近の対象操作をやり直すコマンドを取得します
+        /// </summary>
+        public ICommand RedoCommand => _redoCommand;
+
+        /// <summary>
+        /// 現在アクティブなスコープで元に戻す操作が可能かどうかを取得します
+        /// </summary>
+        public bool CanUndo => ResolveActiveUndoRedoService().CanUndo;
+
+        /// <summary>
+        /// 現在アクティブなスコープでやり直す操作が可能かどうかを取得します
+        /// </summary>
+        public bool CanRedo => ResolveActiveUndoRedoService().CanRedo;
+
+        /// <summary>
+        /// メニュー表示用の「元に戻す」ラベルを取得します
+        /// </summary>
+        public string UndoMenuHeader
+        {
+            get
+            {
+                string? desc = ResolveActiveUndoRedoService().NextUndoDescription;
+                return string.IsNullOrWhiteSpace(desc) ? "元に戻す" : $"元に戻す: {desc}";
+            }
+        }
+
+        /// <summary>
+        /// メニュー表示用の「やり直す」ラベルを取得します
+        /// </summary>
+        public string RedoMenuHeader
+        {
+            get
+            {
+                string? desc = ResolveActiveUndoRedoService().NextRedoDescription;
+                return string.IsNullOrWhiteSpace(desc) ? "やり直す" : $"やり直す: {desc}";
+            }
+        }
+
+        /// <summary>
+        /// 「元に戻す」操作のツールチップ文言を取得します
+        /// </summary>
+        public string UndoToolTip
+        {
+            get
+            {
+                string? desc = ResolveActiveUndoRedoService().NextUndoDescription;
+                return string.IsNullOrWhiteSpace(desc)
+                    ? "元に戻せる操作はありません (Ctrl+Z)"
+                    : $"元に戻す: {desc} (Ctrl+Z)";
+            }
+        }
+
+        /// <summary>
+        /// 「やり直す」操作のツールチップ文言を取得します
+        /// </summary>
+        public string RedoToolTip
+        {
+            get
+            {
+                string? desc = ResolveActiveUndoRedoService().NextRedoDescription;
+                return string.IsNullOrWhiteSpace(desc)
+                    ? "やり直せる操作はありません (Ctrl+Y / Ctrl+Shift+Z)"
+                    : $"やり直す: {desc} (Ctrl+Y / Ctrl+Shift+Z)";
+            }
+        }
+
+        /// <summary>
+        /// LRC 手動編集などアクティブ画面固有のローカル Undo / Redo 履歴プロバイダを設定します
+        /// </summary>
+        /// <param name="provider">ローカル履歴サービスを返すデリゲート（グローバルへ戻す場合は <see langword="null"/>）</param>
+        public void SetActiveUndoRedoScopeProvider(Func<IUndoRedoService?>? provider)
+        {
+            _activeUndoRedoScopeProvider = provider;
+            RefreshUndoRedoState();
+        }
+
+        /// <summary>
+        /// 現在アクティブなスコープの Undo / Redo 状態通知を再評価して UI へ反映します
+        /// </summary>
+        public void RefreshUndoRedoState()
+        {
+            UpdateUndoRedoSubscription();
+            RaiseUndoRedoPropertiesChanged();
+        }
+
+        private IUndoRedoService ResolveActiveUndoRedoService()
+        {
+            return _activeUndoRedoScopeProvider?.Invoke() ?? _undoRedoService;
+        }
+
+        private void UpdateUndoRedoSubscription()
+        {
+            IUndoRedoService active = ResolveActiveUndoRedoService();
+            if (ReferenceEquals(_subscribedActiveUndoRedoService, active))
+            {
+                return;
+            }
+
+            if (_subscribedActiveUndoRedoService != null)
+            {
+                _subscribedActiveUndoRedoService.StateChanged -= OnUndoRedoStateChanged;
+            }
+
+            _subscribedActiveUndoRedoService = active;
+            _subscribedActiveUndoRedoService.StateChanged += OnUndoRedoStateChanged;
+        }
+
+        private void OnUndoRedoStateChanged(object? sender, EventArgs e)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_uiDispatcher != null)
+            {
+                _uiDispatcher.BeginInvoke(RaiseUndoRedoPropertiesChanged);
+                return;
+            }
+
+            RaiseUndoRedoPropertiesChanged();
+        }
+
+        private void RaiseUndoRedoPropertiesChanged()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(ActiveUndoRedoService));
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(CanRedo));
+            OnPropertyChanged(nameof(UndoMenuHeader));
+            OnPropertyChanged(nameof(RedoMenuHeader));
+            OnPropertyChanged(nameof(UndoToolTip));
+            OnPropertyChanged(nameof(RedoToolTip));
+            _undoCommand.RaiseCanExecuteChanged();
+            _redoCommand.RaiseCanExecuteChanged();
+        }
+
+        /// <summary>
+        /// 現在アクティブなスコープで Undo を実行し、完了／失敗をトースト通知します
+        /// </summary>
+        /// <param name="cancellationToken">キャンセルトークン</param>
+        /// <returns>実行結果</returns>
+        internal async Task<UndoRedoExecutionResult> ExecuteUndoAsync(CancellationToken cancellationToken = default)
+        {
+            IUndoRedoService service = ResolveActiveUndoRedoService();
+            UndoRedoExecutionResult result = await service.UndoAsync(cancellationToken).ConfigureAwait(false);
+            NotifyUndoRedoResult(isUndo: true, result);
+            return result;
+        }
+
+        /// <summary>
+        /// 現在アクティブなスコープで Redo を実行し、完了／失敗をトースト通知します
+        /// </summary>
+        /// <param name="cancellationToken">キャンセルトークン</param>
+        /// <returns>実行結果</returns>
+        internal async Task<UndoRedoExecutionResult> ExecuteRedoAsync(CancellationToken cancellationToken = default)
+        {
+            IUndoRedoService service = ResolveActiveUndoRedoService();
+            UndoRedoExecutionResult result = await service.RedoAsync(cancellationToken).ConfigureAwait(false);
+            NotifyUndoRedoResult(isUndo: false, result);
+            return result;
+        }
+
+        private void NotifyUndoRedoResult(bool isUndo, UndoRedoExecutionResult result)
+        {
+            if (!result.Executed)
+            {
+                return;
+            }
+
+            if (result.Succeeded)
+            {
+                string prefix = isUndo ? "元に戻しました" : "やり直しました";
+                string msg = string.IsNullOrWhiteSpace(result.Description)
+                    ? $"{prefix}。"
+                    : $"{prefix}: {result.Description}";
+                _toastService.ShowInfo(msg);
+            }
+            else if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+            {
+                _toastService.ShowError(result.ErrorMessage);
+            }
+        }
 
         /// <summary>
         /// 非ブロッキング トースト通知サービス
@@ -1343,15 +1553,20 @@ namespace AudioEffector.Presentation.ViewModels
             var resolvedToastService = App.ServiceProvider != null
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IToastService>(App.ServiceProvider)
                 : null;
-            if (resolvedToastService != null)
+            _toastService = resolvedToastService ?? new ToastService();
+            if (resolvedToastService == null)
             {
-                _toastService = resolvedToastService;
-            }
-            else
-            {
-                _toastService = new ToastService();
                 _ownsToastService = true;
             }
+
+            _undoRedoService = App.ServiceProvider?.GetService<IUndoRedoService>() ?? new UndoRedoService();
+            _undoCommand = new RelayCommand(
+                _ => _ = ExecuteUndoAsync(_lifecycleCts.Token),
+                _ => ResolveActiveUndoRedoService().CanUndo);
+            _redoCommand = new RelayCommand(
+                _ => _ = ExecuteRedoAsync(_lifecycleCts.Token),
+                _ => ResolveActiveUndoRedoService().CanRedo);
+            UpdateUndoRedoSubscription();
 
             DismissToastCommand = new RelayCommand(parameter =>
             {
@@ -5812,6 +6027,38 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 new()
                 {
+                    Id = "cmd:undo",
+                    Title = UndoMenuHeader,
+                    Subtitle = "編集 • 直近の対象操作を取り消して直前の状態へ戻す",
+                    ShortcutHint = "Ctrl+Z",
+                    Keywords = "undo revert back 元に戻す 取り消し アンドゥ",
+                    CanExecute = () => CanUndo,
+                    Execute = () =>
+                    {
+                        if (UndoCommand.CanExecute(null))
+                        {
+                            UndoCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:redo",
+                    Title = RedoMenuHeader,
+                    Subtitle = "編集 • 元に戻した直近の対象操作を再適用する",
+                    ShortcutHint = "Ctrl+Y",
+                    Keywords = "redo reapply やり直す 再適用 リドゥ",
+                    CanExecute = () => CanRedo,
+                    Execute = () =>
+                    {
+                        if (RedoCommand.CanExecute(null))
+                        {
+                            RedoCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
                     Id = "cmd:refresh-workspace",
                     Title = "表示を最新の状態に更新（リフレッシュ）",
                     Subtitle = "表示 • お気に入り・プレイリスト・タグ・EQプリセット・履歴・統計を最新化",
@@ -6347,6 +6594,11 @@ namespace AudioEffector.Presentation.ViewModels
                         {
                             LibraryStats.Dispose();
                         }
+                    }
+                    if (_subscribedActiveUndoRedoService != null)
+                    {
+                        _subscribedActiveUndoRedoService.StateChanged -= OnUndoRedoStateChanged;
+                        _subscribedActiveUndoRedoService = null;
                     }
                     if (_ownsToastService)
                     {

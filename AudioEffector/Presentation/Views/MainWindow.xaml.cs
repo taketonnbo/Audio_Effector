@@ -633,7 +633,7 @@ public partial class MainWindow : Window
                     Keyboard.FocusedElement,
                     isRepeat: e.IsRepeat,
                     isImeProcessed: e.Key == Key.ImeProcessed,
-                    hasBlockingOverlayOrDialog: resolvedKey == Key.F5 && HasBlockingOverlayOrDialog()))
+                    hasBlockingOverlayOrDialog: (resolvedKey == Key.F5 || IsUndoRedoShortcut(resolvedKey, Keyboard.Modifiers)) && HasBlockingOverlayOrDialog()))
             {
                 e.Handled = true;
                 return;
@@ -813,7 +813,72 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// カスタムショートカット優先・未割り当て時の <c>F5</c> 手動画面リフレッシュ評価順を統合判定します
+    /// 指定されたキー組合せが標準の Undo / Redo ショートカット（<c>Ctrl+Z</c> / <c>Ctrl+Y</c> / <c>Ctrl+Shift+Z</c>）かどうかを判定します
+    /// </summary>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <returns>Undo / Redo ショートカットの場合は <see langword="true"/></returns>
+    internal static bool IsUndoRedoShortcut(Key key, ModifierKeys modifiers)
+    {
+        return (key == Key.Z && modifiers == ModifierKeys.Control)
+            || (key == Key.Y && modifiers == ModifierKeys.Control)
+            || (key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+    }
+
+    /// <summary>
+    /// 標準ショートカット（<c>Ctrl+Z</c> / <c>Ctrl+Y</c> / <c>Ctrl+Shift+Z</c>）による Undo / Redo の発火可否を判定して実行します
+    /// 編集可能なテキスト入力欄フォーカス中・IME 変換中・コマンドパレット表示中・ブロッキングオーバーレイ／ダイアログ表示中は横取りしません
+    /// </summary>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <param name="viewModel">メインViewModel</param>
+    /// <param name="focusedElement">現在キーボードフォーカスを持つ要素</param>
+    /// <param name="isRepeat">キーリピートかどうか</param>
+    /// <param name="isImeProcessed">IME 変換処理中かどうか</param>
+    /// <param name="hasBlockingOverlayOrDialog">ダイアログ・メニュー・ポップアップ等の優先モーダル要素が開いているかどうか</param>
+    /// <returns>キーイベントを処理済みとして消費した場合は <see langword="true"/></returns>
+    internal static bool HandleUndoRedoKeyInput(
+        Key key,
+        ModifierKeys modifiers,
+        MainViewModel? viewModel,
+        IInputElement? focusedElement,
+        bool isRepeat = false,
+        bool isImeProcessed = false,
+        bool hasBlockingOverlayOrDialog = false)
+    {
+        if (viewModel == null || !IsUndoRedoShortcut(key, modifiers))
+        {
+            return false;
+        }
+
+        if (isImeProcessed || hasBlockingOverlayOrDialog || viewModel.CommandPalette.IsOpen)
+        {
+            return false;
+        }
+
+        if (ShortcutKeyHelper.IsTextInputFocused(focusedElement))
+        {
+            return false;
+        }
+
+        if (isRepeat)
+        {
+            return true;
+        }
+
+        bool isUndo = key == Key.Z && modifiers == ModifierKeys.Control;
+        ICommand command = isUndo ? viewModel.UndoCommand : viewModel.RedoCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// カスタムショートカット優先・未割り当て時の <c>Ctrl+Z/Y</c> Undo/Redo・<c>F5</c> 手動画面リフレッシュ評価順を統合判定します
     /// </summary>
     /// <param name="shortcutHandler">カスタムショートカットハンドラ</param>
     /// <param name="key">解決済みキー</param>
@@ -824,7 +889,7 @@ public partial class MainWindow : Window
     /// <param name="isRepeat">キーリピートかどうか</param>
     /// <param name="isImeProcessed">IME 変換処理中かどうか</param>
     /// <param name="hasBlockingOverlayOrDialog">ブロッキングオーバーレイ／ダイアログ表示中かどうか</param>
-    /// <returns>カスタムショートカットまたは画面リフレッシュにより消費された場合は <c>true</c></returns>
+    /// <returns>カスタムショートカット・Undo/Redo・画面リフレッシュにより消費された場合は <c>true</c></returns>
     internal static bool HandleShortcutOrWorkspaceRefreshKeyInput(
         WindowShortcutHandler shortcutHandler,
         Key key,
@@ -839,6 +904,18 @@ public partial class MainWindow : Window
         ArgumentNullException.ThrowIfNull(shortcutHandler);
 
         if (shortcutHandler.HandleKeyInput(key, modifiers, isRepeat, shortcutTarget ?? viewModel, focusedElement))
+        {
+            return true;
+        }
+
+        if (HandleUndoRedoKeyInput(
+            key,
+            modifiers,
+            viewModel,
+            focusedElement,
+            isRepeat: isRepeat,
+            isImeProcessed: isImeProcessed,
+            hasBlockingOverlayOrDialog: hasBlockingOverlayOrDialog))
         {
             return true;
         }
