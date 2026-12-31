@@ -76,6 +76,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _slotBHasUnsavedChanges;
     private bool _isApplyingPreset;
     private bool _isReloadingPresets;
+    private int _isInitializing;
     private int _isApplyingUndoRedo;
     private int _suppressSelfPresetEventCount;
     private int _suppressSelfParameterEventCount;
@@ -937,11 +938,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task InitializeAsync()
     {
-        await InitializeAudioParametersAsync();
-        await LoadPresetsAsync();
-        if (_autoSwitchService != null)
+        Interlocked.Increment(ref _isInitializing);
+        try
         {
-            await _autoSwitchService.EvaluateAndApplyAsync();
+            await InitializeAudioParametersAsync();
+            await LoadPresetsAsync();
+            if (_autoSwitchService != null)
+            {
+                await _autoSwitchService.EvaluateAndApplyAsync();
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _isInitializing);
         }
     }
 
@@ -2257,6 +2266,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool CanRecordUndoRedo()
         => !_disposed
             && _undoRedoService != null
+            && Volatile.Read(ref _isInitializing) == 0
             && !_isApplyingPreset
             && !_isAutoApplyingPreamp
             && !_isReloadingPresets
