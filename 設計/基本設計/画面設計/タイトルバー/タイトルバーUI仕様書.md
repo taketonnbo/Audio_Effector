@@ -12,7 +12,7 @@
 
 ```text
 +------------------------------------------------------------------------------------------------------------------------+
-| [♪] ファイル 再生 表示 ウィンドウ ツール ヘルプ [📌] [ 🔍 AudioEffector を検索... Ctrl+K ] [● EQ ON] [↻] | [◧][⬓][◨][☰] [_][口][X] |
+| [♪] ファイル 編集 再生 表示 ウィンドウ ツール ヘルプ [📌] [ 🔍 AudioEffector を検索... Ctrl+K ] [● EQ ON] [↻] | [◧][⬓][◨][☰] [_][口][X] |
 +------------------------------------------------------------------------------------------------------------------------+
   ^ 左ゾーン (Auto)                             ^ 中央ゾーン (*)                       ^ 右ゾーン (Auto)
     アプリアイコン(18x18)+メニューバー+ピン表示   コマンドセンタートリガー(140-360px)   EQチップ+更新+レイアウトトグル4種+ウィンドウ操作(46x36px)
@@ -22,7 +22,7 @@
 
 - **配置位置**: `MainWindow` ルート `Grid` の `Row 0`（高さ `36px`、`WindowChrome.CaptionHeight="36"`, `ResizeBorderThickness="6"`、下部 `1px` 境界線）。
 - **3 ゾーン構成（`Auto` / `*` / `Auto`）**:
-  - **左ゾーン（`Column 0`, `Auto`）**: 左余白 `10px` に `18×18px` アプリアイコン（`IsHitTestVisible="False"`）、右隣に上部メニューバー `HeaderMenuBar`（6 トップレベルメニュー）および `IsAlwaysOnTop == true` 時のみ表示される最前面ピン解除ボタン（`AlwaysOnTopPinIndicator`, `24×24px`）。
+  - **左ゾーン（`Column 0`, `Auto`）**: 左余白 `10px` に `18×18px` アプリアイコン（`IsHitTestVisible="False"`）、右隣に上部メニューバー `HeaderMenuBar`（7 トップレベルメニュー）および `IsAlwaysOnTop == true` 時のみ表示される最前面ピン解除ボタン（`AlwaysOnTopPinIndicator`, `24×24px`）。
   - **中央ゾーン（`Column 1`, `*`）**: 左右マージン `8px` の `CommandCenterHost` 中央に検索トリガーボタン `CommandCenterTriggerButton`（高さ `24px`、幅 `140〜360px` のレスポンシブ伸縮、内側パディング `8,0`）を配置。周囲の空き領域はウィンドウドラッグ領域として維持する。
   - **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション領域 `TitleBarExtensionArea`（右余白 `8px`：EQ 状態チップ、手動画面リフレッシュボタン `RefreshWorkspaceButton`、`1×14px` 縦セパレータ、クイックレイアウトトグル 4 種）および最小化・最大化／復元・閉じるの 3 ウィンドウ制御ボタン（各 `46×36px`）。
 - **ウィンドウ外枠**: `MainWindow` 通常時は枠線 `1px`（`TitleBarBorderBrush`）、最大化時は DWM はみ出し防止のため枠線 `0px`・`Margin="7"` に切り替える。
@@ -48,6 +48,7 @@
 
 - **上部メニューバー（`HeaderMenuBar`）**:
   - `ファイル(_F)`: フォルダをスキャン、新規プレイリスト作成、データ保存先フォルダを開く、設定、アプリを終了。
+  - `編集(_E)`: 元に戻す（`EditUndoMenuItem`, `InputGestureText="Ctrl+Z"`, `UndoCommand`, 動的ラベル `UndoMenuHeader` / `UndoToolTip`）、やり直す（`EditRedoMenuItem`, `InputGestureText="Ctrl+Y"`, `RedoCommand`, 動的ラベル `RedoMenuHeader` / `RedoToolTip`）。履歴が空のときは無効状態（`Opacity="0.45"`・ホバー強調抑止）。
   - `再生(_P)`: 再生 / 一時停止、前の曲、次の曲、イコライザー有効化（チェック連動）、EQ プリセットサブメニュー（動的バインド）、シャッフル・リピート（チェック連動）。
   - `表示(_V)`: コマンドパレットを開く（`Ctrl+K`）、表示を最新の状態に更新（`ViewRefreshMenuItem`, `InputGestureText="F5"`, `RefreshWorkspaceCommand`）、パンくずリスト表示、下部ステータスバー表示、左サイドバーの表示サブメニュー（自動展開／常時展開／常時閉）、右側情報パネル、右側下部拡張タブサブメニュー（歌詞／ダッシュボード／タグ／LRC エディタ）、再生キュースライドパネル、下部スペクトラムアナライザ、ダークテーマ切替。
   - `ウィンドウ(_W)`: ミニプレイヤーへ切替、常に手前に表示（チェック連動＋`AlwaysOnTopPinIndicator` 連動）、フォーカスモード (Zen Mode)、レイアウトプリセット（鑑賞モード／歌詞・タグ編集モード／初期状態にリセット）、レイアウトを初期状態にリセット。

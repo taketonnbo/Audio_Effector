@@ -17,8 +17,9 @@ public static class DependencyInjection
     /// <returns>サービス登録後のサービスコレクション</returns>
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
-        // イベントバス（全体共有）
+        // イベントバス・共通 Undo / Redo 履歴（全体共有）
         services.AddSingleton<IEventBus, InMemoryEventBus>();
+        services.AddSingleton<IUndoRedoService, UndoRedoService>();
 
         // 各アプリケーションサービス
         services.AddSingleton<AudioApplicationService>();
