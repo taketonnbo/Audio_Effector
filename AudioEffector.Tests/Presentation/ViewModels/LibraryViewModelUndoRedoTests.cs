@@ -29,12 +29,7 @@ public sealed class LibraryViewModelUndoRedoTests
         // Arrange
         var (sut, undoRedo, favoriteStore, audioMock, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\fav.mp3", Title = "Fav" };
-        var duplicateTrack = new Track
-        {
-            Id = track.Id,
-            FilePath = track.FilePath,
-            Title = track.Title,
-        };
+        var duplicateTrack = new Track(track.Id, track.FilePath, track.Title, "Unknown Artist", "Unknown Album", TimeSpan.Zero);
         sut.Tracks.Add(track);
         sut.Tracks.Add(duplicateTrack);
         var sharedItem = sut.GetOrCreateTrackItem(track);
@@ -183,7 +178,7 @@ public sealed class LibraryViewModelUndoRedoTests
     {
         // Arrange
         var (sut, undoRedo, _, _, _) = CreateSut();
-        var invalidTrack = new Track { Id = default, FilePath = @"C:\Music\invalid.mp3", Title = "Invalid" };
+        var invalidTrack = new Track(default, @"C:\Music\invalid.mp3", "Invalid", "Unknown Artist", "Unknown Album", TimeSpan.Zero);
 
         // Act
         sut.ToggleFavorite(invalidTrack);
