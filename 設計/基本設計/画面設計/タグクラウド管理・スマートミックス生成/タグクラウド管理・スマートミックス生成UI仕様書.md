@@ -82,6 +82,7 @@
   - タグ入力欄への入力（`UpdateSourceTrigger=PropertyChanged`）・空クエリ表示・スコープ切替・タグ追加／解除に連動して既存タグのオートコンプリート候補（大文字・小文字区別、前方一致優先→使用件数降順→コードポイント順、最大 8 件、単曲スコープ時は既付与タグ除外）を即時更新・表示し、候補クリック（`SelectSuggestionCommand`）または `Enter` キー／`追加` ボタン（`AddTagCommand`）で現在スコープ（`この曲` / `アルバム全曲`）へタグを追加する。
   - タグ表記は大文字・小文字を区別して独立管理し（例: `#Chill` と `#chill` は別タグ）、前後空白および先頭 `#` / `＃` 除去後の完全一致のみ重複排除する。
   - 付与済みタグチップの `×` クリックで `RemoveTagCommand` を実行してタグを解除する。
+  - 単曲・アルバム全曲一括のタグ追加・解除は、大文字・小文字を区別して実際に変化した楽曲差分のみを共通 `IUndoRedoService` へ 1 操作 = 1 履歴で記録する（変更 0 件時は非記録）。Undo / Redo で既存付与曲を剥がさずに復元・0 件消滅タグの復活・タグクラウド／オートコンプリート即時同期を行い、タグ入力欄フォーカス中の `Ctrl+Z` / `Ctrl+Y` はテキスト編集標準 Undo / Redo を優先する。
   - タグクラウドチップクリック（`ToggleTagSelectionCommand`）・`AND` / `OR` 切替（`SetMatchModeCommand`）・`クリア`（`ClearSelectedTagsCommand`）で選択状態と一致曲数を即時更新する。
   - `▶ スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
   - `＋ プレイリスト保存` クリック（`SaveSmartMixAsPlaylistCommand`）で `SmartTagsApplicationService.GenerateSmartMixAsync`（`SaveAsPlaylist = true`、名称は `Smart Mix: <PreviewSmartMixName>` ベース・最大 100 文字）を実行し、既存同名プレイリスト重複時は警告トーストで安全中止、保存失敗時はエラートーストで安全復帰、保存成功時は左サイドバー「プレイリスト」一覧（`PlaylistViewModel.ReloadPlaylistsFromRepositoryAsync`）を即時最新化して成功トースト通知を表示する。
