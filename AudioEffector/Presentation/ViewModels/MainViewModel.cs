@@ -1724,7 +1724,8 @@ namespace AudioEffector.Presentation.ViewModels
                     toastService: _toastService,
                     fileSystemService: _fileSystemService,
                     uiSettingsService: _uiSettingsService,
-                    audioApplicationService: _audioApplicationService);
+                    audioApplicationService: _audioApplicationService,
+                    undoRedoService: _undoRedoService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
