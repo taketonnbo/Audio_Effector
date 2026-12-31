@@ -27,7 +27,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public async Task ToggleFavorite_登録のUndoとRedoが往復し全画面同期されること()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, audioMock, _) = CreateSut();
+        var (sut, undoRedo, favoriteStore, audioMock, _, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\fav.mp3", Title = "Fav" };
         var duplicateTrack = new Track(track.Id, track.FilePath, track.Title, "Unknown Artist", "Unknown Album", TimeSpan.Zero);
         sut.Tracks.Add(track);
@@ -77,7 +77,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public async Task ToggleFavorite_解除のUndoとRedoが往復すること()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, _, _) = CreateSut();
+        var (sut, undoRedo, favoriteStore, _, _, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\unfav.mp3", Title = "Unfav" };
         track.SetFavorite(true);
         favoriteStore[track.Id] = FavoriteTrackEntry.FromTrack(track);
@@ -107,11 +107,13 @@ public sealed class LibraryViewModelUndoRedoTests
     public async Task ToggleFavorite_除外済み曲のお気に入り解除Undoで一覧キャッシュへ復元されること()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, _, _) = CreateSut();
+        var (sut, undoRedo, favoriteStore, _, _, trackRepoMock) = CreateSut();
         var removedTrack = new Track { FilePath = @"C:\Music\removed.mp3", Title = "Removed" };
-        // DeleteTrack 等で Tracks から除外されたが IsAvailable が true のまま残っている状態を模擬
+        // DeleteTrack 等で Tracks から除外されたが tracks.json 上に永続保持（IsAvailable がメモリ上 true のまま）されている状態を模擬
         removedTrack.SetFavorite(true);
         favoriteStore[removedTrack.Id] = FavoriteTrackEntry.FromTrack(removedTrack);
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { removedTrack });
 
         // Act: 解除 → Undo
         sut.ToggleFavorite(removedTrack);
@@ -131,7 +133,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public void ToggleFavorite_状態変化がない場合はUndo履歴に記録されないこと()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, _, _) = CreateSut();
+        var (sut, undoRedo, favoriteStore, _, _, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\dup.mp3", Title = "Dup" };
         // 既に永続ストア上でお気に入り済みの状態を模擬（UI だけ false でズレているケース）
         favoriteStore[track.Id] = FavoriteTrackEntry.FromTrack(track);
@@ -152,7 +154,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public void ToggleFavorite_永続化失敗時は状態を変更せずUndo履歴に記録されないこと()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, _, favRepoMock) = CreateSut();
+        var (sut, undoRedo, favoriteStore, _, favRepoMock, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\fail.mp3", Title = "Fail" };
         sut.Tracks.Add(track);
         int toggledCount = 0;
@@ -177,7 +179,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public void ToggleFavorite_無効なTrackIdの場合は記録されないこと()
     {
         // Arrange
-        var (sut, undoRedo, _, _, _) = CreateSut();
+        var (sut, undoRedo, _, _, _, _) = CreateSut();
         var invalidTrack = new Track(default, @"C:\Music\invalid.mp3", "Invalid", "Unknown Artist", "Unknown Album", TimeSpan.Zero);
 
         // Act
@@ -195,7 +197,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public void ToggleFavorite_空タイトル時はフォールバック文言で履歴記録されること()
     {
         // Arrange
-        var (sut, undoRedo, _, _, _) = CreateSut();
+        var (sut, undoRedo, _, _, _, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\untitled.mp3", Title = "   " };
         sut.Tracks.Add(track);
 
@@ -214,7 +216,7 @@ public sealed class LibraryViewModelUndoRedoTests
     public async Task ToggleFavorite_外部変更後のUndoが冪等に成功しUI状態を揃えること()
     {
         // Arrange
-        var (sut, undoRedo, favoriteStore, _, _) = CreateSut();
+        var (sut, undoRedo, favoriteStore, _, _, _) = CreateSut();
         var track = new Track { FilePath = @"C:\Music\external.mp3", Title = "External" };
         sut.Tracks.Add(track);
 
@@ -239,7 +241,8 @@ public sealed class LibraryViewModelUndoRedoTests
         UndoRedoService UndoRedo,
         Dictionary<TrackId, FavoriteTrackEntry> FavoriteStore,
         Mock<IAudioService> AudioMock,
-        Mock<IFavoriteRepository> FavRepoMock) CreateSut()
+        Mock<IFavoriteRepository> FavRepoMock,
+        Mock<ITrackRepository> TrackRepoMock) CreateSut()
     {
         var favoriteStore = new Dictionary<TrackId, FavoriteTrackEntry>();
         var trackRepo = new Mock<ITrackRepository>();
@@ -273,6 +276,6 @@ public sealed class LibraryViewModelUndoRedoTests
             trackMetadataLoader: null,
             undoRedoService: undoRedo);
 
-        return (sut, undoRedo, favoriteStore, audioMock, favRepo);
+        return (sut, undoRedo, favoriteStore, audioMock, favRepo, trackRepo);
     }
 }
