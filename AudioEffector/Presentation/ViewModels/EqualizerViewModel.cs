@@ -1539,7 +1539,15 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (nextSelected != null)
             {
-                SelectedPreset = nextSelected;
+                Interlocked.Increment(ref _isInitializing);
+                try
+                {
+                    SelectedPreset = nextSelected;
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _isInitializing);
+                }
             }
             else if (hadPreviousSelection)
             {
@@ -2254,6 +2262,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     {
         return AreGainArraysEqual(a.Gains, b.Gains)
             && Math.Abs(a.PreampDb - b.PreampDb) <= GAIN_COMPARISON_EPSILON
+            && Math.Abs(a.AppliedPresetPreampDb - b.AppliedPresetPreampDb) <= GAIN_COMPARISON_EPSILON
             && a.IsEqualizerEnabled == b.IsEqualizerEnabled
             && a.IsAutoGainEnabled == b.IsAutoGainEnabled
             && a.IsLimiterEnabled == b.IsLimiterEnabled
@@ -2387,12 +2396,22 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         float normalizedPreamp = EqualizerSettings.NormalizePreampDb(snapshot.PreampDb);
+        EqualizerPreset? resolvedPresetPreDsp = null;
+        if (snapshot.SelectedPreset != null)
+        {
+            lock (_presetsSyncLock)
+            {
+                resolvedPresetPreDsp = Presets.FirstOrDefault(p => MatchesPresetReference(p, snapshot.SelectedPreset));
+            }
+        }
+
+        bool useSavedPresetMetadata = resolvedPresetPreDsp != null && !snapshot.HasUnsavedChanges;
         var dspPreset = new EqualizerPreset(
-            snapshot.SelectedPreset?.Name ?? "Custom",
+            useSavedPresetMetadata ? resolvedPresetPreDsp!.Name : "Custom",
             normalizedGains.Select((g, idx) => new FrequencyBand(
                 EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
                 Gain.FromDecibels(g))),
-            isCustom: true,
+            isCustom: !useSavedPresetMetadata || resolvedPresetPreDsp!.IsCustom,
             preampDb: normalizedPreamp);
 
         Interlocked.Increment(ref _slotApplyVersion);
@@ -2401,10 +2420,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         Interlocked.Increment(ref _suppressSelfParameterEventCount);
         try
         {
+            // preampDb を dspPreset へ含めて ApplyPresetAsync に渡すことで、DSP への二重プリアンプ適用・余分なイベント発火を防ぐ
             await _equalizerService.ApplyPresetAsync(dspPreset, cancellationToken).ConfigureAwait(false);
             await _equalizerService.SetEnabledAsync(snapshot.IsEqualizerEnabled, cancellationToken).ConfigureAwait(false);
             await _equalizerService.SetLimiterEnabledAsync(snapshot.IsLimiterEnabled, cancellationToken).ConfigureAwait(false);
-            await _equalizerService.SetPreampAsync(normalizedPreamp, cancellationToken).ConfigureAwait(false);
 
             RunOnUiThread(() =>
             {
@@ -2413,14 +2432,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     return;
                 }
 
-                // 外部削除済みプリセット参照時は現在の有効ゲイン・プリアンプを安全維持する（CN-EQ-INV-005）
+                // 外部削除済みプリセット参照時はアクティブ／非アクティブ双方で現在の有効ゲイン・プリアンプを安全維持する（CN-EQ-INV-005）
                 EqualizerPreset? resolvedPreset = null;
-                if (snapshot.SelectedPreset != null)
+                EqualizerPreset? resolvedSlotAPreset = null;
+                EqualizerPreset? resolvedSlotBPreset = null;
+                lock (_presetsSyncLock)
                 {
-                    lock (_presetsSyncLock)
+                    if (snapshot.SelectedPreset != null)
                     {
                         resolvedPreset = Presets.FirstOrDefault(p => MatchesPresetReference(p, snapshot.SelectedPreset));
                     }
+
+                    resolvedSlotAPreset = ResolvePresetInCollectionLocked(snapshot.SlotAPreset);
+                    resolvedSlotBPreset = ResolvePresetInCollectionLocked(snapshot.SlotBPreset);
                 }
 
                 bool resolvedIsCustom = snapshot.SelectedPreset != null && resolvedPreset == null
@@ -2429,6 +2453,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 bool resolvedHasUnsaved = snapshot.SelectedPreset != null && resolvedPreset == null
                     ? true
                     : snapshot.HasUnsavedChanges;
+                bool resolvedSlotAHasUnsaved = snapshot.SlotAPreset != null && resolvedSlotAPreset == null
+                    ? true
+                    : snapshot.SlotAHasUnsavedChanges;
+                bool resolvedSlotBHasUnsaved = snapshot.SlotBPreset != null && resolvedSlotBPreset == null
+                    ? true
+                    : snapshot.SlotBHasUnsavedChanges;
 
                 _isApplyingPreset = true;
                 _isAutoApplyingPreamp = true;
@@ -2446,12 +2476,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
                     _slotAPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotAPreampDb);
                     _slotBPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotBPreampDb);
-                    _slotAPreset = snapshot.SlotAPreset;
-                    _slotBPreset = snapshot.SlotBPreset;
+                    _slotAPreset = resolvedSlotAPreset;
+                    _slotBPreset = resolvedSlotBPreset;
                     _slotAAppliedPresetPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotAAppliedPresetPreampDb);
                     _slotBAppliedPresetPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotBAppliedPresetPreampDb);
-                    _slotAHasUnsavedChanges = snapshot.SlotAHasUnsavedChanges;
-                    _slotBHasUnsavedChanges = snapshot.SlotBHasUnsavedChanges;
+                    _slotAHasUnsavedChanges = resolvedSlotAHasUnsaved;
+                    _slotBHasUnsavedChanges = resolvedSlotBHasUnsaved;
 
                     string targetSlot = string.Equals(snapshot.ActiveSlot, "B", StringComparison.OrdinalIgnoreCase) ? "B" : "A";
                     bool slotChanged = !string.Equals(_activeSlot, targetSlot, StringComparison.OrdinalIgnoreCase);
