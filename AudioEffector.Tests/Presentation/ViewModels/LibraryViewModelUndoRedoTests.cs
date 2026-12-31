@@ -93,7 +93,7 @@ public sealed class LibraryViewModelUndoRedoTests
         favRepo.Setup(r => r.ContainsAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
             .Returns<TrackId, CancellationToken>((id, _) => Task.FromResult(favoriteStore.ContainsKey(id)));
         favRepo.Setup(r => r.AddAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
-            .Callback<TrackId, CancellationToken>((id, _) => favoriteStore[id] = new FavoriteTrackEntry(id, string.Empty, DateTime.UtcNow))
+            .Callback<TrackId, CancellationToken>((id, _) => favoriteStore[id] = new FavoriteTrackEntry(id, DateTime.Now))
             .Returns(Task.CompletedTask);
         favRepo.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
             .Callback<TrackId, CancellationToken>((id, _) => favoriteStore.Remove(id))
