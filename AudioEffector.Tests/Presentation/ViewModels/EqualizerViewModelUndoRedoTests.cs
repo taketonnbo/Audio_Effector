@@ -86,15 +86,21 @@ public sealed class EqualizerViewModelUndoRedoTests
     {
         using TestFixture ctx = await CreateSutAsync();
         bool initialEnabled = ctx.Sut.IsEqualizerEnabled;
+        bool initialAutoGain = ctx.Sut.IsAutoGainEnabled;
         bool initialLimiter = ctx.Sut.IsLimiterEnabled;
 
         ctx.Sut.IsEqualizerEnabled = !initialEnabled;
+        ctx.Sut.IsAutoGainEnabled = !initialAutoGain;
         ctx.Sut.IsLimiterEnabled = !initialLimiter;
-        Assert.Equal(2, ctx.UndoRedo.UndoCount);
+        Assert.Equal(3, ctx.UndoRedo.UndoCount);
 
         UndoRedoExecutionResult undoLimiter = await ctx.UndoRedo.UndoAsync();
         Assert.True(undoLimiter.Succeeded);
         Assert.Equal(initialLimiter, ctx.Sut.IsLimiterEnabled);
+
+        UndoRedoExecutionResult undoAutoGain = await ctx.UndoRedo.UndoAsync();
+        Assert.True(undoAutoGain.Succeeded);
+        Assert.Equal(initialAutoGain, ctx.Sut.IsAutoGainEnabled);
 
         UndoRedoExecutionResult undoBypass = await ctx.UndoRedo.UndoAsync();
         Assert.True(undoBypass.Succeeded);
@@ -103,6 +109,10 @@ public sealed class EqualizerViewModelUndoRedoTests
         UndoRedoExecutionResult redoBypass = await ctx.UndoRedo.RedoAsync();
         Assert.True(redoBypass.Succeeded);
         Assert.Equal(!initialEnabled, ctx.Sut.IsEqualizerEnabled);
+
+        UndoRedoExecutionResult redoAutoGain = await ctx.UndoRedo.RedoAsync();
+        Assert.True(redoAutoGain.Succeeded);
+        Assert.Equal(!initialAutoGain, ctx.Sut.IsAutoGainEnabled);
     }
 
     /// <summary>
@@ -126,7 +136,7 @@ public sealed class EqualizerViewModelUndoRedoTests
 
         // Flat リセット
         ctx.Sut.ResetPresetCommand.Execute(null);
-        await Task.Delay(50);
+        await WaitUntilAsync(() => ctx.UndoRedo.UndoCount == 2);
         Assert.Equal(2, ctx.UndoRedo.UndoCount);
 
         // Undo 1: Rock 復帰
@@ -209,6 +219,97 @@ public sealed class EqualizerViewModelUndoRedoTests
     }
 
     /// <summary>
+    /// Auto Gain 有効時にバンドを連続調整してもプリアンプ追従が二重記録されず 1 エントリへ合算され往復することを検証します
+    /// </summary>
+    [Fact]
+    public async Task BandGain_AutoGain有効時の連続調整が1履歴へ合算されること()
+    {
+        using TestFixture ctx = await CreateSutAsync();
+        ctx.Sut.IsAutoGainEnabled = true;
+        ctx.UndoRedo.Clear();
+
+        ctx.Sut.Bands[0].Gain = 2.0f;
+        ctx.Sut.Bands[0].Gain = 6.0f;
+
+        Assert.Equal(1, ctx.UndoRedo.UndoCount);
+        Assert.Equal(-6.0f, ctx.Sut.PreampDb, 2);
+
+        UndoRedoExecutionResult undoResult = await ctx.UndoRedo.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Equal(0.0f, ctx.Sut.Bands[0].Gain, 2);
+        Assert.Equal(0.0f, ctx.Sut.PreampDb, 2);
+    }
+
+    /// <summary>
+    /// 未保存編集状態で同一プリセットを再選択して復帰した操作が Undo / Redo で往復することを検証します
+    /// </summary>
+    [Fact]
+    public async Task SelectPresetCommand_同一プリセット再選択復帰がUndoとRedoで往復すること()
+    {
+        using TestFixture ctx = await CreateSutAsync();
+        var rock = EqualizerPreset.Create10Band("Rock", [4.0f, 3.0f, 1.0f, -1.0f, -2.0f, 0.0f, 2.0f, 3.0f, 3.5f, 3.0f]);
+        ctx.Sut.Presets.Add(rock);
+        ctx.Sut.IsAutoGainEnabled = false;
+        ctx.Sut.SelectedPreset = rock;
+        ctx.Sut.Bands[0].Gain = 8.0f;
+        ctx.UndoRedo.Clear();
+
+        // 同一プリセット再選択で保存値へ復帰
+        ctx.Sut.SelectPresetCommand.Execute(rock);
+        Assert.Equal(1, ctx.UndoRedo.UndoCount);
+
+        UndoRedoExecutionResult undoResult = await ctx.UndoRedo.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Equal(8.0f, ctx.Sut.Bands[0].Gain, 2);
+        Assert.True(ctx.Sut.HasUnsavedChanges);
+    }
+
+    /// <summary>
+    /// LoadPresetsAsync を直接再実行しても Undo 履歴が誤登録されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task LoadPresetsAsync_直接再読込してもUndo履歴が誤登録されないこと()
+    {
+        using TestFixture ctx = await CreateSutAsync();
+        Assert.Equal(0, ctx.UndoRedo.UndoCount);
+
+        await ctx.Sut.LoadPresetsAsync();
+
+        Assert.Equal(0, ctx.UndoRedo.UndoCount);
+    }
+
+    /// <summary>
+    /// スロット B への切替後に Undo を実行しても、削除済みカスタムプリセットが非アクティブスロットに復活しないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task Undo_非アクティブスロットの削除済みカスタムプリセットが復活しないこと()
+    {
+        using TestFixture ctx = await CreateSutAsync();
+        var custom = new EqualizerPreset(
+            "SlotACustom",
+            EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Select((f, i) => new FrequencyBand(f, Gain.FromDecibels(i == 0 ? 5.0f : 0.0f))),
+            isCustom: true,
+            preampDb: -1.0f);
+        ctx.Sut.Presets.Add(custom);
+        ctx.Sut.SelectedPreset = custom;
+
+        await ctx.Sut.SelectSlotAsync("B");
+        ctx.Sut.IsAutoGainEnabled = false;
+        ctx.Sut.Bands[2].Gain = 3.0f;
+
+        // スロット A が参照していたカスタムプリセットを外部削除
+        ctx.Sut.Presets.Remove(custom);
+
+        UndoRedoExecutionResult undoResult = await ctx.UndoRedo.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+
+        // スロット A へ切り替えても削除済みカスタムプリセットが復活せず安全に未選択状態であること
+        await ctx.Sut.SelectSlotAsync("A");
+        Assert.Null(ctx.Sut.SelectedPreset);
+        Assert.True(ctx.Sut.HasUnsavedChanges);
+    }
+
+    /// <summary>
     /// ViewModel 破棄後に Undo を実行した場合はサイレント成功せず失敗結果となることを検証します
     /// </summary>
     [Fact]
@@ -221,6 +322,15 @@ public sealed class EqualizerViewModelUndoRedoTests
         UndoRedoExecutionResult result = await ctx.UndoRedo.UndoAsync();
 
         Assert.False(result.Succeeded);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 1000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!predicate() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5);
+        }
     }
 
     private sealed class TestFixture : IDisposable
