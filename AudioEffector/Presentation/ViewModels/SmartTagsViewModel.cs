@@ -661,12 +661,21 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             }
         }
 
+        string targetTrackTitle = _targetTrack.Title;
         TagInputText = string.Empty;
         RefreshCore();
 
-        if (addedCount > 0)
+        if (addedCount == changedTrackIds.Count && addedCount > 0)
         {
-            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: true, _targetTrack.Title);
+            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: true, targetTrackTitle);
+        }
+        else if (addedCount > 0)
+        {
+            Logger.Warn(
+                "タグ「#{0}」の追加で外部更新による部分反映（予定 {1} 件 / 実際 {2} 件）が発生したため Undo 履歴への記録を見送りました。",
+                parsedTag.Value,
+                changedTrackIds.Count,
+                addedCount);
         }
     }
 
@@ -730,11 +739,20 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             }
         }
 
+        string targetTrackTitle = _targetTrack.Title;
         RefreshCore();
 
-        if (removedCount > 0)
+        if (removedCount == changedTrackIds.Count && removedCount > 0)
         {
-            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: false, _targetTrack.Title);
+            RecordTagEditOperation(changedTrackIds, hydrationTargets, parsedTag.Value, isAdd: false, targetTrackTitle);
+        }
+        else if (removedCount > 0)
+        {
+            Logger.Warn(
+                "タグ「#{0}」の削除で外部更新による部分反映（予定 {1} 件 / 実際 {2} 件）が発生したため Undo 履歴への記録を見送りました。",
+                parsedTag.Value,
+                changedTrackIds.Count,
+                removedCount);
         }
     }
 
@@ -780,10 +798,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         bool add,
         CancellationToken cancellationToken)
     {
-        if (_disposed)
-        {
-            return Task.CompletedTask;
-        }
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
         cancellationToken.ThrowIfCancellationRequested();
 
