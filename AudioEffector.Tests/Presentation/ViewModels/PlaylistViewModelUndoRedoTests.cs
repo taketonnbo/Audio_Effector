@@ -131,6 +131,102 @@ public sealed class PlaylistViewModelUndoRedoTests
         Assert.Equal(0, undoRedo.RedoCount);
     }
 
+    /// <summary>
+    /// 外部更新で UI が古い状態のまま削除・追加しても、最新永続スナップショット復元および末尾 ChangedCount 差分で誤削除しないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task 外部更新によるUIズレ時_削除Undoと追加Undoがディスク正本と整合すること()
+    {
+        // Arrange
+        var (sut, undoRedo, playlistStore, trackStore, _, dialogMock) = CreateSut();
+        dialogMock.Setup(d => d.ShowConfirmation(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DialogIcon>(), It.IsAny<DialogButtons>(), It.IsAny<bool>()))
+            .Returns(true);
+
+        var tExternal = new Track { FilePath = @"C:\Music\ext.mp3", Title = "Ext" };
+        var tNew = new Track { FilePath = @"C:\Music\new2.mp3", Title = "New2" };
+        trackStore.AddRange([tExternal, tNew]);
+
+        var uiPlaylist = new UserPlaylist(PlaylistId.New(), "旧タイトル");
+        var diskPlaylist = new UserPlaylist(uiPlaylist.Id, "外部更新済み", [tExternal.Id]);
+        playlistStore[uiPlaylist.Id] = diskPlaylist;
+        sut.UserPlaylists.Add(uiPlaylist);
+
+        // Act: UI に未反映の tExternal と新規 tNew を追加 → Undo で tNew のみ削除されること
+        sut.AddTracks(uiPlaylist, [tExternal, tNew]);
+        Assert.Equal(new[] { tExternal.Id, tNew.Id }, playlistStore[uiPlaylist.Id].TrackIds);
+        Assert.True((await undoRedo.UndoAsync()).Succeeded);
+        Assert.Equal(new[] { tExternal.Id }, playlistStore[uiPlaylist.Id].TrackIds);
+
+        // Act: UI キャッシュが古いまま削除 → Undo で外部更新済みタイトルと tExternal が復元されること
+        await sut.DeletePlaylistAsync(uiPlaylist);
+        Assert.True((await undoRedo.UndoAsync()).Succeeded);
+        Assert.Equal("外部更新済み", playlistStore[uiPlaylist.Id].Name);
+        Assert.Equal(new[] { tExternal.Id }, playlistStore[uiPlaylist.Id].TrackIds);
+    }
+
+    /// <summary>
+    /// 曲順並び替えの Undo / Redo が往復し、外部変更で対象トラック位置が変わっていた場合は誤移動せず安全に失敗することを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_UndoとRedoが往復し外部変更時は安全に失敗すること()
+    {
+        // Arrange
+        var (sut, undoRedo, playlistStore, trackStore, _, _) = CreateSut();
+        var t1 = new Track { FilePath = @"C:\Music\1.mp3", Title = "1" };
+        var t2 = new Track { FilePath = @"C:\Music\2.mp3", Title = "2" };
+        var t3 = new Track { FilePath = @"C:\Music\3.mp3", Title = "3" };
+        trackStore.AddRange([t1, t2, t3]);
+
+        var playlist = new UserPlaylist(PlaylistId.New(), "並替テスト", [t1.Id, t2.Id, t3.Id]);
+        playlistStore[playlist.Id] = playlist;
+        sut.UserPlaylists.Add(playlist);
+        await sut.SelectPlaylistAsync(playlist);
+
+        // Act: 0 -> 2（t1 を末尾へ）
+        Assert.True(await sut.ReorderTrackAsync(0, 2));
+        Assert.Equal(new[] { t2.Id, t3.Id, t1.Id }, playlistStore[playlist.Id].TrackIds);
+
+        Assert.True((await undoRedo.UndoAsync()).Succeeded);
+        Assert.Equal(new[] { t1.Id, t2.Id, t3.Id }, playlistStore[playlist.Id].TrackIds);
+
+        Assert.True((await undoRedo.RedoAsync()).Succeeded);
+        Assert.Equal(new[] { t2.Id, t3.Id, t1.Id }, playlistStore[playlist.Id].TrackIds);
+
+        // 外部で先頭へ曲挿入 → Undo で別トラックを誤移動させない
+        var tExt = new Track { FilePath = @"C:\Music\ext3.mp3", Title = "Ext3" };
+        playlistStore[playlist.Id].ReplaceTracks([tExt.Id, t2.Id, t3.Id, t1.Id]);
+        UndoRedoExecutionResult failed = await undoRedo.UndoAsync();
+        Assert.False(failed.Succeeded);
+        Assert.Equal(new[] { tExt.Id, t2.Id, t3.Id, t1.Id }, playlistStore[playlist.Id].TrackIds);
+    }
+
+    /// <summary>
+    /// 無変化操作（同名リネーム・全曲重複追加・削除結果 null）が Undo 履歴へ記録されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task 無変化操作はUndo履歴に記録されないこと()
+    {
+        // Arrange
+        var (sut, undoRedo, playlistStore, trackStore, _, dialogMock) = CreateSut();
+        dialogMock.Setup(d => d.ShowConfirmation(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DialogIcon>(), It.IsAny<DialogButtons>(), It.IsAny<bool>()))
+            .Returns(true);
+
+        var t1 = new Track { FilePath = @"C:\Music\dup.mp3", Title = "Dup" };
+        trackStore.Add(t1);
+        var playlist = new UserPlaylist(PlaylistId.New(), "そのまま", [t1.Id]);
+        playlistStore[playlist.Id] = playlist;
+        sut.UserPlaylists.Add(playlist);
+
+        // Act
+        sut.RenamePlaylistCore(playlist, "そのまま");
+        sut.AddTracks(playlist, [t1]);
+        playlistStore.Remove(playlist.Id);
+        await sut.DeletePlaylistAsync(playlist);
+
+        // Assert
+        Assert.Equal(0, undoRedo.UndoCount);
+    }
+
     private static (
         PlaylistViewModel Sut,
         UndoRedoService UndoRedo,

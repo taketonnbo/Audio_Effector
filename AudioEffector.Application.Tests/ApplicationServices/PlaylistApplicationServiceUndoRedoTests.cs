@@ -15,7 +15,7 @@ using Xunit;
 namespace AudioEffector.Application.Tests.ApplicationServices;
 
 /// <summary>
-/// <see cref="PlaylistApplicationService"/> の Undo / Redo 用内部復元ヘルパー（同一 ID 復元・オフライン曲位置維持・重複除外）を検証する単体テストクラス
+/// <see cref="PlaylistApplicationService"/> の Undo / Redo 用復元メソッド（同一 ID 復元・オフライン曲位置維持・重複除外）を検証する単体テストクラス
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class PlaylistApplicationServiceUndoRedoTests
