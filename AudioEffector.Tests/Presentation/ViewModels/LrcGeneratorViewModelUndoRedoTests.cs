@@ -183,6 +183,109 @@ public sealed class LrcGeneratorViewModelUndoRedoTests : IDisposable
         Assert.Equal("Song2", sut.PreviewLines[0].Text);
     }
 
+    /// <summary>
+    /// 編集後に上書き保存すると UTF-8（BOM なし）で保存され、保存前状態へ Undo すると HasUnsavedEdits が true に戻ることを検証します
+    /// </summary>
+    [Fact]
+    public async Task SaveAndUndo_UTF8BOMなし保存とUndo後の未保存状態復帰が正しいこと()
+    {
+        var (sut, lrcPath, track) = CreateSutWithExistingLrc(
+            "[re:Audio Effector (TextAlignment)]\n[00:10.00]Before save\n");
+        using var _ = sut;
+        await sut.SetTargetTrackAsync(track);
+
+        LrcPreviewLineViewModel line = sut.PreviewLines[0];
+        line.BeginEdit();
+        line.EditingLyricText = "After save";
+        Assert.True(line.CommitEdit());
+        Assert.True(sut.HasUnsavedEdits);
+
+        await sut.ExecuteSaveAsync(overwrite: true);
+        Assert.False(sut.HasUnsavedEdits);
+
+        byte[] savedBytes = await File.ReadAllBytesAsync(lrcPath);
+        Assert.False(savedBytes.Length >= 3 && savedBytes[0] == 0xEF && savedBytes[1] == 0xBB && savedBytes[2] == 0xBF);
+
+        UndoRedoExecutionResult undoResult = await sut.LocalUndoRedoService.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Equal("Before save", line.Text);
+        Assert.True(sut.HasUnsavedEdits);
+    }
+
+    /// <summary>
+    /// 全体オフセット調整が +0.5s → -0.5s で相殺された場合、未保存フラグが解除され表示名が「リセット」と誤認されないことを検証します
+    /// </summary>
+    [Fact]
+    public async Task Offset_連続調整が相殺された場合は未保存解除されリセット誤表示されないこと()
+    {
+        var (sut, _, track) = CreateSutWithExistingLrc("[00:10.00]Line A\n");
+        using var _ = sut;
+        await sut.SetTargetTrackAsync(track);
+
+        sut.AdjustOffsetCommand.Execute("0.5");
+        sut.AdjustOffsetCommand.Execute("-0.5");
+
+        Assert.Equal(0.0, sut.TotalOffsetSeconds, 2);
+        Assert.False(sut.HasUnsavedEdits);
+        Assert.DoesNotContain("リセット", sut.LocalUndoRedoService.NextUndoDescription ?? string.Empty);
+
+        // Undo しても 0.0s・未保存解除のまま破綻しない
+        UndoRedoExecutionResult undoResult = await sut.LocalUndoRedoService.UndoAsync();
+        Assert.True(undoResult.Succeeded);
+        Assert.Equal(0.0, sut.TotalOffsetSeconds, 2);
+        Assert.False(sut.HasUnsavedEdits);
+    }
+
+    /// <summary>
+    /// 個別行編集と全体オフセット調整を複合させた際、Undo 復元時に現在の全体オフセット基準でズレなく復元されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task LineEditAndOffset_複合操作のUndoでオフセットがズレないこと()
+    {
+        var (sut, _, track) = CreateSutWithExistingLrc("[00:10.00]Original\n");
+        using var _ = sut;
+        await sut.SetTargetTrackAsync(track);
+
+        LrcPreviewLineViewModel line = sut.PreviewLines[0];
+        line.BeginEdit();
+        line.EditingTimestampText = "00:12.00";
+        line.EditingLyricText = "Changed";
+        Assert.True(line.CommitEdit());
+
+        sut.AdjustOffsetCommand.Execute("1.0");
+        Assert.Equal(TimeSpan.FromSeconds(13), line.Timestamp);
+
+        UndoRedoExecutionResult undoOffset = await sut.LocalUndoRedoService.UndoAsync();
+        Assert.True(undoOffset.Succeeded);
+        Assert.Equal(TimeSpan.FromSeconds(12), line.Timestamp);
+
+        UndoRedoExecutionResult undoLine = await sut.LocalUndoRedoService.UndoAsync();
+        Assert.True(undoLine.Succeeded);
+        Assert.Equal(TimeSpan.FromSeconds(10), line.Timestamp);
+        Assert.Equal("Original", line.Text);
+        Assert.False(sut.HasUnsavedEdits);
+    }
+
+    /// <summary>
+    /// ViewModel 破棄時はローカル履歴も安全にクリアされることを検証します
+    /// </summary>
+    [Fact]
+    public async Task Dispose_破棄時にローカルUndo履歴がクリアされること()
+    {
+        var (sut, _, track) = CreateSutWithExistingLrc("[00:10.00]Dispose test\n");
+        await sut.SetTargetTrackAsync(track);
+        LrcPreviewLineViewModel line = sut.PreviewLines[0];
+        line.BeginEdit();
+        line.EditingLyricText = "Edited";
+        Assert.True(line.CommitEdit());
+        Assert.Equal(1, sut.LocalUndoRedoService.UndoCount);
+
+        sut.Dispose();
+
+        Assert.Equal(0, sut.LocalUndoRedoService.UndoCount);
+        Assert.False(sut.LocalUndoRedoService.CanUndo);
+    }
+
     private (LrcGeneratorViewModel Sut, string LrcPath, Track Track) CreateSutWithExistingLrc(string lrcContent)
     {
         string audioPath = Path.Combine(_tempDir, $"song_{Guid.NewGuid():N}.mp3");
