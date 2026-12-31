@@ -824,12 +824,12 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// 削除取り消し（Undo）用にプレイリストを同一 ID・元属性・元トラック順で復元します（Gate 9 対象外の内部ヘルパー）。
+    /// 削除取り消し（Undo）用にプレイリストを同一 ID・元属性・元トラック順で復元します。
     /// </summary>
     /// <param name="snapshot">復元対象のプレイリストスナップショット。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>復元後のプレイリスト。</returns>
-    internal async Task<UserPlaylist> RestorePlaylistSnapshotAsync(
+    public async Task<UserPlaylist> RestorePlaylistSnapshotAsync(
         UserPlaylist snapshot,
         CancellationToken cancellationToken = default)
     {
@@ -848,13 +848,13 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// プレイリストの収録トラック ID 一覧へ指定のトラック ID を指定位置（範囲クランプ・重複除外）で再挿入します（Undo / Redo 用内部ヘルパー）。
+    /// プレイリストの収録トラック ID 一覧へ指定のトラック ID を指定位置（範囲クランプ・重複除外）で再挿入します。
     /// </summary>
     /// <param name="playlistId">対象プレイリスト ID。</param>
     /// <param name="entries">再挿入する (元インデックス, トラック ID) の一覧。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>更新後のプレイリスト（対象が存在しない場合は <see langword="null"/>）。</returns>
-    internal async Task<UserPlaylist?> RestoreTrackEntriesAsync(
+    public async Task<UserPlaylist?> RestoreTrackEntriesAsync(
         PlaylistId playlistId,
         IReadOnlyList<(int Index, TrackId TrackId)> entries,
         CancellationToken cancellationToken = default)
