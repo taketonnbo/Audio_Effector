@@ -1173,7 +1173,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             IReadOnlyList<TrackId> currentIds = playlist.TrackIds;
             TrackId movedTrackId = targetIdIndex >= 0 && targetIdIndex < currentIds.Count
                 ? currentIds[targetIdIndex]
-                : TrackId.Empty;
+                : default;
             _undoRedoService?.Record(new DelegateUndoableOperation(
                 $"「{playlistName}」の曲順変更",
                 ct => ReorderWithExpectedTrackCheckAsync(targetPlaylistId, targetIdIndex, sourceIdIndex, movedTrackId, ct),
