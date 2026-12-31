@@ -94,7 +94,7 @@ public sealed class PlaylistViewModelUndoRedoTests
         sut.UserPlaylists.Add(playlist);
 
         // Act: 既存曲と新規曲を同時追加（tExisting は重複スキップ）
-        sut.AddTracksToPlaylist(playlist, [tExisting, tNew]);
+        sut.AddTracks(playlist, [tExisting, tNew]);
         Assert.Equal(new[] { tExisting.Id, tNew.Id }, playlistStore[playlist.Id].TrackIds);
 
         // Act: Undo → tNew のみ消え tExisting は残る

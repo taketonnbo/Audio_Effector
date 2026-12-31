@@ -1966,7 +1966,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
     }
 
-    private int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
+    internal int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
     {
         var requestedList = requestedTracks.Where(t => t != null).ToList();
         if (requestedList.Count == 0)
