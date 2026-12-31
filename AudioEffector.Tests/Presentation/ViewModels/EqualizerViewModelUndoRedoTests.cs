@@ -29,7 +29,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task BandGain_連続調整が1履歴へ合算されUndoとRedoが往復すること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         ctx.Sut.IsAutoGainEnabled = false;
         ctx.UndoRedo.Clear();
 
@@ -56,7 +56,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task PreampDb_連続調整が1履歴へ合算され異常値正規化されること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         ctx.Sut.IsAutoGainEnabled = false;
         ctx.UndoRedo.Clear();
 
@@ -84,7 +84,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task ToggleFlags_バイパスとAutoGainとリミッターのUndoとRedoが往復すること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         bool initialEnabled = ctx.Sut.IsEqualizerEnabled;
         bool initialLimiter = ctx.Sut.IsLimiterEnabled;
 
@@ -111,7 +111,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task PresetAndReset_プリセット切替とフラットリセットのUndoとRedoが往復すること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         var flat = EqualizerPreset.CreateFlat();
         var rock = EqualizerPreset.Create10Band("Rock", [4.0f, 3.0f, 1.0f, -1.0f, -2.0f, 0.0f, 2.0f, 3.0f, 3.5f, 3.0f]);
         ctx.Sut.Presets.Add(flat);
@@ -148,7 +148,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task AutoSwitchEvent_外部イベントによるプリセット適用はUndo履歴に登録されないこと()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         var jazz = EqualizerPreset.Create10Band("Jazz", [2.0f, 1.0f, 0.0f, 1.0f, 2.0f, 1.0f, 0.0f, 1.0f, 2.0f, 1.5f]);
         ctx.Sut.Presets.Add(jazz);
         Assert.Equal(0, ctx.UndoRedo.UndoCount);
@@ -165,7 +165,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task Undo_削除済みカスタムプリセット参照時はゲインを維持し安全フォールバックすること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         var flat = EqualizerPreset.CreateFlat();
         var custom = new EqualizerPreset(
             "TempCustom",
@@ -194,7 +194,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task SlotAB_スロットB編集のUndo時にスロットAが破壊されず整合復元されること()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         ctx.Sut.IsAutoGainEnabled = false;
         ctx.Sut.Bands[0].Gain = 3.0f;
         await ctx.Sut.SelectSlotAsync("B");
@@ -214,7 +214,7 @@ public sealed class EqualizerViewModelUndoRedoTests
     [Fact]
     public async Task Undo_ViewModel破棄後は失敗結果を返すこと()
     {
-        using TestFixture ctx = CreateSut();
+        using TestFixture ctx = await CreateSutAsync();
         ctx.Sut.IsLimiterEnabled = !ctx.Sut.IsLimiterEnabled;
         ctx.Sut.Dispose();
 
@@ -234,7 +234,7 @@ public sealed class EqualizerViewModelUndoRedoTests
         }
     }
 
-    private static TestFixture CreateSut()
+    private static async Task<TestFixture> CreateSutAsync()
     {
         var eventBus = new InMemoryEventBus();
         AppSettings persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
@@ -280,6 +280,7 @@ public sealed class EqualizerViewModelUndoRedoTests
             legacyAudioServiceMock.Object,
             uiSettingsService: new InMemoryUiSettingsService(),
             undoRedoService: undoRedo);
+        await sut.InitializationTask;
 
         return new TestFixture { Sut = sut, UndoRedo = undoRedo };
     }
