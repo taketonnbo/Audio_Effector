@@ -186,7 +186,7 @@ public partial class EqualizerView : UserControl
 
         double preampFixedHeight = GetVerticalSpacing(PreampPanelBorder.Padding)
             + GetVerticalSpacing(PreampPanelBorder.BorderThickness)
-            + GetOuterHeight(PreampTitleText)
+            + GetOuterHeight(PreampTitleRow)
             + GetOuterHeight(PreampDbValueText)
             + PreampSliderRowGrid.Margin.Top + PreampSliderRowGrid.Margin.Bottom
             + GetOuterHeight(AutoGainCheckBox)

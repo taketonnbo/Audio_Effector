@@ -67,7 +67,7 @@
                                      IconSize="14"
                                      PopupPlacement="Left"
                                      Title="AutoEQ 形式と取り込み手順"
-                                     Description="・対応形式: Equalizer APO の ParametricEQ（Preamp / Filter 行）および GraphicEQ テキスト。&#10;・手順: テキストを貼り付けるか「.txt ファイル読込」で読み込み、下部の 10 バンド変換プレビューを確認してから保存してください。"
+                                     Description="・対応形式: Equalizer APO の ParametricEQ（Preamp / Filter 行）および GraphicEQ テキスト。&#10;・手順: テキストを貼り付けるか「.txt ファイル読込」で読み込み、下部の 10 バンド変換プレビューを確認してから「取り込んで適用」を押してください。"
                                      Note="解析エラーがある場合は赤いバナーに原因が表示されます。元のテキストファイルは変更されません。"
                                      ToolTip="AutoEQ 取込手順の説明を表示"
                                      AutomationProperties.Name="AutoEQ 取込手順の説明を表示"/>

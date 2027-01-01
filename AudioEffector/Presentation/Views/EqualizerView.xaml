@@ -161,8 +161,7 @@
                                              Margin="4,0,0,0"
                                              Width="18"
                                              Height="18"
-                                             BorderThickness="0"
-                                             IconSize="13"
+                                             IconSize="12"
                                              PopupPlacement="Bottom"
                                              Title="バイパス切替と A/B 比較"
                                              Description="・バイパス: EQ 処理を一時的に無効にし、原音と聴き比べられます。&#10;・A/B 比較: 2 つのスロットに別設定を保持し、ワンクリックで切り替えられます。&#10;・A→B / B→A: 現在のスロット設定をもう一方へ複製して微調整を比較できます。"
@@ -205,9 +204,8 @@
                             AutomationProperties.Name="自動切替ルール設定"/>
                     <controls:HelpInfoButton x:Name="AutoSwitchHelpButton"
                                              Margin="2,0,0,0"
-                                             Width="16"
-                                             Height="16"
-                                             BorderThickness="0"
+                                             Width="18"
+                                             Height="18"
                                              IconSize="12"
                                              PopupPlacement="Bottom"
                                              Title="スマート自動切替"
@@ -269,7 +267,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel x:Name="PreampTitleRow" Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock x:Name="PreampTitleText"
                                    Text="PREAMP"
                                    VerticalAlignment="Center"
@@ -278,10 +276,9 @@
                                    FontWeight="SemiBold"/>
                         <controls:HelpInfoButton x:Name="PreampHelpButton"
                                                  Margin="2,0,0,0"
-                                                 Width="14"
-                                                 Height="14"
-                                                 BorderThickness="0"
-                                                 IconSize="11"
+                                                 Width="18"
+                                                 Height="18"
+                                                 IconSize="12"
                                                  VerticalAlignment="Center"
                                                  PopupPlacement="Right"
                                                  Title="プリアンプと音割れ防止"
@@ -438,8 +435,8 @@
                                                  IconSize="14"
                                                  PopupPlacement="Bottom"
                                                  Title="10 バンド EQ とカーブ表示"
-                                                 Description="・スライダー: 31Hz〜16kHz の 10 帯域を縦フェーダーで調整します。&#10;・カーブ: 周波数特性の曲線上で各ポイントをドラッグ操作できます。&#10;・スペクトラム重ね合わせ: 再生中の音域分布を背景に重ねて視覚的に調整できます。"
-                                                 Note="全帯域およびプリアンプが 0 dB（フラット）のときは無加工で出力されます。"
+                                                 Description="・スライダー: 31.25Hz〜16kHz の 10 帯域を縦フェーダーで調整します。&#10;・カーブ: 周波数特性の曲線上で各ポイントをドラッグ操作できます。&#10;・スペクトラム重ね合わせ: 再生中の音域分布を背景に重ねて視覚的に調整できます。"
+                                                 Note="全帯域・プリアンプが 0 dB（フラット）かつ Limiter が OFF のとき（またはバイパス時）は無加工で出力されます。"
                                                  ToolTip="10 バンド EQ とカーブ表示の説明を表示"
                                                  AutomationProperties.Name="10 バンド EQ とカーブ表示の説明を表示"/>
                     </StackPanel>
