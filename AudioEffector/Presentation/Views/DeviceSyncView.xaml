@@ -24,7 +24,7 @@
                 <RowDefinition Height="*"/> <!-- Folder List -->
             </Grid.RowDefinitions>
             
-            <StackPanel Grid.Row="0" Margin="0,0,0,10" IsEnabled="{Binding IsTransferring, Converter={StaticResource InvertBool}}">
+            <StackPanel Grid.Row="0" Margin="0,0,0,10">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
                     <TextBlock Text="CONNECTED DEVICE:" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" VerticalAlignment="Center"/>
                     <controls:HelpInfoButton x:Name="DeviceExplorerHelpButton"
@@ -39,7 +39,7 @@
                                              ToolTip="機器検出とフォルダ操作の説明を表示"
                                              AutomationProperties.Name="機器検出とフォルダ操作の説明を表示"/>
                 </StackPanel>
-                <Grid>
+                <Grid IsEnabled="{Binding IsTransferring, Converter={StaticResource InvertBool}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -388,11 +388,12 @@
 
             <Grid Margin="0,0,0,6">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="24"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="24"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="TransferDisabledHintTextBlock"
-                           Grid.Column="0"
+                           Grid.Column="1"
                            Text="{Binding TransferDisabledHint}"
                            Visibility="{Binding HasTransferDisabledHint, Converter={StaticResource BoolToVis}}"
                            Foreground="{DynamicResource MutedTextForegroundBrush}"
@@ -402,8 +403,8 @@
                            TextWrapping="Wrap"
                            VerticalAlignment="Center"/>
                 <controls:HelpInfoButton x:Name="DeviceTransferHelpButton"
-                                         Grid.Column="1"
-                                         Margin="6,0,0,0"
+                                         Grid.Column="2"
+                                         HorizontalAlignment="Right"
                                          Width="18"
                                          Height="18"
                                          IconSize="12"
