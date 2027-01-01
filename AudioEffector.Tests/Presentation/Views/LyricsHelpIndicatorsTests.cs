@@ -47,6 +47,36 @@ public class LyricsHelpIndicatorsTests
         Assert.Equal(expectedPlacement, sut.Attribute("PopupPlacement")?.Value);
     }
 
+    /// <summary>
+    /// モデル容量目安・オフセット方向・メタデータ保持・元音声非改変の重要制約語句がヘルプ文言に含まれていることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("LrcGeneratorView.xaml", "LrcGeneratorHelpButton", "元音声ファイル")]
+    [InlineData("LrcGeneratorView.xaml", "LrcModelHelpButton", "約 75MB")]
+    [InlineData("LrcGeneratorView.xaml", "LrcModelHelpButton", "約 142MB")]
+    [InlineData("LrcGeneratorView.xaml", "LrcModelHelpButton", "約 465MB")]
+    [InlineData("LrcGeneratorView.xaml", "LrcModelHelpButton", "モデル指定")]
+    [InlineData("LrcGeneratorView.xaml", "LrcOffsetHelpButton", "＋で表示を遅らせ")]
+    [InlineData("LrcGeneratorView.xaml", "LrcOffsetHelpButton", "[re:]")]
+    public void Views_ヘルプ重要制約語句_期待する案内文言が含まれていること(
+        string viewFileName,
+        string expectedName,
+        string expectedKeyword)
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", viewFileName);
+        var doc = XDocument.Load(xamlPath);
+        var sut = doc.Descendants(ControlsNs + "HelpInfoButton")
+            .Single(e => e.Attribute(XamlNs + "Name")?.Value == expectedName);
+
+        // Act
+        string combined = $"{sut.Attribute("Description")?.Value}\n{sut.Attribute("Note")?.Value}";
+
+        // Assert
+        Assert.Contains(expectedKeyword, combined, StringComparison.Ordinal);
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
