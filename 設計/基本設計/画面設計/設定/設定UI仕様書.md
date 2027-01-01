@@ -80,4 +80,4 @@
   - グローバルショートカット設定（`EnableGlobalShortcuts`）の切替および有効状態でのショートカット変更時は `UiSettings` へ即時保存し、`IGlobalHotkeyManager` へ即時反映する（単一キー除外や他アプリ競合がある場合は `GlobalShortcutWarningTextBlock` および有効化時の警告トーストで案内）。`ShortcutInputBox` 入力フォーカス中は自アプリ登録キーとの誤競合を防ぐため一時サスペンドし、フォーカス喪失時に再開する。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。
   - なお、設定画面から参照・連携する関連モーダル（`EqualizerAutoSwitchSettingsDialog`）には優先順位・競合時挙動を確認できるモードレスヘルプボタン（`AutoSwitchPriorityHelpButton`）を備える。
-  - 設定ダイアログ本体にも、概念・影響範囲の説明が必要な主要 6 項目（`McpLaunchModeHelpButton` / `AppearanceBackgroundHelpButton` / `AudioDeviceHelpButton` / `ShuffleAffinityHelpButton` / `GlobalShortcutsHelpButton` / `DataDirectoryHelpButton`）へ `HelpInfoButton`（`IconHelp`）を厳選配置する。カテゴリ切替や非表示化時はポップアップが自動クローズされる。
+  - 設定ダイアログ本体にも、概念・影響範囲の説明が必要な主要 6 項目（`McpLaunchModeHelpButton` / `AppearanceBackgroundHelpButton` / `AudioDeviceHelpButton` / `ShuffleAffinityHelpButton` / `GlobalShortcutsHelpButton` / `DataDirectoryHelpButton`）へ `HelpInfoButton`（`IconHelp`）を厳選配置する。カテゴリ切替・`SettingsContentScrollViewer` スクロール・非表示化時は開いているポップアップを自動クローズする。
