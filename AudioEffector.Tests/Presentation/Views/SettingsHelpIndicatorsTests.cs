@@ -54,10 +54,15 @@ public class SettingsHelpIndicatorsTests
     /// 設定・MCP 連携の重要制約語句がヘルプ文言に含まれていることを検証します。
     /// </summary>
     [Theory]
-    [InlineData("SettingsDialog.xaml", "McpLaunchModeHelpButton", "Named Pipe IPC")]
+    [InlineData("SettingsDialog.xaml", "McpLaunchModeHelpButton", "直接読み書き")]
+    [InlineData("SettingsDialog.xaml", "McpLaunchModeHelpButton", "通常画面で起動")]
     [InlineData("SettingsDialog.xaml", "AudioDeviceHelpButton", "フォールバック")]
+    [InlineData("SettingsDialog.xaml", "AudioDeviceHelpButton", "200ms 以上")]
+    [InlineData("SettingsDialog.xaml", "GlobalShortcutsHelpButton", "Shift")]
     [InlineData("SettingsDialog.xaml", "DataDirectoryHelpButton", "音楽ファイル本体")]
+    [InlineData("SettingsDialog.xaml", "DataDirectoryHelpButton", "再起動なし")]
     [InlineData("McpServerStatusDialog.xaml", "McpServerStatusHelpButton", "直接ストア連携")]
+    [InlineData("McpServerStatusDialog.xaml", "McpServerStatusHelpButton", "直接読み書き")]
     public void Views_ヘルプ重要制約語句_期待する案内文言が含まれていること(
         string viewFileName,
         string expectedName,
