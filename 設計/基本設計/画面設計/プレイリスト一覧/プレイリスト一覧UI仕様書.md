@@ -60,6 +60,7 @@
 - **空状態・フッター**:
   - `IsPlaylistListEmpty == true` 時は `PlaylistListEmptyTitle` / `PlaylistListEmptySubtitle` を中央表示する。
   - 最下部フッターに上部 `1px` 境界線（`BorderBrush`）と総数サマリー（`PlaylistCountSummaryText`）を表示する。
+- **ヘルプボタン配置方針**: 左ペイン一覧（狭幅・操作密度高）には `HelpInfoButton` を配置せず、短い操作説明は `ToolTip` に委ねる。永続識別子・重複スキップ・オフライン保持・ドラッグ＆ドロップ並べ替え等の詳細ヘルプは右ペイン見出しの `PlaylistTracksHelpButton`（詳細は「プレイリスト内楽曲 UI仕様書」を参照）へ集約する。
 
 ## 6. インタラクション
 

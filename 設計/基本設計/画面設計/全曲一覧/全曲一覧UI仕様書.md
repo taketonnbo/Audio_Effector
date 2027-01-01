@@ -43,7 +43,7 @@
   - `TextForegroundBrush`（曲名）、`SecondaryTextForegroundBrush`（アーティスト名・サマリー）、`MutedTextForegroundBrush`（連番・アルバム名・時間・ジャンル・プレースホルダー・未登録 `☆`）
   - `ControlBackgroundBrush`（サムネイル枠背景）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`SortableColumnHeaderButtonStyle`、`FormatBadgeBorderStyle`、`StandardListBoxItemStyle`。
+  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`HelpInfoButtonStyle`（`HelpInfoButton` / `IconHelp`）、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`SortableColumnHeaderButtonStyle`、`FormatBadgeBorderStyle`、`StandardListBoxItemStyle`。
 
 ## 5. 構成要素と状態表現
 
@@ -51,7 +51,7 @@
   - 「▶ すべて再生」（`PrimaryButtonStyle`, `PlayAllCommand`）および「シャッフル」（`SecondaryButtonStyle`, `ShufflePlayCommand`）。
   - 検索ボックス（`SearchKeyword` へ即時バインド、空文字時はプレースホルダーを表示しクリア `✕` ボタンを非表示）。
   - ソート基準 `ComboBox`（タイトル／アーティスト／アルバム／時間／形式／ジャンル）および昇降順切替ボタン（`▲` / `▼`）。
-  - 件数・総時間サマリー（`SummaryText`）。合計再生時間の表記は `TrackDisplayFormatter.FormatTotalDuration` に従い、0 秒以下は `0 分`、0 秒超〜1 分未満は `1分未満`、1 分以上〜1 時間未満は `{0} 分`（四捨五入整数分）、1 時間以上は `{0:F1} 時間` で表示する。
+  - 件数・総時間サマリー（`SummaryText`）および右隣のヘルプボタン `AllSongsHelpButton`（`HelpInfoButton`、`18×18px` / `IconSize="12"`、`PopupPlacement="Left"`、横断検索・6 項目ソート・オフライン楽曲非表示・削除時もディスク実ファイル非削除を案内。`ToolbarSummaryPanel` として狭幅 2 段切替に追従し、仮想化楽曲行テンプレート内には配置しない）。合計再生時間の表記は `TrackDisplayFormatter.FormatTotalDuration` に従い、0 秒以下は `0 分`、0 秒超〜1 分未満は `1分未満`、1 分以上〜1 時間未満は `{0} 分`（四捨五入整数分）、1 時間以上は `{0:F1} 時間` で表示する。
 - **固定カラムヘッダー**:
   - `#`・`★` は非ソート見出し（`ColumnHeaderTextStyle`）。
   - `タイトル`・`アーティスト`・`アルバム`・`時間`・`形式`・`ジャンル` の 6 列はクリック可能な `SortableColumnHeaderButtonStyle` ボタンとし、選択中の列見出しと昇降順矢印（`▲` / `▼`）を `NeonCyanBrush` で強調する。

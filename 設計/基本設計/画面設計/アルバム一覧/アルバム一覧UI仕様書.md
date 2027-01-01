@@ -70,14 +70,15 @@
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（リスト展開行 `ListTrackRowBorderStyle` のホバー重ね掛け、および `SecondaryButtonStyle` / `IconButtonStyle` の `StateOverlay`）
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush`（アルバム名・アーティスト名・サマリー・補足情報）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
-- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconLibraryMusic`（空状態パネル）、`IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）を参照する。
+  - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`、`IconButtonStyle`、`HelpInfoButtonStyle`（`HelpInfoButton` / `IconHelp`）、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
+- **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconLibraryMusic`（空状態パネル）、`IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）、`IconHelp`（ツールバーヘルプボタン）を参照する。
 
 ## 5. 構成要素と状態表現
 
 - **ツールバー**:
   - ソート基準 7 項目（アーティスト／アルバム名／リリース年／収録数／収録時間／ハイレゾ・ロスレス／データサイズ）＋昇降順トグルボタン＋グリッド／リスト切替ボタン。
-  - 検索ボックス（クリア `✕` ボタン付き）、作品数サマリー（通常時 `全 N 作品`、検索時 `M / N 作品`）。
+  - 検索ボックス（クリア `✕` ボタン付き）、作品数サマリー（通常時 `全 N 作品`、検索時 `M / N 作品`）およびヘルプボタン `LibraryHelpButton`（`HelpInfoButton`、`18×18px` / `IconSize="12"`、`PopupPlacement="Left"`）。ツールバーの 3 列構造を維持し、`Grid.Column="2"` 内で横並び配置する（仮想化カード／行テンプレート内には配置しない）。
+  - `LibraryHelpButton` では 7 項目ソート・`Various Artists` 自動統合・通常一覧／検索でのオフライン楽曲非表示・削除時もディスク上の音声ファイルが保持される旨をモードレスポップアップで案内する。
 - **グリッド表示カード**:
   - アルバムアート、タイトル・アーティスト（`MarqueeTextBlock`）。ホバー時はアート上へ暗幕＋中央再生ボタン、左下収録曲トグルボタン（`20×20px` 円形）、右下アルバム情報ボタン（`…`、`20×20px` 円形、通常時 `Opacity="0"` → アートホバー時 `Opacity="1"`）を表示する。なお、仮想化コンテナのリサイクル時に親 `LibraryViewModel` への寸法・コマンド参照が切断されないよう、テンプレート内の親参照は `<UserControl.Resources>` 定義の `BindingProxy`（`LibraryViewModelProxy`）経由でバインドする。
   - **収録曲ソケットトレイ（`SocketTray`）**: カード配置を押し広げない `Canvas` オーバーレイ（高さ `140px`、背景 `OverlayTraySurfaceBrush`、曲数ヘッダー＋5 曲表示・幅 `3px` スリムスクロールバー）。単一排他展開とし、各行は 2 桁連番（`AlwaysNeonCyanBrush`）＋曲名（`MarqueeTextBlock` / `OverlayForegroundBrush`）の 2 列（機器転送選択モード時もチェックボックスは表示しない）。`AlbumGridListBox` 可視領域下端との相対座標を判定し、下方向に必要高さ（`140px`＋安全余白 `8px`）を確保できない場合は上方向へ自動反転する（`AlbumItemViewModel.IsTrayFlippedUp`）。下向き展開時はカードの文字領域下端（`AlbumCardHeight`）起点・スライド `-30 -> 0`、上向き展開時はカード上端（`-140px`）起点・スライド `+30 -> 0` とし、タイトル・アーティスト名との重なりを回避しつつ `ListBoxItem` の `Panel.ZIndex="100"` により最前面に描画する。展開トグルボタン（`AlbumTracksToggleButton`）のシェブロン向きも反転有無に連動し、下向き展開時は `180°`（上向き）、上向き展開時は `0°`（下向き）とする。

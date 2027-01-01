@@ -77,10 +77,11 @@
   - `NeonCyanBrush`（スキャン中ラベル・進捗バー前景・現在選択中フォルダ行の左端 `4px` 縦バーおよびクイックアクセス行枠線強調）
   - `ControlBackgroundHighlightBrush`（進捗バートラック背景）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`SurfaceCardBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`。
+  - `SurfacePanelBorderStyle`、`SurfaceCardBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`、`HelpInfoButtonStyle`（`HelpInfoButton` / `IconHelp`）。
 
 ## 5. 構成要素と状態表現
 
+- **画面ヘッダーヘルプボタン（`FolderSyncHelpButton`）**: タイトル「フォルダ管理・ライブラリ同期」の右隣に `HelpInfoButton`（`18×18px` / `IconSize="12"`、`PopupPlacement="Bottom"`）を配置し、対応 14 形式の再帰スキャン・2 フェーズキャッシュ同期・クイックアクセス／スキャン履歴（最大 10 件）・5 段階照合・0 バイト空ファイルスキップ・オフライン保持と実ファイル非改変・再解析設定条件を案内する（各カード行テンプレート内には配置しない）。
 - **現在の指定済みフォルダカード**: `DisplayFolderPath`（省略表示＋フルパス `ToolTip`）、「`SELECT FOLDER`」（`AccentOutlineButtonStyle`, `OpenFolderCommand`）、「クイックアクセスに登録」（`SecondaryButtonStyle`, `PinCurrentFolderToQuickAccessCommand`）。
 - **ライブラリスキャン操作カード**: 「フォルダを指定してスキャン」（`SecondaryButtonStyle`, `ScanNewFolderCommand`）、「指定済みのフォルダをスキャン」（`PrimaryButtonStyle`, `RescanCurrentFolderCommand`）。
 - **スキャン進捗インジケーター（`ScanProgressPanel`）**: `IsScanning == true` 時のみ表示（フォルダタブ表示中は `MainWindow` 側の全画面 `LOADING...` オーバーレイを抑止）。`ProgressBar`（高さ `6px`、`IsIndeterminateProgress` 連動）とパーセント表示（`ScanProgressPercent`）。

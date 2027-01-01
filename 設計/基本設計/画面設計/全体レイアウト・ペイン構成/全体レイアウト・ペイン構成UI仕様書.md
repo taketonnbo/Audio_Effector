@@ -120,6 +120,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **下部ステータスバー（`StatusBarView`）**: 左に再生状態・ライブラリ規模サマリ・EQ 状態＆プリセット名（バイパス時は `EQ: OFF`、保存済みプリセット〔組み込み・カスタム問わず〕選択かつ未保存変更なし時は `EQ: <プリセット名>`、未選択または未保存編集時は `EQ: Custom`、ツールチップにも同名称を反映）、右に音源フォーマット＆音質バッジ・接続中機器（接続時のみ）・MCP 稼働状態を表示。`IsStatusBarVisible == false` で `Collapsed`。
 - **フォーカスモード解除ボタン（`ZenModeExitButton`）**: `IsZenMode == true` 時のみクライアント右上（`Panel.ZIndex="40"`）に表示。右パネル開時は右余白を `52px` へ広げてサイズ切替ボタンと重ならない位置へ調整する。ホバー／押下時は `ExitPillBorder` 内 `StateOverlay`（角丸 `13px`・`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けし、`NeonCyanBrush` 枠線と不透明度（`1.0` / `0.95`）を連動させる。
 - **トースト通知オーバーレイ（`ToastOverlayHost`）**: クライアント右下（`Panel.ZIndex="60"`）に幅 `320px` の不透明カードを最大 3 件積載（`ToastCloseButton` のホバー／押下は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush`）。通知 0 件時は `Collapsed` かつ `IsHitTestVisible="False"`。`SpectrumAnalyzer.IsSpectrumVisible` と `IsPlayQueuePanelOpen` に応じて右・下マージンを 4 段階で自動調整する。
+- **ヘルプ表示方針**: 再生ボタン・開閉ノッチタブ・拡大／縮小切替等の基本操作は操作密度と視認性を優先し、`MainWindow` 自体には `HelpInfoButton`（`？` アイコン）を配置せず `ToolTip` 主体で案内する。詳細ヘルプは各専門画面・ダイアログ（イコライザー・歌詞／LRC・機器転送・設定・スマートタグ・統計・再生キュー・ライブラリ各画面等）へ厳選配置する。
 
 ## 6. インタラクション
 
