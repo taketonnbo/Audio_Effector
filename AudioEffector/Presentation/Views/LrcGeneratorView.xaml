@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              x:Name="LrcGeneratorViewRoot"
@@ -88,7 +89,7 @@
                     Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="16,0,12,0">
+                    Padding="10,0,8,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -102,12 +103,23 @@
                               Width="14"
                               Height="14"
                               Stretch="Uniform"
-                              Margin="0,0,8,0"/>
+                              Margin="0,0,5,0"/>
                         <TextBlock Text="LRC 自動生成"
-                                   FontSize="14"
+                                   FontSize="13"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextForegroundBrush}"
                                    VerticalAlignment="Center"/>
+                        <controls:HelpInfoButton x:Name="LrcGeneratorHelpButton"
+                                                 Margin="4,0,0,0"
+                                                 Width="18"
+                                                 Height="18"
+                                                 IconSize="12"
+                                                 PopupPlacement="Bottom"
+                                                 Title="LRC 自動生成の 2 方式"
+                                                 Description="外部サーバーへ音声を送らず、ローカルの Whisper モデルで同期歌詞（.lrc）を作成します。&#10;・テキストから生成（強制アライメント）: 用意した .txt の歌詞表記をそのまま活かし、時刻タグを付与します（ズレる場合はプレビュー画面で補正・修正できます）。&#10;・音声から文字起こし: 歌詞テキストなしで音声からフレーズと時刻を生成します（誤認識時は保存前に手動修正できます）。"
+                                                 Note="元音声ファイルや入力元 .txt は改変されません。既存 .lrc がある場合は保存前に上書き確認が表示されます。"
+                                                 ToolTip="LRC 自動生成の説明を表示"
+                                                 AutomationProperties.Name="LRC 自動生成の説明を表示"/>
                     </StackPanel>
 
                     <TextBlock Grid.Column="1"
@@ -124,16 +136,18 @@
                                 Content="← 歌詞へ戻る"
                                 Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding BackToLyricsCommand}"
-                                Height="28"
-                                Margin="0,0,4,0"
+                                Height="26"
+                                FontSize="11"
+                                Padding="5,2"
+                                Margin="0,0,2,0"
                                 ToolTip="同期歌詞表示へ戻る"
                                 AutomationProperties.Name="同期歌詞表示へ戻る"/>
                         <Button x:Name="CloseGeneratorButton"
                                 Content="✕"
                                 Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding CloseGeneratorCommand}"
-                                Width="28"
-                                Height="28"
+                                Width="24"
+                                Height="26"
                                 Padding="0"
                                 ToolTip="パネルを閉じる"
                                 AutomationProperties.Name="LRC自動生成パネルを閉じる"/>
@@ -197,6 +211,17 @@
                                     Command="{Binding DownloadDefaultModelCommand}"
                                     ToolTip="無料の標準 Whisper モデル (base) をダウンロード"
                                     AutomationProperties.Name="標準モデルを再ダウンロード"/>
+                            <controls:HelpInfoButton x:Name="LrcModelHelpButton"
+                                                     Margin="2,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Left"
+                                                     Title="ローカル Whisper モデルの管理"
+                                                     Description="音声認識は完全オフラインで動作します。初回のみ標準モデル（base）のダウンロード、または配置済み .bin ファイル指定が必要です。&#10;・tiny（約 75MB）: 軽量・高速（精度は控えめ）&#10;・base（約 142MB / 既定）: 精度と速度のバランス型&#10;・small（約 465MB）: 高精度（処理時間・容量は大きめ）"
+                                                     Note="「再DL」は標準の base モデルを取得します。tiny / small 等を利用する場合は配置済みの .bin を「モデル指定」で選択してください。モデル未配置でも既存 .lrc のオフセット調整・手動編集・保存は利用できます。"
+                                                     ToolTip="ローカルモデルの説明を表示"
+                                                     AutomationProperties.Name="ローカルモデルの説明を表示"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -232,14 +257,26 @@
                                        Margin="4,0,0,0"/>
                         </WrapPanel>
 
-                        <Button x:Name="RegenerateButton"
-                                Grid.Column="1"
-                                Content="↺ 再生成"
-                                Style="{DynamicResource SubtleButtonStyle}"
-                                Command="{Binding RegenerateCommand}"
-                                VerticalAlignment="Center"
-                                ToolTip="テキストファイルまたは音声文字起こしから LRC を一から再生成する"
-                                AutomationProperties.Name="LRCを一から再生成"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="RegenerateButton"
+                                    Content="↺ 再生成"
+                                    Style="{DynamicResource SubtleButtonStyle}"
+                                    Command="{Binding RegenerateCommand}"
+                                    VerticalAlignment="Center"
+                                    ToolTip="テキストファイルまたは音声文字起こしから LRC を一から再生成する"
+                                    AutomationProperties.Name="LRCを一から再生成"/>
+                            <controls:HelpInfoButton x:Name="LrcOffsetHelpButton"
+                                                     Margin="2,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Left"
+                                                     Title="オフセット補正・手動編集・保存保護"
+                                                     Description="・全体オフセット: ＋で表示を遅らせ、−で早めます（下限 00:00.00）。&#10;・個別行編集: 各行の ✎ ボタンで時刻・本文を修正できます。&#10;・上書き保護: 既存 .lrc がある場合は確認バナーで承諾したときのみ上書き保存します。"
+                                                     Note="元音声ファイルは改変されません。既存 .lrc の [re:] 生成種別メタデータも保持されます。"
+                                                     ToolTip="オフセット補正と保存の説明を表示"
+                                                     AutomationProperties.Name="オフセット補正と保存の説明を表示"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
