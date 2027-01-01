@@ -1,6 +1,7 @@
 <Window x:Class="AudioEffector.Presentation.Views.EqualizerAutoSwitchSettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
         Title="イコライザー自動切替ルール設定"
         Width="640"
         Height="520"
@@ -57,12 +58,28 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="優先順位: ① スマートタグ ＞ ② 楽曲ジャンル ＞ ③ 出力デバイス（一致ルールがない場合は手動選択を維持）"
-                   FontSize="12"
-                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,10"/>
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="優先順位: ① スマートタグ ＞ ② 楽曲ジャンル ＞ ③ 出力デバイス（一致ルールがない場合は手動選択を維持）"
+                       FontSize="12"
+                       Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"/>
+            <controls:HelpInfoButton x:Name="AutoSwitchPriorityHelpButton"
+                                     Grid.Column="1"
+                                     Margin="8,0,0,0"
+                                     IconSize="14"
+                                     PopupPlacement="Left"
+                                     Title="自動切替ルールの優先順位と競合時動作"
+                                     Description="複数条件が同時に一致した場合は、優先度の高いカテゴリが適用されます。&#10;1. スマートタグ（最も具体的）&#10;2. 楽曲ジャンル&#10;3. 出力デバイス（機器ごとの既定補正）"
+                                     Note="どの条件にも一致しない場合は、現在選択中のプリセットをそのまま維持します。"
+                                     ToolTip="優先順位と競合時の説明を表示"
+                                     AutomationProperties.Name="優先順位と競合時の説明を表示"/>
+        </Grid>
 
         <TabControl Grid.Row="1"
                     Background="{DynamicResource PanelBackgroundBrush}"

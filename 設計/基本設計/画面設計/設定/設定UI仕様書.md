@@ -79,3 +79,4 @@
   - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、キャンセル時は通知・状態更新を行わない。成功時は統計関連画面を空状態へ即時同期し、フッターの固定高さフィードバック領域（`ResetListeningStatsStatusBorder`）への成功表示＋`IToastService` 成功トースト通知を行う。失敗時はエラーダイアログ・フッターのエラーフィードバック表示＋`IToastService` エラートースト通知を行う。
   - グローバルショートカット設定（`EnableGlobalShortcuts`）の切替および有効状態でのショートカット変更時は `UiSettings` へ即時保存し、`IGlobalHotkeyManager` へ即時反映する（単一キー除外や他アプリ競合がある場合は `GlobalShortcutWarningTextBlock` および有効化時の警告トーストで案内）。`ShortcutInputBox` 入力フォーカス中は自アプリ登録キーとの誤競合を防ぐため一時サスペンドし、フォーカス喪失時に再開する。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。
+  - なお、設定画面から参照・連携する関連モーダル（`EqualizerAutoSwitchSettingsDialog`）には優先順位・競合時挙動を確認できるモードレスヘルプボタン（`AutoSwitchPriorityHelpButton`）を備える。

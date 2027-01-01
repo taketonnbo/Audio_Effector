@@ -293,6 +293,17 @@
                                   ToolTip="スペクトラムアナライザ表示カスタマイズ">
                         <TextBlock Text="⚙" FontSize="10.5" VerticalAlignment="Center"/>
                     </ToggleButton>
+                    <controls:HelpInfoButton x:Name="SpectrumMetricsHelpButton"
+                                             Margin="4,0,0,0"
+                                             Width="20"
+                                             Height="20"
+                                             IconSize="13"
+                                             PopupPlacement="Top"
+                                             Title="スペクトラム・計測ペインの見方"
+                                             Description="・6 バンド周波数インジケーター／スペクトラム: 低域から高域までの音量分布をリアルタイム表示します。&#10;・ゴニオメーター（Mid/Side）: ステレオの広がりと位相相関を示します（中央縦線がモノラル、左右の広がりがステレオ成分）。&#10;・LUFS / CLIP: Momentary LUFS は体感ラウドネスの目安、CLIP は 0 dBFS 超過回数を示します（クリックでリセット）。"
+                                             Note="位相相関がマイナス側へ振れ続ける場合、モノラル再生時に打ち消しが発生しやすくなります。"
+                                             ToolTip="計測ペインの見方を表示"
+                                             AutomationProperties.Name="計測ペインの見方を表示"/>
                     <Popup IsOpen="{Binding SpectrumAnalyzer.IsSpectrumSettingsPopupOpen, Mode=TwoWay}"
                            PlacementTarget="{Binding ElementName=SpectrumSettingsButton}"
                            Placement="Top"

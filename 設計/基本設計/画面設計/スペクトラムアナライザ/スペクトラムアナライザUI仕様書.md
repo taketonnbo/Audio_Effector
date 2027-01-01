@@ -73,5 +73,6 @@
   - `PEAK` / `dB` トグルおよび歯車ポップアップ内の各チェックボックス・背景不透明度スライダーで表示カスタマイズを即時反映する（ポップアップ外クリックで自動クローズ `StaysOpen="False"`）。
   - `CLIP` カウンタボタンクリックで `ResetAudioClipCountCommand` を実行しクリップ回数をリセットする。
   - `SIGNAL PATH` ブロックのホバーで詳細ツールチップ（`SignalPathDetailToolTip`）を表示する。
+  - ヘッダー右端歯車ボタン横の `SpectrumMetricsHelpButton`（`HelpInfoButton`, `PopupPlacement="Top"`）クリックで、6 バンド周波数インジケーター／スペクトラム表示・ゴニオメーター（Mid/Side・位相相関）・Momentary LUFS・CLIP 警告の意味をモードレスポップアップ表示する。
 - **画面間連携**:
   - 右側パネル最大化時は開閉に連動して右側アルバムアートおよび左カラム幅が追従し、機器転送画面（`ViewType.DeviceSync`）へ遷移した際は自動格納される。
