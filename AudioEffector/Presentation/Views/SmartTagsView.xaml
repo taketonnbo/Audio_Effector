@@ -191,32 +191,41 @@
                                    Visibility="{Binding HasTargetTrack, Converter={StaticResource LocalBoolToVis}}"/>
 
                         <!-- 編集スコープ切替（◉この曲 / ○アルバム全曲） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
-                            <RadioButton x:Name="TrackScopeRadioButton"
-                                         GroupName="TagEditScopeGroup"
-                                         Content="この曲"
-                                         IsChecked="{Binding IsTrackScopeSelected, Mode=TwoWay}"
-                                         Style="{StaticResource ScopeRadioButtonStyle}"
-                                         Margin="0,0,14,0"
-                                         AutomationProperties.Name="この曲のみにタグを適用"/>
-                            <RadioButton x:Name="AlbumScopeRadioButton"
-                                         GroupName="TagEditScopeGroup"
-                                         Content="{Binding AlbumScopeLabel}"
-                                         IsChecked="{Binding IsAlbumScopeSelected, Mode=TwoWay}"
-                                         Style="{StaticResource ScopeRadioButtonStyle}"
-                                         AutomationProperties.Name="アルバム全曲へ一括でタグを適用"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <RadioButton x:Name="TrackScopeRadioButton"
+                                             GroupName="TagEditScopeGroup"
+                                             Content="この曲"
+                                             IsChecked="{Binding IsTrackScopeSelected, Mode=TwoWay}"
+                                             Style="{StaticResource ScopeRadioButtonStyle}"
+                                             Margin="0,0,14,2"
+                                             AutomationProperties.Name="この曲のみにタグを適用"/>
+                                <RadioButton x:Name="AlbumScopeRadioButton"
+                                             GroupName="TagEditScopeGroup"
+                                             Content="{Binding AlbumScopeLabel}"
+                                             IsChecked="{Binding IsAlbumScopeSelected, Mode=TwoWay}"
+                                             Style="{StaticResource ScopeRadioButtonStyle}"
+                                             Margin="0,0,0,2"
+                                             AutomationProperties.Name="アルバム全曲へ一括でタグを適用"/>
+                            </WrapPanel>
                             <controls:HelpInfoButton x:Name="SmartTagsHelpButton"
-                                                     Margin="8,0,0,0"
+                                                     Grid.Column="1"
+                                                     Margin="6,0,0,0"
                                                      Width="18"
                                                      Height="18"
                                                      IconSize="12"
-                                                     PopupPlacement="Bottom"
+                                                     VerticalAlignment="Center"
+                                                     PopupPlacement="Left"
                                                      Title="スマートタグのルールと編集スコープ"
-                                                     Description="・表記ルール: 前後空白・先頭の # は自動除去されます。大文字・小文字は区別され（例: Chill と chill は別タグ）、付与楽曲が 0 件になったタグは一覧から自動で消えます。&#10;・編集スコープ: 「この曲」は対象曲のみ、「アルバム全曲」は所属アルバム全曲へ一括付与・解除します。"
+                                                     Description="・表記ルール: 前後空白・先頭の # / ＃ は自動除去されます。大文字・小文字は区別され（例: Chill と chill は別タグ）、付与楽曲が 0 件になったタグは一覧から自動で消えます。&#10;・編集スコープ: 「この曲」は対象曲のみ、「アルバム全曲」は所属アルバム全曲へ一括付与・解除します。"
                                                      Note="タグデータは音声ファイルとは別に保存されるため、元の音声ファイルや埋め込みタグは改変されません。"
                                                      ToolTip="スマートタグの説明を表示"
                                                      AutomationProperties.Name="スマートタグの説明を表示"/>
-                        </StackPanel>
+                        </Grid>
 
                         <!-- 付与済みタグチップ一覧 -->
                         <ItemsControl x:Name="TargetTrackTagsItemsControl"
@@ -336,24 +345,17 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- ヘッダー: タイトル・AND/OR 切替・選択クリア -->
-                    <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0"
-                                   Text="タグクラウド &amp; スマートミックス"
+                    <!-- ヘッダー: タイトル・AND/OR 切替・選択クリア（狭幅折り返し対応） -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                        <TextBlock Text="タグクラウド &amp; スマートミックス"
                                    FontSize="12"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextForegroundBrush}"
                                    VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
+                                   Margin="0,2,8,2"/>
 
                         <!-- [AND | OR] セグメント切替 -->
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,6,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,6,2">
                             <Border Background="{DynamicResource PanelBackgroundBrush}"
                                     BorderBrush="{DynamicResource BorderBrush}"
                                     BorderThickness="1"
@@ -367,7 +369,7 @@
                                             Background="Transparent"
                                             BorderBrush="Transparent"
                                             FontSize="11"
-                                            Padding="10,4"
+                                            Padding="8,4"
                                             Command="{Binding SetMatchModeCommand}"
                                             CommandParameter="{x:Static domain:TagMatchMode.And}"
                                             AutomationProperties.Name="AND 条件に切り替え"/>
@@ -378,7 +380,7 @@
                                             Background="Transparent"
                                             BorderBrush="Transparent"
                                             FontSize="11"
-                                            Padding="10,4"
+                                            Padding="8,4"
                                             Command="{Binding SetMatchModeCommand}"
                                             CommandParameter="{x:Static domain:TagMatchMode.Or}"
                                             AutomationProperties.Name="OR 条件に切り替え"/>
@@ -391,21 +393,21 @@
                                                      IconSize="12"
                                                      PopupPlacement="Left"
                                                      Title="AND / OR スマートミックス"
-                                                     Description="タグクラウドで選んだタグから条件一致曲をシャッフル再生またはプレイリスト保存できます。&#10;・AND: 選択したすべてのタグを持つ曲のみ抽出します。&#10;・OR: 選択したタグのいずれか 1 つ以上を持つ曲を抽出します。"
+                                                     Description="タグクラウドで選んだタグから条件一致曲をシャッフル再生またはプレイリスト保存（最大 200 曲）できます。&#10;・AND: 選択したすべてのタグを持つ曲のみ抽出します。&#10;・OR: 選択したタグのいずれか 1 つ以上を持つ曲を抽出します。"
                                                      Note="タグが未選択（0 件）のときは一致 0 件となり、生成・再生は実行されません。"
                                                      ToolTip="スマートミックス条件の説明を表示"
                                                      AutomationProperties.Name="スマートミックス条件の説明を表示"/>
                         </StackPanel>
 
                         <Button x:Name="ClearSelectedTagsButton"
-                                Grid.Column="2"
                                 Content="クリア"
+                                Margin="0,2,0,2"
                                 Command="{Binding ClearSelectedTagsCommand}"
                                 Style="{DynamicResource AccentOutlineButtonStyle}"
                                     FontSize="11"
                                     Padding="8,4"
                                 AutomationProperties.Name="選択中タグをクリア"/>
-                    </Grid>
+                    </WrapPanel>
 
                     <!-- リアルタイム一致曲数＆ミックス名プレビュー -->
                     <Grid Grid.Row="1" Margin="0,0,0,8">
