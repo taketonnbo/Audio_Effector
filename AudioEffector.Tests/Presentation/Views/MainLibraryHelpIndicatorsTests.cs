@@ -57,11 +57,14 @@ public class MainLibraryHelpIndicatorsTests
     [InlineData("FolderView.xaml", "FolderSyncHelpButton", "0 バイトの空ファイル")]
     [InlineData("FolderView.xaml", "FolderSyncHelpButton", "最大 10 件")]
     [InlineData("FolderView.xaml", "FolderSyncHelpButton", "オフライン保持")]
+    [InlineData("FolderView.xaml", "FolderSyncHelpButton", "再スキャン時に更新されたファイルのメタデータを再読み込みする")]
     [InlineData("LibraryView.xaml", "LibraryHelpButton", "7 項目")]
     [InlineData("LibraryView.xaml", "LibraryHelpButton", "Various Artists")]
     [InlineData("LibraryView.xaml", "LibraryHelpButton", "オフライン")]
+    [InlineData("LibraryView.xaml", "LibraryHelpButton", "お気に入り登録も解除")]
     [InlineData("AllSongsView.xaml", "AllSongsHelpButton", "6 項目")]
     [InlineData("AllSongsView.xaml", "AllSongsHelpButton", "オフライン")]
+    [InlineData("AllSongsView.xaml", "AllSongsHelpButton", "お気に入り登録も解除")]
     [InlineData("ArtistsView.xaml", "ArtistsHelpButton", "3 項目")]
     [InlineData("ArtistsView.xaml", "ArtistsHelpButton", "オフライン")]
     [InlineData("PlaylistSelectorView.xaml", "PlaylistTracksHelpButton", "永続識別子")]
@@ -69,6 +72,7 @@ public class MainLibraryHelpIndicatorsTests
     [InlineData("PlaylistSelectorView.xaml", "PlaylistTracksHelpButton", "ドラッグ＆ドロップ")]
     [InlineData("PlaylistSelectorView.xaml", "PlaylistTracksHelpButton", "1 曲以下")]
     [InlineData("PlaylistSelectorView.xaml", "PlaylistTracksHelpButton", "最大 100 文字")]
+    [InlineData("PlaylistSelectorView.xaml", "PlaylistTracksHelpButton", "大文字・小文字区別なし")]
     public void Views_ヘルプ重要制約語句_期待する案内文言が含まれていること(
         string viewFileName,
         string expectedName,
