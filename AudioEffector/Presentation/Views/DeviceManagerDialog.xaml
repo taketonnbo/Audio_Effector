@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+        xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
         xmlns:app="clr-namespace:AudioEffector"
         xmlns:converters="clr-namespace:AudioEffector.Presentation.Converters"
         mc:Ignorable="d"
@@ -24,7 +25,20 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Text="Installed Albums on Device" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource NeonCyanBrush}" Margin="0,0,0,16"/>
+        <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,16">
+            <TextBlock Text="Installed Albums on Device" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource NeonCyanBrush}" VerticalAlignment="Center"/>
+            <controls:HelpInfoButton x:Name="DeviceManagerHelpButton"
+                                     Margin="8,0,0,0"
+                                     Width="20"
+                                     Height="20"
+                                     IconSize="14"
+                                     PopupPlacement="Bottom"
+                                     Title="機器ストレージ管理の仕組みと注意点"
+                                     Description="・高速表示とオンデマンド読み込み: 初期表示はフォルダ階層からアルバム一覧のみを高速に取得し、収録楽曲はアルバムを展開したタイミングで読み込みます（再展開時はキャッシュを再利用）。&#10;・PC へ取り込み（⬇）: 選択したアルバムまたは楽曲を PC の指定フォルダへコピーします。既存ファイルはスキップして上書きしません。&#10;・機器から削除（🗑 / ✖）: 確認ダイアログ後に接続機器上のファイル・空フォルダのみを削除します。"
+                                     Note="機器から削除しても PC 上の元音源ファイルは削除されません。取り込み先が現在のライブラリフォルダ配下の場合、完了後に自動で再スキャンされます。"
+                                     ToolTip="機器ストレージ管理の説明を表示"
+                                     AutomationProperties.Name="機器ストレージ管理の説明を表示"/>
+        </StackPanel>
 
         <!-- Loading Indicator -->
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" 

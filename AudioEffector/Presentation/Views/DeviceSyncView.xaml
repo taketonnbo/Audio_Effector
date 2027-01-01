@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
              mc:Ignorable="d" 
              d:DesignHeight="800" d:DesignWidth="800">
@@ -24,7 +25,20 @@
             </Grid.RowDefinitions>
             
             <StackPanel Grid.Row="0" Margin="0,0,0,10" IsEnabled="{Binding IsTransferring, Converter={StaticResource InvertBool}}">
-                <TextBlock Text="CONNECTED DEVICE:" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,5"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
+                    <TextBlock Text="CONNECTED DEVICE:" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" VerticalAlignment="Center"/>
+                    <controls:HelpInfoButton x:Name="DeviceExplorerHelpButton"
+                                             Margin="6,0,0,0"
+                                             Width="18"
+                                             Height="18"
+                                             IconSize="12"
+                                             PopupPlacement="Bottom"
+                                             Title="機器検出と既定転送先フォルダ"
+                                             Description="・機器が表示されない場合: USB ケーブル接続を確認し、スマホ／DAP 側を「ファイル転送（MTP）」モードへ切り替えてから「機器を再検出」を押してください。&#10;・既定転送先: 「☆ 既定」を押すと現在のフォルダを機器ごとに記憶し、次回接続時に自動で開きます（フォルダ削除時はルートへ安全に戻ります）。"
+                                             Note="フォルダ行をダブルクリックすると下位階層へ移動でき、「..」で親階層へ戻れます。"
+                                             ToolTip="機器検出とフォルダ操作の説明を表示"
+                                             AutomationProperties.Name="機器検出とフォルダ操作の説明を表示"/>
+                </StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -372,15 +386,34 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock x:Name="TransferDisabledHintTextBlock"
-                       Text="{Binding TransferDisabledHint}"
-                       Visibility="{Binding HasTransferDisabledHint, Converter={StaticResource BoolToVis}}"
-                       Foreground="{DynamicResource MutedTextForegroundBrush}"
-                       FontSize="12"
-                       HorizontalAlignment="Center"
-                       TextAlignment="Center"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,6"/>
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TransferDisabledHintTextBlock"
+                           Grid.Column="0"
+                           Text="{Binding TransferDisabledHint}"
+                           Visibility="{Binding HasTransferDisabledHint, Converter={StaticResource BoolToVis}}"
+                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"/>
+                <controls:HelpInfoButton x:Name="DeviceTransferHelpButton"
+                                         Grid.Column="1"
+                                         Margin="6,0,0,0"
+                                         Width="18"
+                                         Height="18"
+                                         IconSize="12"
+                                         PopupPlacement="Top"
+                                         Title="空き容量チェック・重複スキップ・中断時の安全性"
+                                         Description="・事前チェック: 選択曲の合計サイズと機器の空き容量をリアルタイム比較します。容量不足や形式変換対象がある場合のみ、転送開始前に確認ダイアログを表示します。&#10;・重複防止: 既に機器上にある楽曲は選択不可・スキップされ、無断上書きしません。&#10;・中断時の安全性: 転送はいつでも中止でき、変換用一時ファイルや書き込み途中の不完全ファイルは自動で削除されます。"
+                                         Note="転送中は誤操作防止のため機器切替・フォルダ移動・削除が一時ロックされます。容量取得非対応の MTP 機器では容量確認を省略して転送できます。"
+                                         ToolTip="転送の安全性と事前チェックの説明を表示"
+                                         AutomationProperties.Name="転送の安全性と事前チェックの説明を表示"/>
+            </Grid>
 
             <Button x:Name="TransferSelectedButton"
                     Command="{Binding TransferSelectedCommand}"
