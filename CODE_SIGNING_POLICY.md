@@ -2,7 +2,7 @@
 
 本ドキュメントは、Audio Effector の正式版リリースにおけるコード署名（SignPath Foundation OSS 無料枠）の運用方針、対象配布物、ビルド・署名フロー、チーム役割、セキュリティ連絡先、およびプライバシーポリシーを定めます。
 
-> **現在のステータス**: SignPath Foundation への申請準備中です（#1333 / #760）。現行の `0.1.0` ベータ版配布物は未署名であり、正式承認および GitHub Actions 連携完了後にコード署名が有効化されます。
+> **現在のステータス**: SignPath Foundation への申請準備中です（#1333 / #760）。現行の `0.1.0` 配布物（ベータ版含む）は未署名であり、正式承認および GitHub Actions 連携完了後にコード署名が有効化されます。
 
 ## 帰属表示（Attribution）
 
@@ -16,10 +16,10 @@
 
 - **Audio Effector 本体**（Self-contained `win-x64`）
   - `AudioEffector.exe`
-  - 自前ビルドの `AudioEffector.*.dll`
+  - `AudioEffector.dll` および共通の自前ビルド DLL（`AudioEffector.Domain.dll`・`AudioEffector.Application.dll`・`AudioEffector.Infrastructure.dll`）
 - **Audio Effector MCP サーバー**（インストーラーのオプションコンポーネント、Self-contained `win-x64`）
   - `AudioEffector.McpServer.exe`
-  - 自前ビルドの `AudioEffector.McpServer.*.dll`
+  - `AudioEffector.McpServer.dll` および共通の自前ビルド DLL（`AudioEffector.Domain.dll`・`AudioEffector.Application.dll`・`AudioEffector.Infrastructure.dll`）
 - **インストーラー**（Inno Setup 6: `installer/AudioEffector.iss`）
   - `AudioEffector-Setup-<version>.exe`
 
@@ -39,7 +39,7 @@
 5. Inno Setup 6（`installer/AudioEffector.iss`）でインストーラー（`AudioEffector-Setup-<version>.exe`）を生成
 6. **【署名導入後に有効化】** 生成されたインストーラーを SignPath へ提出し、Authenticode コード署名と RFC 3161 タイムスタンプを付与
 7. **【署名導入後に有効化】** `signtool verify /pa /v` により署名チェーンおよびタイムスタンプを検証
-8. `SHA256SUMS.txt` を生成し、GitHub Release の Draft およびワークフロー Artifact へ出力
+8. `SHA256SUMS.txt` を生成してワークフロー Artifact へ出力し、タグ ref 実行時は GitHub Release の Draft を作成（既存リリースが存在する場合はアセット・リリースノートを更新）
 
 ## チーム役割と承認フロー
 
@@ -56,7 +56,7 @@
 - `develop`・`main`・`release` ブランチは GitHub Ruleset（`protect-main-develop-release`）により保護されており、削除・force push が禁止され、Pull Request 経由の変更が必須となっています。
 - 通常の Pull Request では GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)・[.github/workflows/security.yml](.github/workflows/security.yml)）によるビルド・テスト・ライセンス同期チェック・NuGet 脆弱性チェックを実行します。
 - 署名連携に用いる資格情報（`SIGNPATH_API_TOKEN` 等）は GitHub Secrets / Environment でのみ管理し、ソースコードやログへ出力しません。
-- メンテナアカウントの二要素認証（2FA）を有効化したうえで運用します。
+- メンテナアカウントの二要素認証（2FA）の有効化を申請前に確認したうえで運用します。
 
 ## セキュリティ連絡先
 
@@ -74,7 +74,7 @@
 ### ユーザー操作による外部通信・ローカル通信の例
 
 - **Whisper ローカルモデルダウンロード**: ユーザーが歌詞自動生成用の Whisper モデル取得を明示的に実行した場合に限り、モデル配布元からモデルファイルをダウンロードします。
-- **MCP サーバー連携（オプション）**: 既定のローカル通信に加え、ユーザーが明示的に HTTP ホストモードを有効化した場合に限り、`AudioEffector.McpServer` が指定された待ち受けアドレスで通信を行います。
+- **MCP サーバー連携（オプション）**: 現行版は標準入出力（`stdio`）およびローカル名前付きパイプ IPC のみを使用します。HTTP ホストモードは現在未実装（終了コード `2` を返却）であり、将来対応する場合もユーザーが明示的に有効化したときに限り指定待ち受けアドレスで通信する方針です。
 
 ### サードパーティコンポーネント
 
