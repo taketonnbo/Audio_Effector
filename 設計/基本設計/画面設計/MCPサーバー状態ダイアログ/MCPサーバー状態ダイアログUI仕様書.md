@@ -65,6 +65,7 @@ MCP サーバー（Named Pipe IPC）の稼働状態・IPC パイプ名・既定�
   - `StandardTextBoxStyle`（IPC パイプ名・データ保存先の読み取り専用 `TextBox`、`FontFamily="Consolas"`）
   - `SecondaryButtonStyle`（`CopyPipeNameButton` / `CopyDataDirectoryButton` / `RefreshStatusButton`）
   - `PrimaryButtonStyle`（`CloseButton`）
+  - `HelpInfoButtonStyle`（ヘッダー内 `McpServerStatusHelpButton`、`Icons.xaml` の `IconHelp` を参照）
 
 ## 5. 構成要素と状態表現
 
@@ -86,3 +87,4 @@ MCP サーバー（Named Pipe IPC）の稼働状態・IPC パイプ名・既定�
 - **データ保存先コピー（`CopyDataDirectoryButton`）**: 現在のデータ保存先パスをクリップボードへコピーし、成功／失敗のインラインフィードバックおよびトースト通知を表示する。
 - **最新の状態に更新（`RefreshStatusButton`）**: 呼び出し元から注入された `refreshSnapshotProvider`（`MainViewModel.BuildMcpServerStatusSnapshot`）を再実行して全表示項目・アクセント色・コピーボタン活性状態を即時更新し、インラインフィードバックを表示する。
 - **閉じる（`CloseButton`）**: クリック、`Enter`（`IsDefault="True"`）、`Esc`（`IsCancel="True"`）、またはタイトルバーの閉じるボタンでダイアログを閉じる。
+- **ヘルプ表示（`McpServerStatusHelpButton`）**: 稼働ステータスの意味、Named Pipe IPC 連携と直接ストア連携の違い、`PipeNameTextBox` / `DataDirectoryTextBox` の確認用途をモードレス表示する。

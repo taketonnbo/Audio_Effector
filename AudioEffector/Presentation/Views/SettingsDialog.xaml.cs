@@ -37,7 +37,26 @@ public partial class SettingsDialog : Window
 
     private void CategoryListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        CloseOpenHelpPopups();
         SettingsContentScrollViewer?.ScrollToTop();
+    }
+
+    private void SettingsContentScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (Math.Abs(e.VerticalChange) > 0.0 || Math.Abs(e.HorizontalChange) > 0.0)
+        {
+            CloseOpenHelpPopups();
+        }
+    }
+
+    private void CloseOpenHelpPopups()
+    {
+        McpLaunchModeHelpButton?.ClosePopup();
+        AppearanceBackgroundHelpButton?.ClosePopup();
+        AudioDeviceHelpButton?.ClosePopup();
+        ShuffleAffinityHelpButton?.ClosePopup();
+        GlobalShortcutsHelpButton?.ClosePopup();
+        DataDirectoryHelpButton?.ClosePopup();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)

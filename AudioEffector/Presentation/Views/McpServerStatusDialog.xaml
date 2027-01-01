@@ -1,6 +1,7 @@
 <Window x:Class="AudioEffector.Presentation.Views.McpServerStatusDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
         Title="MCP サーバー状態"
         Width="600"
         MinWidth="520"
@@ -41,12 +42,26 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                    <TextBlock x:Name="HeaderTitleTextBlock"
-                               Text="MCP サーバー状態"
-                               FontSize="16"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource TextForegroundBrush}"
-                               TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeaderTitleTextBlock"
+                                   Text="MCP サーバー状態"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                        <controls:HelpInfoButton x:Name="McpServerStatusHelpButton"
+                                                 Margin="6,0,0,0"
+                                                 Width="18"
+                                                 Height="18"
+                                                 IconSize="12"
+                                                 PopupPlacement="Bottom"
+                                                 Title="MCP 連携と IPC 接続の仕組み"
+                                                 Description="・稼働ステータス: アプリ本体が起動中で Named Pipe IPC の待受が有効なときに「稼働中」となります。&#10;・IPC 連携 vs 直接ストア連携: 起動中は IPC 経由で再生制御や EQ 調整をリアルタイム実行でき、未起動時はライブラリ検索に加え、プレイリスト・スマートタグ・お気に入り・カスタム EQ プリセットなどデータストアへの直接読み書き操作が利用できます（再生制御やリアルタイム EQ 調整には本体起動が必要）。&#10;・パイプ名 / データ保存先: 外部 AI クライアントの接続トラブル切り分け時にコピーして確認できます。"
+                                                 Note="IPC パイプ名やデータ保存先は読み取り専用で、編集は行えません。"
+                                                 ToolTip="MCP 連携と接続状態の説明を表示"
+                                                 AutomationProperties.Name="MCP 連携と接続状態の説明を表示"/>
+                    </StackPanel>
                     <TextBlock Text="Named Pipe IPC 連携の稼働状態と関連設定を確認できます"
                                FontSize="12"
                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"

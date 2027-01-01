@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+        xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
         mc:Ignorable="d"
         Title="設定" Height="600" Width="800"
         UseLayoutRounding="True"
@@ -61,6 +62,7 @@
                           Grid.Column="2"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
+                          ScrollChanged="SettingsContentScrollViewer_ScrollChanged"
                           Padding="0,0,6,0">
                 <Grid MinHeight="{Binding ViewportHeight, ElementName=SettingsContentScrollViewer}">
                     <!-- General Settings Panel -->
@@ -91,7 +93,19 @@
                         <CheckBox Content="OS起動時に自動起動する" IsChecked="{Binding AutoStart, Mode=TwoWay}" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}" VerticalContentAlignment="Center"/>
                         <CheckBox Content="起動時に最小化状態で開始する" IsChecked="{Binding StartMinimized, Mode=TwoWay}" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}" VerticalContentAlignment="Center"/>
 
-                        <TextBlock Text="MCP 起動時の既定起動モード" Margin="0,5,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,5" VerticalAlignment="Center">
+                            <TextBlock Text="MCP 起動時の既定起動モード" Foreground="{DynamicResource SecondaryTextForegroundBrush}" VerticalAlignment="Center"/>
+                            <controls:HelpInfoButton x:Name="McpLaunchModeHelpButton"
+                                                     Margin="6,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Bottom"
+                                                     Title="MCP 既定起動モードと連携方式"
+                                                     Description="外部 AI クライアントが launch_app ツールでモードを省略してアプリを起動したときに、「通常画面で起動」または「ミニプレイヤーで起動」のどちらで開くかを指定します。&#10;・起動中: Named Pipe IPC 経由で再生や EQ をリアルタイム操作できます。&#10;・未起動時: ライブラリ検索に加え、プレイリスト・スマートタグ・お気に入り・カスタム EQ プリセットなどデータストアへの直接読み書き操作が利用できます（再生制御等のライブ操作には本体起動が必要）。"
+                                                     ToolTip="MCP 起動モードの説明を表示"
+                                                     AutomationProperties.Name="MCP 起動モードの説明を表示"/>
+                        </StackPanel>
                         <ComboBox x:Name="McpDefaultLaunchModeComboBox"
                                   ItemsSource="{Binding AvailableMcpLaunchModes}"
                                   SelectedItem="{Binding SelectedMcpLaunchMode, Mode=TwoWay}"
@@ -183,7 +197,20 @@
                         </StackPanel.Style>
                         <TextBlock Text="外観・背景設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                        <TextBlock Text="サイドパネル各タブの背景" FontSize="18" FontWeight="Bold" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10" VerticalAlignment="Center">
+                            <TextBlock Text="サイドパネル各タブの背景" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextForegroundBrush}" VerticalAlignment="Center"/>
+                            <controls:HelpInfoButton x:Name="AppearanceBackgroundHelpButton"
+                                                     Margin="8,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Bottom"
+                                                     Title="タブ別背景の適用優先順位と透過ルール"
+                                                     Description="・適用優先順位: 各タブの個別設定 ＞ 共通設定（タブ未個別設定時にフォールバック）。&#10;・透過ルール: ワークスペース内のカード・パネルのみ半透明化し、入力欄・ダイアログ・ポップアップ・左サイドバー・タイトルバーは可読性のため不透明を維持します。"
+                                                     Note="背景画像のぼかしや不透明度調整は即時プレビューされます。"
+                                                     ToolTip="タブ別背景設定の説明を表示"
+                                                     AutomationProperties.Name="タブ別背景設定の説明を表示"/>
+                        </StackPanel>
 
                         <TextBlock Text="設定対象のタブ" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -388,7 +415,20 @@
                         </StackPanel.Style>
                         <TextBlock Text="オーディオデバイス設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,8"/>
 
-                        <TextBlock Text="出力デバイス" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2" VerticalAlignment="Center">
+                            <TextBlock Text="出力デバイス" Foreground="{DynamicResource SecondaryTextForegroundBrush}" VerticalAlignment="Center"/>
+                            <controls:HelpInfoButton x:Name="AudioDeviceHelpButton"
+                                                     Margin="6,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Bottom"
+                                                     Title="出力デバイス・排他モード・バッファ設定"
+                                                     Description="・出力デバイス変更: 再生中／一時停止中でも再生位置を保持してシームレスに再初期化します。&#10;・WASAPI 排他: 他アプリの音声を遮断して低遅延・高品位出力します（失敗時は共有 → WaveOut へ自動フォールバック）。&#10;・バッファサイズ: 既定は 100ms です。小さいほど反応が速くなりますが、音切れする場合は大きめ（例: 200ms 以上）にしてください。"
+                                                     Note="DoP 出力（WASAPI 排他＋DSD 音源時のみ有効）では、ビットパーフェクト維持のためアプリ側の音量調整・ミュート・EQ・ノーマライズ・スペクトラム（OFF）がバイパスされます（音量は DAC／出力機器側で調整）。"
+                                                     ToolTip="オーディオデバイス設定の説明を表示"
+                                                     AutomationProperties.Name="オーディオデバイス設定の説明を表示"/>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                             <ComboBox x:Name="OutputDeviceComboBox"
                                       ItemsSource="{Binding AvailableOutputDevices}"
@@ -572,8 +612,22 @@
                                        FontSize="12"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource NeonCyanBrush}"/>
-                            <TextBlock Text="アーティストの連続性・分散"
-                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="アーティストの連続性・分散"
+                                           Foreground="{DynamicResource TextForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                                <controls:HelpInfoButton x:Name="ShuffleAffinityHelpButton"
+                                                         Margin="6,0,0,0"
+                                                         Width="18"
+                                                         Height="18"
+                                                         IconSize="12"
+                                                         PopupPlacement="Bottom"
+                                                         Title="アーティスト連続性・分散とシャッフル動作"
+                                                         Description="・マイナス側（分散）: 同じアーティストの曲が連続しないように選びます。&#10;・プラス側（連続）: 同じアーティストの曲が続きやすくなります。&#10;・確率抽選シャッフルモード時は全曲リピートが自動有効化され、先読みキューを逐次補充します。"
+                                                         Note="スライダー変更は自動で保存されます。"
+                                                         ToolTip="アーティスト連続性・分散の説明を表示"
+                                                         AutomationProperties.Name="アーティスト連続性・分散の説明を表示"/>
+                            </StackPanel>
                         </DockPanel>
                         <Slider x:Name="ShuffleArtistAffinitySlider"
                                 Minimum="-1"
@@ -762,12 +816,33 @@
                         </StackPanel.Style>
                         <TextBlock Text="キーボードショートカット設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                        <CheckBox x:Name="EnableGlobalShortcutsCheckBox"
-                                  Content="アプリがバックグラウンドでもショートカットキーを有効にする（グローバルショートカット）"
-                                  IsChecked="{Binding EnableGlobalShortcuts, Mode=TwoWay}"
-                                  Margin="0,0,0,5"
-                                  Foreground="{DynamicResource TextForegroundBrush}"
-                                  VerticalContentAlignment="Center"/>
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox x:Name="EnableGlobalShortcutsCheckBox"
+                                      Grid.Column="0"
+                                      IsChecked="{Binding EnableGlobalShortcuts, Mode=TwoWay}"
+                                      Foreground="{DynamicResource TextForegroundBrush}"
+                                      VerticalContentAlignment="Center">
+                                <TextBlock Text="アプリがバックグラウンドでもショートカットキーを有効にする（グローバルショートカット）"
+                                           TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <controls:HelpInfoButton x:Name="GlobalShortcutsHelpButton"
+                                                     Grid.Column="1"
+                                                     Margin="6,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     VerticalAlignment="Center"
+                                                     PopupPlacement="Left"
+                                                     Title="グローバルショートカットの条件と競合検知"
+                                                     Description="・対象キー: 修飾キー（Ctrl / Alt / Win）付きの組み合わせ、またはハードウェアメディアキーのみグローバル登録されます。&#10;・競合検知: 他アプリが使用中のキーや修飾なし／Shift のみの単一キーは自動スキップされ、下部の警告欄に表示されます。"
+                                                     Note="ショートカット入力ボックスへフォーカス中は誤競合防止のため一時的に停止します。"
+                                                     ToolTip="グローバルショートカットの説明を表示"
+                                                     AutomationProperties.Name="グローバルショートカットの説明を表示"/>
+                        </Grid>
                         <TextBlock x:Name="GlobalShortcutsNoteTextBlock"
                                    Text="※修飾キー（Ctrl / Alt / Win）付きのショートカット、またはハードウェアメディアキーのみグローバル登録の対象となります。修飾キーなしの単一キーや他アプリと競合するキーは自動的にスキップされます。"
                                    FontSize="12"
@@ -817,7 +892,20 @@
 
                         <TextBlock Text="データ保存先設定" FontSize="18" FontWeight="Bold" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
 
-                        <TextBlock Text="データ保存先フォルダ" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5" VerticalAlignment="Center">
+                            <TextBlock Text="データ保存先フォルダ" Foreground="{DynamicResource SecondaryTextForegroundBrush}" VerticalAlignment="Center"/>
+                            <controls:HelpInfoButton x:Name="DataDirectoryHelpButton"
+                                                     Margin="6,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Bottom"
+                                                     Title="データ保存先の移行と安全性"
+                                                     Description="・移行対象: ライブラリ情報・プレイリスト・お気に入り・再生履歴・統計・スマートタグ・EQ プリセット等のアプリ管理データ（settings.json 等は既定フォルダに残ります）。&#10;・安全性: 現在の保存先に既存データがある場合は移行確認ダイアログが表示され（移行先にも既存データがある場合は上書き警告）、音楽ファイル本体は一切移動・削除されません。"
+                                                     Note="切替後はアプリの再起動なしで各画面へ即時反映されます。"
+                                                     ToolTip="データ保存先移行の説明を表示"
+                                                     AutomationProperties.Name="データ保存先移行の説明を表示"/>
+                        </StackPanel>
                         <Grid Margin="0,0,0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
