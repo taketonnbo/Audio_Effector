@@ -920,7 +920,7 @@ public sealed class LibraryViewTests
             int collapsedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
             var unexpectedDropShadowElements = FindVisualChildren<UIElement>(gridListBox)
                 .Where(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect &&
-                             !(el is Border { Name: "AlbumArtShadowBorder" } border && border.Effect.IsFrozen))
+                             !(el is Border { Name: "AlbumArtShadowBorder", Child: null, IsHitTestVisible: false } border && border.Effect.IsFrozen))
                 .ToList();
 
             // Assert 1
@@ -936,11 +936,16 @@ public sealed class LibraryViewTests
             var expandedTrackRows = FindVisualChildren<Grid>(gridListBox).Where(g => g.Name == "SocketTrackRowRoot").ToList();
             int expandedTrackRowCount = expandedTrackRows.Count;
             int socketCheckBoxCount = expandedTrackRows.Sum(row => FindVisualChildren<CheckBox>(row).Count());
+            var socketTray = FindVisualChildren<Border>(gridListBox).Single(b => b.Name == "SocketTray");
+            var unexpectedTrayDropShadows = FindVisualChildren<UIElement>(socketTray)
+                .Where(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect)
+                .ToList();
 
             // Assert 2
             Assert.False(listener.HasErrors, $"グリッド展開時にバインディングエラーが検出されました ({themeFileName}): {string.Join("; ", listener.Errors)}");
             Assert.Equal(5, expandedTrackRowCount);
             Assert.Equal(0, socketCheckBoxCount);
+            Assert.Empty(unexpectedTrayDropShadows);
         });
     }
 
@@ -2520,6 +2525,7 @@ public sealed class LibraryViewTests
             Assert.False(listener.HasErrors, $"LibraryView ({themeFileName}, Grid={isGridView}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
             Assert.Same(parentGrid, VisualTreeHelper.GetParent(artBorder));
             Assert.True(parentGrid.Children.IndexOf(shadowBorder) < parentGrid.Children.IndexOf(artBorder));
+            Assert.Null(shadowBorder.Child);
             Assert.False(shadowBorder.IsHitTestVisible);
             Assert.False(shadowBorder.ClipToBounds);
             Assert.Null(shadowBorder.Clip);

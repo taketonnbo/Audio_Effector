@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Xml;
 using System.Xml.Linq;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -4204,10 +4205,10 @@ public class ThemeResourceTests
             var sut = new ResourceDictionary { Source = darkUri };
             var lightDict = new ResourceDictionary { Source = lightUri };
 
-            var darkGridShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(sut["AlbumGridArtDropShadowEffect"]);
-            var lightGridShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(lightDict["AlbumGridArtDropShadowEffect"]);
-            var darkListShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(sut["AlbumListArtDropShadowEffect"]);
-            var lightListShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(lightDict["AlbumListArtDropShadowEffect"]);
+            var darkGridShadow = Assert.IsType<DropShadowEffect>(sut["AlbumGridArtDropShadowEffect"]);
+            var lightGridShadow = Assert.IsType<DropShadowEffect>(lightDict["AlbumGridArtDropShadowEffect"]);
+            var darkListShadow = Assert.IsType<DropShadowEffect>(sut["AlbumListArtDropShadowEffect"]);
+            var lightListShadow = Assert.IsType<DropShadowEffect>(lightDict["AlbumListArtDropShadowEffect"]);
 
             // Assert
             Assert.True(darkGridShadow.IsFrozen);
@@ -4215,11 +4216,24 @@ public class ThemeResourceTests
             Assert.True(darkListShadow.IsFrozen);
             Assert.True(lightListShadow.IsFrozen);
 
+            Assert.Equal(Colors.Black, darkGridShadow.Color);
+            Assert.Equal(Colors.Black, lightGridShadow.Color);
+            Assert.Equal(Colors.Black, darkListShadow.Color);
+            Assert.Equal(Colors.Black, lightListShadow.Color);
+            Assert.Equal(270.0, darkGridShadow.Direction);
+            Assert.Equal(270.0, lightGridShadow.Direction);
+            Assert.Equal(270.0, darkListShadow.Direction);
+            Assert.Equal(270.0, lightListShadow.Direction);
+
             Assert.InRange(darkGridShadow.BlurRadius, 8.0, 12.0);
             Assert.InRange(lightGridShadow.BlurRadius, 8.0, 12.0);
             Assert.InRange(darkListShadow.BlurRadius, 6.0, 10.0);
             Assert.InRange(lightListShadow.BlurRadius, 6.0, 10.0);
 
+            Assert.InRange(darkGridShadow.Opacity, 0.01, 0.99);
+            Assert.InRange(lightGridShadow.Opacity, 0.01, 0.99);
+            Assert.InRange(darkListShadow.Opacity, 0.01, 0.99);
+            Assert.InRange(lightListShadow.Opacity, 0.01, 0.99);
             Assert.True(darkGridShadow.Opacity > lightGridShadow.Opacity);
             Assert.True(darkListShadow.Opacity > lightListShadow.Opacity);
             Assert.True(darkGridShadow.ShadowDepth >= darkListShadow.ShadowDepth);
