@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              x:Name="ListeningStatsViewRoot"
@@ -56,12 +57,31 @@
                                     AutomationProperties.Name="再生中の曲に戻す"/>
                         </Grid>
 
-                        <TextBlock Grid.Row="1"
-                                   Text="{Binding TargetTrackTitle}"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextForegroundBrush}"
-                                   TextTrimming="CharacterEllipsis"/>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding TargetTrackTitle}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"/>
+                            <controls:HelpInfoButton x:Name="ListeningStatsHelpButton"
+                                                     Grid.Column="1"
+                                                     Margin="6,0,0,0"
+                                                     Width="18"
+                                                     Height="18"
+                                                     IconSize="12"
+                                                     PopupPlacement="Left"
+                                                     Title="再生回数の集計ルールと表示対象"
+                                                     Description="一時停止・シークジャンプを除いた実再生時間が以下の条件を満たして終了したときに 1 回計上します。&#10;・1 分以上の曲: 実再生時間 1 分以上、またはシークなしで完奏&#10;・1 分未満の曲: 最後まで自然完奏（シーク時は実再生時間が曲長以上）&#10;・右クリック等で再生中以外の曲を選ぶと「選択中の曲を表示中」となり、ボタンから再生中の曲へ戻せます。"
+                                                     Note="上記の条件を満たす前の途中停止や手動スキップ時は計上されません。"
+                                                     ToolTip="リスニング統計の集計ルールを表示"
+                                                     AutomationProperties.Name="リスニング統計の集計ルールを表示"/>
+                        </Grid>
 
                         <TextBlock Grid.Row="2"
                                    Margin="0,2,0,0"

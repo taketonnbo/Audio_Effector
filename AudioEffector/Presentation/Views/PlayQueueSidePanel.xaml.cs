@@ -169,7 +169,8 @@ public partial class PlayQueueSidePanel : UserControl
         }
         else
         {
-            // 閉じる場合
+            // 閉じる場合（スライドアウト中のポップアップ浮き残りを防ぐ）
+            PlayQueueHelpButton?.ClosePopup();
             if (animate && Visibility == Visibility.Visible)
             {
                 PanelTransform.BeginAnimation(TranslateTransform.XProperty, _slideOutAnimation);
