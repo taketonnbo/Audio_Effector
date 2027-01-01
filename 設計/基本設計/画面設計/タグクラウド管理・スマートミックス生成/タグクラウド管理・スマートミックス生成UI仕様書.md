@@ -87,3 +87,4 @@
   - `＋ プレイリスト保存` クリック（`SaveSmartMixAsPlaylistCommand`）で `SmartTagsApplicationService.GenerateSmartMixAsync`（`SaveAsPlaylist = true`、名称は `Smart Mix: <PreviewSmartMixName>` ベース・最大 100 文字）を実行し、既存同名プレイリスト重複時は警告トーストで安全中止、保存失敗時はエラートーストで安全復帰、保存成功時は左サイドバー「プレイリスト」一覧（`PlaylistViewModel.ReloadPlaylistsFromRepositoryAsync`）を即時最新化して成功トースト通知を表示する。
   - 再生中以外の曲表示時は `再生中の曲に戻す`（`ReturnToPlayingTrackCommand`）で対象を現在再生中楽曲へ戻す。
   - MCP サーバからの IPC 自動同期通知（`sync_smart_tags` → `SmartTagsViewModel.SyncFromRepository`）受信時は、タグパネル表示中であればタグクラウド・対象曲タグ一覧・一致曲数（削除済み選択タグの自動解除含む）を即時最新化し、非表示時は次回表示時の遅延再描画を予約する。
+  - モードレスヘルプボタン（`HelpInfoButton` / `IconHelp`）として、スコープ切替横の `SmartTagsHelpButton`（表記ルール・大文字小文字区別・0 件自動消滅・元音声非改変・単曲／アルバム全曲スコープ）および AND/OR 切替横の `SmartMixHelpButton`（AND/OR 抽出・0 件時未実行）を配置する。

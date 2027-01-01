@@ -83,3 +83,4 @@
   - **よく聴く曲 TOP 10**: 左クリックで `PlayTrackCommand` により即時再生、右クリックメニューから `今すぐ再生` / `次に再生` / `再生キューの最後に追加` / `プレイリストに追加...` / `アーティスト画面へ移動` を実行する。
   - **アーティスト／アルバム TOP 10**: アーティスト行クリック（`NavigateToArtistCommand`）でアーティスト一覧の該当項目へ、アルバム行（ライブラリと同一の作品単位・アルバムアーティスト／コンピレーション `Various Artists` 基準で集約表示）クリック（`NavigateToAlbumCommand`）で代表曲・`AlbumId`・タイトル＋アルバムアーティスト照合によりアルバム詳細画面へ遷移する。
   - 推移グラフの `日別` / `月別`（`SelectDailyTrendCommand` / `SelectMonthlyTrendCommand`）、傾向グラフの `時間帯別` / `曜日別`（`SelectHourlyHabitCommand` / `SelectDayOfWeekHabitCommand`）で表示軸を即時切替する。ただし `今週` 選択時は `SelectMonthlyTrendCommand` が実行不可となり、`IsMonthlyTrendSelected` も `false`（日別推移）へ固定される。
+  - クイックアクション横の `LibraryStatsHelpButton`（`HelpInfoButton` / `IconHelp`）クリックで、期間境界（半開区間・今週＝月曜 00:00 起点）・TOP 10 順位基準・1 ヶ月未満期間の日別推移固定・クイックアクション対象範囲をモードレス表示する。
