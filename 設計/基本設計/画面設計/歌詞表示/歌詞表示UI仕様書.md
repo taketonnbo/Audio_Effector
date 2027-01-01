@@ -84,3 +84,4 @@
   - シーク可能歌詞行の左クリック（`LyricRow_PreviewMouseLeftButtonDown` / `Up`）で該当時刻へ再生位置をシークし、自動スクロール追従へ即時復帰する。
   - マウスホイール（`PreviewMouseWheel`）や方向キー・`PageUp` / `PageDown`（`PreviewKeyDown`）による手動スクロールで自動追従を一時停止し、フローティングボタンを表示する（復帰ボタンクリック・行クリックシーク・楽曲切替・無操作 5 秒経過のいずれかで追従復帰）。
   - ヘッダー／エンプティ／エラーの「再読み込み」で `ReloadLyricsCommand`、「LRC を自動生成する」で `RequestGenerateLrcCommand`（`LrcGeneratorView` へ切替）、閉じるボタンで `ClosePanelCommand` を実行する。
+  - ヘッダー内 `LyricsHelpButton`（`HelpInfoButton`, `PopupPlacement="Bottom"`）クリックで、歌詞ソースの探索優先順位・フォールバック・同期行クリックシーク・再読み込み／LRC 自動生成ボタンの役割をモードレス表示する。

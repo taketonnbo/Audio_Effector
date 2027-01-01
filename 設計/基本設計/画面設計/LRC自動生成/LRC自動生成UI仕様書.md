@@ -91,3 +91,4 @@
   - プレビュー行のクリック（`PreviewLineBorder_MouseLeftButtonUp`、非編集中のみ）で対象時刻へシーク確認を行い、`✎` で行編集開始、編集欄内の `Enter` / `Esc`（`EditTextBox_KeyDown`）で確定／取消を実行する。
   - ヘッダーの `← 歌詞へ戻る`（`BackToLyricsCommand`）で `LyricsView` へ戻り、`✕`（`CloseGeneratorCommand`）で下部拡張パネルを閉じる（生成・DL 中は無効化）。
   - `LRC を保存`（`SaveLrcCommand`）実行時、既存ファイルがある場合は `OverwriteConfirmBanner` を表示して上書き確認後に保存し、`保存先フォルダを開く`（`OpenSavedFolderCommand`）で保存先を開く。
+  - モードレスヘルプボタン（`HelpInfoButton`）として、ヘッダーの `LrcGeneratorHelpButton`（2 つの生成方式と元音声非改変・上書き確認）、モデルバーの `LrcModelHelpButton`（`tiny` / `base` / `small` モデル管理・オフライン動作）、オフセットバーの `LrcOffsetHelpButton`（オフセット正負方向・個別行編集・`[re:]` メタデータ保持・上書き保護）を配置する。
