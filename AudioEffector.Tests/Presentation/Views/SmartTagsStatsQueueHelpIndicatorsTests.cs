@@ -19,7 +19,7 @@ public class SmartTagsStatsQueueHelpIndicatorsTests
     /// 対象 XAML 4 ファイルに期待する全 HelpInfoButton が配置され、必須属性と配置方向が正しく設定されていることを検証します。
     /// </summary>
     [Theory]
-    [InlineData("SmartTagsView.xaml", "SmartTagsHelpButton", "Bottom")]
+    [InlineData("SmartTagsView.xaml", "SmartTagsHelpButton", "Left")]
     [InlineData("SmartTagsView.xaml", "SmartMixHelpButton", "Left")]
     [InlineData("ListeningStatsView.xaml", "ListeningStatsHelpButton", "Left")]
     [InlineData("LibraryStatsView.xaml", "LibraryStatsHelpButton", "Bottom")]
@@ -52,12 +52,16 @@ public class SmartTagsStatsQueueHelpIndicatorsTests
     /// スマートタグ・リスニング統計・再生キューの重要制約語句がヘルプ文言に含まれていることを検証します。
     /// </summary>
     [Theory]
+    [InlineData("SmartTagsView.xaml", "SmartTagsHelpButton", "# / ＃")]
     [InlineData("SmartTagsView.xaml", "SmartTagsHelpButton", "大文字・小文字は区別")]
     [InlineData("SmartTagsView.xaml", "SmartTagsHelpButton", "0 件になったタグは一覧から自動で消えます")]
     [InlineData("SmartTagsView.xaml", "SmartMixHelpButton", "AND")]
+    [InlineData("SmartTagsView.xaml", "SmartMixHelpButton", "最大 200 曲")]
     [InlineData("ListeningStatsView.xaml", "ListeningStatsHelpButton", "1 分以上")]
-    [InlineData("LibraryStatsView.xaml", "LibraryStatsHelpButton", "月曜 00:00 起点")]
+    [InlineData("ListeningStatsView.xaml", "ListeningStatsHelpButton", "上記の条件を満たす前の")]
+    [InlineData("LibraryStatsView.xaml", "LibraryStatsHelpButton", "月曜 00:00〜翌月曜 00:00 未満")]
     [InlineData("PlayQueueSidePanel.xaml", "PlayQueueHelpButton", "最大 100 曲")]
+    [InlineData("PlayQueueSidePanel.xaml", "PlayQueueHelpButton", "先読み最大 20 曲")]
     [InlineData("PlayQueueSidePanel.xaml", "PlayQueueHelpButton", "セッション限定データ")]
     public void Views_ヘルプ重要制約語句_期待する案内文言が含まれていること(
         string viewFileName,
