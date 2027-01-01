@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900">
 
@@ -147,15 +148,31 @@
                     </Button>
                 </StackPanel>
 
-                <!-- Summary -->
-                <TextBlock x:Name="ToolbarSummaryText"
-                           Grid.Row="0"
-                           Grid.Column="3"
-                           Text="{Binding SummaryText}"
-                           Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                           FontSize="12"
-                           HorizontalAlignment="Right"
-                           VerticalAlignment="Center"/>
+                <!-- Summary & Help -->
+                <StackPanel x:Name="ToolbarSummaryPanel"
+                            Grid.Row="0"
+                            Grid.Column="3"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center">
+                    <TextBlock x:Name="ToolbarSummaryText"
+                               Text="{Binding SummaryText}"
+                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                               FontSize="12"
+                               VerticalAlignment="Center"/>
+                    <controls:HelpInfoButton x:Name="AllSongsHelpButton"
+                                             Margin="6,0,0,0"
+                                             Width="18"
+                                             Height="18"
+                                             IconSize="12"
+                                             VerticalAlignment="Center"
+                                             PopupPlacement="Left"
+                                             Title="全曲一覧の検索・ソート"
+                                             Description="・曲名・アーティスト・アルバム・ジャンルを横断してインクリメンタル検索できます。&#10;・ソートは 6 項目（タイトル／アーティスト／アルバム／時間／形式／ジャンル）の昇降順に対応します。"
+                                             Note="利用可能な楽曲のみを表示し、オフライン（ファイル未検出）楽曲は含まれません。削除操作で除外した場合もディスク上の音楽ファイルは削除されず、オフライン状態へ遷移してお気に入り登録も解除されます。"
+                                             ToolTip="全曲一覧の検索・ソートの説明を表示"
+                                             AutomationProperties.Name="全曲一覧の検索・ソートの説明を表示"/>
+                </StackPanel>
             </Grid>
         </Border>
 

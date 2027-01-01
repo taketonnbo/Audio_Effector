@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              xmlns:converters="clr-namespace:AudioEffector.Presentation.Converters"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="800">
@@ -25,11 +26,25 @@
                   HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24" MaxWidth="760" HorizontalAlignment="Stretch" VerticalAlignment="Top">
             <!-- Header -->
-            <TextBlock Text="フォルダ管理・ライブラリ同期"
-                       Foreground="{DynamicResource TextForegroundBrush}"
-                       FontSize="20"
-                       FontWeight="Bold"
-                       Margin="0,0,0,4"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                <TextBlock Text="フォルダ管理・ライブラリ同期"
+                           Foreground="{DynamicResource TextForegroundBrush}"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"/>
+                <controls:HelpInfoButton x:Name="FolderSyncHelpButton"
+                                         Margin="8,0,0,0"
+                                         Width="18"
+                                         Height="18"
+                                         IconSize="12"
+                                         VerticalAlignment="Center"
+                                         PopupPlacement="Bottom"
+                                         Title="フォルダ管理・ライブラリ同期について"
+                                         Description="・選択中の単一音楽フォルダ配下を再帰スキャンし、対応 14 形式（.mp3 / .flac / .wav / .m4a / .dsf 等）を取り込みます。&#10;・起動時はキャッシュから即時表示し、続けて実ファイルとの差分スキャンを非同期で実行します。&#10;・クイックアクセスへ任意の名前で登録してワンクリック切替でき、スキャン履歴は新しい順に最大 10 件記録されます。&#10;・ファイル移動やリネーム後も 5 段階照合（パス・音声ハッシュ・メタデータ等）で同一楽曲として維持されます。"
+                                         Note="0 バイトの空ファイルは取り込まれずスキップされます。ファイル消失やフォルダ切替時も登録曲は物理削除されずオフライン保持され、ディスク上の音声ファイルは一切改変・削除されません。更新日時・サイズ変更による再解析は設定「再スキャン時のメタデータ変更検知」ON 時のみ動作します。"
+                                         ToolTip="フォルダ管理・ライブラリ同期の説明を表示"
+                                         AutomationProperties.Name="フォルダ管理・ライブラリ同期の説明を表示"/>
+            </StackPanel>
             <TextBlock Text="音楽フォルダを選択・クイックアクセス登録・再スキャンし、追加・削除されたアルバムや楽曲をライブラリに同期します。"
                        Foreground="{DynamicResource MutedTextForegroundBrush}"
                        FontSize="12"
