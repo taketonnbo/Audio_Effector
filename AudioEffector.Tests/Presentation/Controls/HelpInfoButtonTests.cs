@@ -266,6 +266,175 @@ public class HelpInfoButtonTests
         });
     }
 
+    /// <summary>
+    /// 開状態（IsChecked = true）では再クリックによる再オープン競合防止のため IsHitTestVisible が false になることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsChecked_開状態と閉状態の切替時_IsHitTestVisibleが反転すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+            Assert.True(sut.IsHitTestVisible);
+
+            // Act (開く)
+            sut.IsChecked = true;
+            Assert.False(sut.IsHitTestVisible);
+
+            // Act (閉じる)
+            sut.IsChecked = false;
+            Assert.True(sut.IsHitTestVisible);
+        });
+    }
+
+    /// <summary>
+    /// PopupPlacement に応じて Popup のオフセット方向が切り替わることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(PlacementMode.Bottom, 0.0, 4.0)]
+    [InlineData(PlacementMode.Top, 0.0, -4.0)]
+    [InlineData(PlacementMode.Left, -4.0, 0.0)]
+    [InlineData(PlacementMode.Right, 4.0, 0.0)]
+    public void PopupPlacement_配置方向指定時_Popupオフセットが追従すること(
+        PlacementMode placement,
+        double expectedHorizontalOffset,
+        double expectedVerticalOffset)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            var popup = Assert.IsType<Popup>(sut.Template.FindName("PART_Popup", sut));
+
+            // Act
+            sut.PopupPlacement = placement;
+
+            // Assert
+            Assert.Equal(expectedHorizontalOffset, popup.HorizontalOffset);
+            Assert.Equal(expectedVerticalOffset, popup.VerticalOffset);
+        });
+    }
+
+    /// <summary>
+    /// DetailLinkUri に相対 URI や http/https 以外のスキームが設定されても例外を投げず安全に抑止されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("/relative/path", UriKind.Relative)]
+    [InlineData("file:///C:/Windows/win.ini", UriKind.Absolute)]
+    public void DetailLinkButton_相対URIまたは非HTTPスキーム時_例外なくポップアップが開状態を維持すること(string uriText, UriKind kind)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+            sut.DetailLinkText = "外部リンク";
+            sut.DetailLinkUri = new Uri(uriText, kind);
+            sut.IsChecked = true;
+            var linkButton = Assert.IsType<System.Windows.Controls.Button>(
+                sut.Template.FindName("PART_DetailLinkButton", sut));
+
+            // Act & Assert (例外なし、外部起動せず開状態維持)
+            linkButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.True(sut.IsChecked);
+        });
+    }
+
+    /// <summary>
+    /// DetailLinkCommand が実行不可（CanExecute = false）のとき、DetailLinkUri へフォールバックしないことを検証します。
+    /// </summary>
+    [Fact]
+    public void DetailLinkButton_Command実行不可時_ExecuteおよびURIフォールバックを行わないこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var commandMock = new Mock<ICommand>();
+            commandMock.Setup(c => c.CanExecute(null)).Returns(false);
+
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+            sut.DetailLinkText = "リンク";
+            sut.DetailLinkCommand = commandMock.Object;
+            sut.DetailLinkUri = new Uri("https://example.com");
+            sut.IsChecked = true;
+            var linkButton = Assert.IsType<System.Windows.Controls.Button>(
+                sut.Template.FindName("PART_DetailLinkButton", sut));
+
+            // Act
+            linkButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            // Assert
+            commandMock.Verify(c => c.Execute(null), Times.Never);
+            Assert.True(sut.IsChecked);
+        });
+    }
+
+    /// <summary>
+    /// Unloaded イベント発生時に開状態のヘルプが自動的に閉じられることを検証します。
+    /// </summary>
+    [Fact]
+    public void Unloaded_開状態で発生時_自動的に閉じられること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+            sut.IsChecked = true;
+
+            // Act
+            sut.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+
+            // Assert
+            Assert.False(sut.IsChecked);
+        });
+    }
+
+    /// <summary>
+    /// ClosePopup(restoreFocus: true) 呼び出し時に可視・有効なボタンが閉じられエラーなく処理されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClosePopup_restoreFocus指定時_ポップアップが閉じられること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+            sut.IsChecked = true;
+
+            // Act
+            sut.ClosePopup(restoreFocus: true);
+
+            // Assert
+            Assert.False(sut.IsChecked);
+        });
+    }
+
+    /// <summary>
+    /// 開状態の HelpInfoButton がフォーカス保持している場合、MainWindow のブロッキングオーバーレイ判定が true になることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsBlockingOverlayFocusElement_開状態のHelpInfoButton指定時_Trueを返し閉状態ではFalseを返すこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = CreateStyledButton();
+            sut.Title = "見出し";
+
+            // Act & Assert (閉状態)
+            Assert.False(AudioEffector.Presentation.Views.MainWindow.IsBlockingOverlayFocusElement(sut));
+
+            // Act & Assert (開状態)
+            sut.IsChecked = true;
+            Assert.True(AudioEffector.Presentation.Views.MainWindow.IsBlockingOverlayFocusElement(sut));
+        });
+    }
+
     private static HelpInfoButton CreateStyledButton()
     {
         var resources = new ResourceDictionary();
