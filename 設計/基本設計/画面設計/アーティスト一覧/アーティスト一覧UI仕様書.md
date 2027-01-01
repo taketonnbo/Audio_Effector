@@ -48,11 +48,11 @@
   - `TextForegroundBrush`（アーティスト名・曲名・アルバム名）、`SecondaryTextForegroundBrush`（サマリー・Empty State 見出し）、`MutedTextForegroundBrush`（件数・アルバム名補足・再生時間・セクション見出し・未登録 `☆`）
   - `StateHoverOverlayBrush` / `StateSelectedOverlayBrush` / `StatePressedOverlayBrush`（リスト行 `StandardListBoxItemStyle` およびアルバムカード `AlbumCard` 内 `StateOverlay` のホバー・選択・押下重ね掛け）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`StandardListBoxItemStyle`。
+  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`HelpInfoButtonStyle`（`HelpInfoButton` / `IconHelp`）、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`StandardListBoxItemStyle`。
 
 ## 5. 構成要素と状態表現
 
-- **ツールバー**: ソート基準（名前順／曲数順／アルバム数順）・昇降順切替、横断検索ボックス（クリア `✕` ボタン付き）、アーティスト数サマリー。
+- **ツールバー**: ソート基準（名前順／曲数順／アルバム数順）・昇降順切替、横断検索ボックス（クリア `✕` ボタン付き）、アーティスト数サマリー、およびヘルプボタン `ArtistsHelpButton`（`HelpInfoButton`、`18×18px` / `IconSize="12"`、`PopupPlacement="Left"`、2 ペイン連携・横断検索・3 項目ソート・通常一覧でのオフライン楽曲非表示を案内。仮想化一覧行テンプレート内には配置しない）。
 - **左ペイン（`ArtistsListBox`）**: 左端 `3px` 選択アクセントバー、`36×36px` 円形アバター（代表曲アルバムアート）、アーティスト名（`13pt / SemiBold`）、`N アルバム • M 曲` サマリー（`11pt`）。
 - **右ペイン（選択アーティスト詳細）**:
   - **詳細ヘッダー**: `56×56px` 円形アバター（`NeonCyanBrush` 枠線）、アーティスト名（`18pt / Bold`）、サマリー、「▶ すべて再生」（`PrimaryButtonStyle`）、「シャッフル」（`SecondaryButtonStyle`）。

@@ -55,12 +55,12 @@
   - `DangerBrush`（行末除外 `✕` ボタン前景色、削除ボタン文字・枠線）
   - `TextForegroundBrush`（プレイリスト名 `20pt / Bold`・曲名 `13pt / SemiBold`）、`SecondaryTextForegroundBrush`（サマリー・アーティスト・形式バッジ文字）、`MutedTextForegroundBrush`（ドラッグハンドル `≡`・連番・アルバム・時間・未登録 `☆`）
 - **共通コントロールスタイル**:
-  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`DestructiveButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`、`StandardListBoxItemStyle`。
+  - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`DestructiveButtonStyle`、`HelpInfoButtonStyle`（`HelpInfoButton` / `IconHelp`）、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`、`StandardListBoxItemStyle`。
 
 ## 5. 構成要素と状態表現
 
 - **コンパクト Hero ヘッダー**:
-  - `84×84px` 角丸 `6px` 2×2 カバーアート（フォールバック `♪`）、プレイリスト名、曲数・総時間サマリー（`SelectedPlaylistSummaryText`：読込前は `読込中...`、読込後の合計再生時間は `TrackDisplayFormatter.FormatTotalDuration` に従い 0 秒以下は `0 分`、0 秒超〜1 分未満は `1分未満`、1 分以上〜1 時間未満は `{0} 分`〔四捨五入整数分〕、1 時間以上は `{0:F1} 時間` で表示）。
+  - `84×84px` 角丸 `6px` 2×2 カバーアート（フォールバック `♪`）、プレイリスト名（`HeroPlaylistTitleText`）および右隣に配置するヘルプボタン `PlaylistTracksHelpButton`（`HelpInfoButton`、`18×18px` / `IconSize="12"`、`PopupPlacement="Left"`。永続識別子による参照維持・追加時重複自動スキップ・ドラッグ＆ドロップ並べ替え制約〔検索中／1 曲以下で無効〕・オフライン楽曲保持と除外可否・名称制約〔最大 100 文字・空不可・同名重複不可（大文字・小文字区別なし）〕を案内。仮想化楽曲行テンプレート内には配置しない）、曲数・総時間サマリー（`SelectedPlaylistSummaryText`：読込前は `読込中...`、読込後の合計再生時間は `TrackDisplayFormatter.FormatTotalDuration` に従い 0 秒以下は `0 分`、0 秒超〜1 分未満は `1分未満`、1 分以上〜1 時間未満は `{0} 分`〔四捨五入整数分〕、1 時間以上は `{0:F1} 時間` で表示）。
   - アクション 4 ボタン：`▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`・`名前変更`（`SecondaryButtonStyle`、`InputBox` による最大 100 文字〔`UserPlaylist.MaxNameLength` 統一〕・重複バリデーション付き）、`削除`（`DestructiveButtonStyle`）。一括再生・シャッフル再生はオフライン状態の楽曲を除外して利用可能楽曲のみを対象とする。
   - 楽曲内検索ボックス（クリア `✕` ボタン付き）。1 行・2 段いずれの配置でも `MinWidth="160"` / `MaxWidth="280"` の制約下でクリアボタンの視認性・操作性を維持する。
 - **楽曲リスト行（`PlaylistTracksListBox`）**:

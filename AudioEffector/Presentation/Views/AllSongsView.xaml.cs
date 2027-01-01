@@ -70,9 +70,9 @@ public partial class AllSongsView : UserControl
         _isToolbarWrapped = shouldWrap;
         if (shouldWrap)
         {
-            Grid.SetRow(ToolbarSummaryText, 0);
-            Grid.SetColumn(ToolbarSummaryText, 2);
-            Grid.SetColumnSpan(ToolbarSummaryText, 2);
+            Grid.SetRow(ToolbarSummaryPanel, 0);
+            Grid.SetColumn(ToolbarSummaryPanel, 2);
+            Grid.SetColumnSpan(ToolbarSummaryPanel, 2);
 
             Grid.SetRow(ToolbarSearchBorder, 1);
             Grid.SetColumn(ToolbarSearchBorder, 0);
@@ -98,9 +98,9 @@ public partial class AllSongsView : UserControl
             Grid.SetColumnSpan(ToolbarSortPanel, 1);
             ToolbarSortPanel.Margin = new Thickness(0, 0, 12, 0);
 
-            Grid.SetRow(ToolbarSummaryText, 0);
-            Grid.SetColumn(ToolbarSummaryText, 3);
-            Grid.SetColumnSpan(ToolbarSummaryText, 1);
+            Grid.SetRow(ToolbarSummaryPanel, 0);
+            Grid.SetColumn(ToolbarSummaryPanel, 3);
+            Grid.SetColumnSpan(ToolbarSummaryPanel, 1);
         }
     }
 

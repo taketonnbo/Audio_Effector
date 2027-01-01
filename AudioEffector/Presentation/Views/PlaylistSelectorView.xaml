@@ -371,14 +371,33 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <TextBlock x:Name="HeroPlaylistTitleText"
-                                       Grid.Row="0"
-                                       Text="{Binding CurrentPlaylistName}"
-                                       ToolTip="{Binding CurrentPlaylistName}"
-                                       Foreground="{DynamicResource TextForegroundBrush}"
-                                       FontSize="20"
-                                       FontWeight="Bold"
-                                       TextWrapping="Wrap"/>
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="HeroPlaylistTitleText"
+                                           Grid.Column="0"
+                                           Text="{Binding CurrentPlaylistName}"
+                                           ToolTip="{Binding CurrentPlaylistName}"
+                                           Foreground="{DynamicResource TextForegroundBrush}"
+                                           FontSize="20"
+                                           FontWeight="Bold"
+                                           TextWrapping="Wrap"/>
+                                <controls:HelpInfoButton x:Name="PlaylistTracksHelpButton"
+                                                         Grid.Column="1"
+                                                         Margin="8,0,0,0"
+                                                         Width="18"
+                                                         Height="18"
+                                                         IconSize="12"
+                                                         VerticalAlignment="Center"
+                                                         PopupPlacement="Left"
+                                                         Title="プレイリストの管理・並べ替え"
+                                                         Description="・収録曲はファイルパスではなく永続識別子で保持されるため、ファイル移動・リネーム後も参照が維持されます。&#10;・曲やアルバムを追加する際、すでに収録済み（オフライン参照を含む）の楽曲や指定内の重複は自動スキップされます。&#10;・収録曲行をドラッグ＆ドロップすると曲順を変更でき、即時保存されます。"
+                                                         Note="検索フィルタ入力中および収録曲が 1 曲以下のときは並べ替えが無効になります。オフライン状態の楽曲は他曲の追加・除外・並べ替え後も保持され、手動で除外操作できます（単曲再生・キュー追加等は抑止され、一括／シャッフル再生時は除外）。名称は前後空白除去後に空不可・最大 100 文字・同名重複不可（大文字・小文字区別なし）です。"
+                                                         ToolTip="プレイリスト管理・並べ替えの説明を表示"
+                                                         AutomationProperties.Name="プレイリスト管理・並べ替えの説明を表示"/>
+                            </Grid>
                             <TextBlock x:Name="HeroPlaylistSummaryText"
                                        Grid.Row="1"
                                        Text="{Binding SelectedPlaylistSummaryText}"

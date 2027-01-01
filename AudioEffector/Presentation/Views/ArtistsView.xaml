@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900">
 
@@ -119,12 +120,27 @@
                     </Grid>
                 </Border>
 
-                <!-- Summary -->
-                <TextBlock Grid.Column="2"
-                           Text="{Binding SummaryText}"
-                           Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                           FontSize="12"
-                           VerticalAlignment="Center"/>
+                <!-- Summary & Help -->
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SummaryText}"
+                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                               FontSize="12"
+                               VerticalAlignment="Center"/>
+                    <controls:HelpInfoButton x:Name="ArtistsHelpButton"
+                                             Margin="6,0,0,0"
+                                             Width="18"
+                                             Height="18"
+                                             IconSize="12"
+                                             VerticalAlignment="Center"
+                                             PopupPlacement="Left"
+                                             Title="アーティスト一覧の表示・検索・ソート"
+                                             Description="・左ペインでアーティストを選択すると、右ペインに所属アルバムと収録曲が表示されます。&#10;・検索ボックスでアーティスト名・アルバム名・曲名から絞り込めます。&#10;・ソートは 3 項目（名前順／曲数順／アルバム数順）の昇降順に対応します。"
+                                             Note="通常の一覧・検索には利用可能な楽曲のみが含まれ、オフライン（ファイル未検出）楽曲は表示されません。"
+                                             ToolTip="アーティスト一覧の表示・検索・ソートの説明を表示"
+                                             AutomationProperties.Name="アーティスト一覧の表示・検索・ソートの説明を表示"/>
+                </StackPanel>
             </Grid>
         </Border>
 
