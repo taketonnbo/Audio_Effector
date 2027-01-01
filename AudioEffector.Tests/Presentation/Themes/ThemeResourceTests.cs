@@ -4187,6 +4187,46 @@ public class ThemeResourceTests
         });
     }
 
+    /// <summary>
+    /// アルバム一覧用の静的シャドウリソース（グリッド／リスト）が両テーマで凍結済み DropShadowEffect として定義され、
+    /// DarkTheme が LightTheme より高い不透明度を持つことを検証します（Issue #199）。
+    /// </summary>
+    [Fact]
+    public void Theme_アルバムアートシャドウリソース_両テーマで凍結済みDropShadowEffectとして定義され不透明度が適切であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+
+            var darkGridShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(sut["AlbumGridArtDropShadowEffect"]);
+            var lightGridShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(lightDict["AlbumGridArtDropShadowEffect"]);
+            var darkListShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(sut["AlbumListArtDropShadowEffect"]);
+            var lightListShadow = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(lightDict["AlbumListArtDropShadowEffect"]);
+
+            // Assert
+            Assert.True(darkGridShadow.IsFrozen);
+            Assert.True(lightGridShadow.IsFrozen);
+            Assert.True(darkListShadow.IsFrozen);
+            Assert.True(lightListShadow.IsFrozen);
+
+            Assert.InRange(darkGridShadow.BlurRadius, 8.0, 12.0);
+            Assert.InRange(lightGridShadow.BlurRadius, 8.0, 12.0);
+            Assert.InRange(darkListShadow.BlurRadius, 6.0, 10.0);
+            Assert.InRange(lightListShadow.BlurRadius, 6.0, 10.0);
+
+            Assert.True(darkGridShadow.Opacity > lightGridShadow.Opacity);
+            Assert.True(darkListShadow.Opacity > lightListShadow.Opacity);
+            Assert.True(darkGridShadow.ShadowDepth >= darkListShadow.ShadowDepth);
+            Assert.True(lightGridShadow.ShadowDepth >= lightListShadow.ShadowDepth);
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
