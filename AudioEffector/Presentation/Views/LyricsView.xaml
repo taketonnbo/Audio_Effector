@@ -151,6 +151,18 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
+
+                        <controls:HelpInfoButton x:Name="LyricsHelpButton"
+                                                 Margin="6,0,0,0"
+                                                 Width="18"
+                                                 Height="18"
+                                                 IconSize="12"
+                                                 PopupPlacement="Bottom"
+                                                 Title="歌詞表示と探索優先順位"
+                                                 Description="・探索優先順位: ① 同階層・同名の外部 .lrc ファイル（UTF-8 優先、Shift-JIS 自動フォールバック） ＞ ② 音声ファイルの埋め込み歌詞タグ ＞ ③ 歌詞なし&#10;・操作: 同期歌詞の行をクリックすると該当時刻へシークします（間奏空行・非同期歌詞はシーク対象外）。&#10;・右上ボタン: 「再読み込み」で外部編集を反映し、「LRC 自動生成」で同期歌詞の作成・編集画面へ切り替えます。"
+                                                 Note="外部 .lrc が空・破損していても音楽再生は継続し、埋め込み歌詞へ自動フォールバックします。"
+                                                 ToolTip="歌詞表示の説明を表示"
+                                                 AutomationProperties.Name="歌詞表示の説明を表示"/>
                     </StackPanel>
 
                     <!-- 右側: アクションボタン群（再読み込み / LRC 自動生成 / 閉じる） -->
