@@ -62,6 +62,7 @@
                           Grid.Column="2"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
+                          ScrollChanged="SettingsContentScrollViewer_ScrollChanged"
                           Padding="0,0,6,0">
                 <Grid MinHeight="{Binding ViewportHeight, ElementName=SettingsContentScrollViewer}">
                     <!-- General Settings Panel -->
@@ -101,7 +102,7 @@
                                                      IconSize="12"
                                                      PopupPlacement="Bottom"
                                                      Title="MCP 既定起動モードと連携方式"
-                                                     Description="外部 AI クライアントが launch_app ツールでモードを省略してアプリを起動したときに、「通常ウィンドウ」または「ミニプレイヤー」のどちらで開くかを指定します。&#10;・起動中: Named Pipe IPC 経由で再生や EQ をリアルタイム操作できます。&#10;・未起動時: ライブラリ・プレイリスト等のデータストアを直接参照する操作のみ動作します。"
+                                                     Description="外部 AI クライアントが launch_app ツールでモードを省略してアプリを起動したときに、「通常画面で起動」または「ミニプレイヤーで起動」のどちらで開くかを指定します。&#10;・起動中: Named Pipe IPC 経由で再生や EQ をリアルタイム操作できます。&#10;・未起動時: ライブラリ検索に加え、プレイリスト・スマートタグ・お気に入り・カスタム EQ プリセットなどデータストアへの直接読み書き操作が利用できます（再生制御等のライブ操作には本体起動が必要）。"
                                                      ToolTip="MCP 起動モードの説明を表示"
                                                      AutomationProperties.Name="MCP 起動モードの説明を表示"/>
                         </StackPanel>
@@ -423,8 +424,8 @@
                                                      IconSize="12"
                                                      PopupPlacement="Bottom"
                                                      Title="出力デバイス・排他モード・バッファ設定"
-                                                     Description="・出力デバイス変更: 再生中／一時停止中でも再生位置を保持してシームレスに再初期化します。&#10;・WASAPI 排他: 他アプリの音声を遮断して低遅延・高品位出力します（失敗時は共有 → WaveOut へ自動フォールバック）。&#10;・バッファサイズ: 小さいほど反応が速くなりますが、音切れする場合は大きめ（例: 100ms 以上）にしてください。"
-                                                     Note="DoP 出力選択時はビットパーフェクト維持のためアプリ側の音量調整・EQ・スペクトラムがバイパスされます。"
+                                                     Description="・出力デバイス変更: 再生中／一時停止中でも再生位置を保持してシームレスに再初期化します。&#10;・WASAPI 排他: 他アプリの音声を遮断して低遅延・高品位出力します（失敗時は共有 → WaveOut へ自動フォールバック）。&#10;・バッファサイズ: 既定は 100ms です。小さいほど反応が速くなりますが、音切れする場合は大きめ（例: 200ms 以上）にしてください。"
+                                                     Note="DoP 出力（WASAPI 排他＋DSD 音源時のみ有効）では、ビットパーフェクト維持のためアプリ側の音量調整・ミュート・EQ・ノーマライズ・スペクトラム（OFF）がバイパスされます（音量は DAC／出力機器側で調整）。"
                                                      ToolTip="オーディオデバイス設定の説明を表示"
                                                      AutomationProperties.Name="オーディオデバイス設定の説明を表示"/>
                         </StackPanel>
@@ -815,24 +816,33 @@
                         </StackPanel.Style>
                         <TextBlock Text="キーボードショートカット設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5" VerticalAlignment="Center">
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
                             <CheckBox x:Name="EnableGlobalShortcutsCheckBox"
-                                      Content="アプリがバックグラウンドでもショートカットキーを有効にする（グローバルショートカット）"
+                                      Grid.Column="0"
                                       IsChecked="{Binding EnableGlobalShortcuts, Mode=TwoWay}"
                                       Foreground="{DynamicResource TextForegroundBrush}"
-                                      VerticalContentAlignment="Center"/>
+                                      VerticalContentAlignment="Center">
+                                <TextBlock Text="アプリがバックグラウンドでもショートカットキーを有効にする（グローバルショートカット）"
+                                           TextWrapping="Wrap"/>
+                            </CheckBox>
                             <controls:HelpInfoButton x:Name="GlobalShortcutsHelpButton"
+                                                     Grid.Column="1"
                                                      Margin="6,0,0,0"
                                                      Width="18"
                                                      Height="18"
                                                      IconSize="12"
+                                                     VerticalAlignment="Center"
                                                      PopupPlacement="Left"
                                                      Title="グローバルショートカットの条件と競合検知"
-                                                     Description="・対象キー: 修飾キー（Ctrl / Alt / Win）付きの組み合わせ、またはハードウェアメディアキーのみグローバル登録されます。&#10;・競合検知: 他アプリが使用中のキーや修飾なしの単一キーは自動スキップされ、下部の警告欄に表示されます。"
+                                                     Description="・対象キー: 修飾キー（Ctrl / Alt / Win）付きの組み合わせ、またはハードウェアメディアキーのみグローバル登録されます。&#10;・競合検知: 他アプリが使用中のキーや修飾なし／Shift のみの単一キーは自動スキップされ、下部の警告欄に表示されます。"
                                                      Note="ショートカット入力ボックスへフォーカス中は誤競合防止のため一時的に停止します。"
                                                      ToolTip="グローバルショートカットの説明を表示"
                                                      AutomationProperties.Name="グローバルショートカットの説明を表示"/>
-                        </StackPanel>
+                        </Grid>
                         <TextBlock x:Name="GlobalShortcutsNoteTextBlock"
                                    Text="※修飾キー（Ctrl / Alt / Win）付きのショートカット、またはハードウェアメディアキーのみグローバル登録の対象となります。修飾キーなしの単一キーや他アプリと競合するキーは自動的にスキップされます。"
                                    FontSize="12"
@@ -891,8 +901,8 @@
                                                      IconSize="12"
                                                      PopupPlacement="Bottom"
                                                      Title="データ保存先の移行と安全性"
-                                                     Description="・移行対象: ライブラリ情報・プレイリスト・統計・スマートタグ・EQ プリセット等のアプリ管理データ。&#10;・安全性: 移行先に既存データがある場合は確認ダイアログが表示され、音楽ファイル本体は一切移動・削除されません。"
-                                                     Note="データ保存先を切り替えた後は、設定を完全に反映するためアプリの再起動が必要になる場合があります。"
+                                                     Description="・移行対象: ライブラリ情報・プレイリスト・お気に入り・再生履歴・統計・スマートタグ・EQ プリセット等のアプリ管理データ（settings.json 等は既定フォルダに残ります）。&#10;・安全性: 現在の保存先に既存データがある場合は移行確認ダイアログが表示され（移行先にも既存データがある場合は上書き警告）、音楽ファイル本体は一切移動・削除されません。"
+                                                     Note="切替後はアプリの再起動なしで各画面へ即時反映されます。"
                                                      ToolTip="データ保存先移行の説明を表示"
                                                      AutomationProperties.Name="データ保存先移行の説明を表示"/>
                         </StackPanel>
