@@ -157,6 +157,18 @@
                             CommandParameter="BtoA"
                             ToolTip="スロット B の設定をスロット A へコピー"
                             AutomationProperties.Name="スロット B の設定をスロット A へコピー"/>
+                    <controls:HelpInfoButton x:Name="TopToolbarHelpButton"
+                                             Margin="4,0,0,0"
+                                             Width="18"
+                                             Height="18"
+                                             BorderThickness="0"
+                                             IconSize="13"
+                                             PopupPlacement="Bottom"
+                                             Title="バイパス切替と A/B 比較"
+                                             Description="・バイパス: EQ 処理を一時的に無効にし、原音と聴き比べられます。&#10;・A/B 比較: 2 つのスロットに別設定を保持し、ワンクリックで切り替えられます。&#10;・A→B / B→A: 現在のスロット設定をもう一方へ複製して微調整を比較できます。"
+                                             Note="比較スロットは現在の画面セッション中に素早く聴き比べるための機能です。"
+                                             ToolTip="バイパスと A/B 比較の説明を表示"
+                                             AutomationProperties.Name="バイパスと A/B 比較の説明を表示"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -178,20 +190,32 @@
                           FontSize="12"
                           FontWeight="SemiBold"
                           VerticalAlignment="Center"
-                          Margin="0,0,12,0"
+                          Margin="0,0,6,0"
                           ToolTip="出力デバイス・スマートタグ・ジャンルに応じてプリセットを自動切替します"
                           AutomationProperties.Name="自動切替"/>
 
-                <Button DockPanel.Dock="Right"
-                        Content="自動切替ルール設定"
-                        Style="{DynamicResource SecondaryButtonStyle}"
-                            Padding="8,4"
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                    <Button Content="自動切替ルール設定"
+                            Style="{DynamicResource SecondaryButtonStyle}"
+                            Padding="6,4"
                             Height="28"
                             FontSize="11"
-                        Command="{Binding OpenAutoSwitchSettingsCommand}"
-                        Margin="10,0,0,0"
-                        ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"
-                        AutomationProperties.Name="自動切替ルール設定"/>
+                            Command="{Binding OpenAutoSwitchSettingsCommand}"
+                            ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"
+                            AutomationProperties.Name="自動切替ルール設定"/>
+                    <controls:HelpInfoButton x:Name="AutoSwitchHelpButton"
+                                             Margin="2,0,0,0"
+                                             Width="16"
+                                             Height="16"
+                                             BorderThickness="0"
+                                             IconSize="12"
+                                             PopupPlacement="Bottom"
+                                             Title="スマート自動切替"
+                                             Description="再生中の楽曲や出力環境に応じて EQ プリセットを自動で切り替えます。&#10;適用優先順位: ① スマートタグ ＞ ② 楽曲ジャンル ＞ ③ 出力デバイス"
+                                             Note="一致するルールがない場合は現在の手動選択が維持されます。"
+                                             ToolTip="スマート自動切替の説明を表示"
+                                             AutomationProperties.Name="スマート自動切替の説明を表示"/>
+                </StackPanel>
 
                 <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
                     <TextBlock Text="出力: "
@@ -245,13 +269,27 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock x:Name="PreampTitleText"
-                               Grid.Row="0"
-                               Text="PREAMP"
-                               HorizontalAlignment="Center"
-                               Foreground="{DynamicResource MutedTextForegroundBrush}"
-                               FontSize="11"
-                               FontWeight="SemiBold"/>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="PreampTitleText"
+                                   Text="PREAMP"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"/>
+                        <controls:HelpInfoButton x:Name="PreampHelpButton"
+                                                 Margin="2,0,0,0"
+                                                 Width="14"
+                                                 Height="14"
+                                                 BorderThickness="0"
+                                                 IconSize="11"
+                                                 VerticalAlignment="Center"
+                                                 PopupPlacement="Right"
+                                                 Title="プリアンプと音割れ防止"
+                                                 Description="特定帯域をブーストすると音量が上限を超え、音割れ（クリッピング）する場合があります。&#10;・ピークメーター: 出力ピークが赤く表示されたらプリアンプを下げてください。&#10;・Auto Gain: ブースト量に応じてプリアンプを自動補正します。&#10;・Limiter: 瞬間的なピークを抑えて歪みを防ぎます。"
+                                                 Note="推奨: ブースト中心の調整では Auto Gain と Limiter を有効にすると安全です。"
+                                                 ToolTip="プリアンプと音割れ防止の説明を表示"
+                                                 AutomationProperties.Name="プリアンプと音割れ防止の説明を表示"/>
+                    </StackPanel>
 
                     <TextBlock x:Name="PreampDbValueText"
                                Grid.Row="1"
@@ -395,6 +433,15 @@
                                 CommandParameter="Curve"
                                 ToolTip="インタラクティブ周波数特性カーブ表示へ切り替え"
                                 AutomationProperties.Name="カーブ"/>
+                        <controls:HelpInfoButton x:Name="EqBandsHelpButton"
+                                                 Margin="6,0,0,0"
+                                                 IconSize="14"
+                                                 PopupPlacement="Bottom"
+                                                 Title="10 バンド EQ とカーブ表示"
+                                                 Description="・スライダー: 31Hz〜16kHz の 10 帯域を縦フェーダーで調整します。&#10;・カーブ: 周波数特性の曲線上で各ポイントをドラッグ操作できます。&#10;・スペクトラム重ね合わせ: 再生中の音域分布を背景に重ねて視覚的に調整できます。"
+                                                 Note="全帯域およびプリアンプが 0 dB（フラット）のときは無加工で出力されます。"
+                                                 ToolTip="10 バンド EQ とカーブ表示の説明を表示"
+                                                 AutomationProperties.Name="10 バンド EQ とカーブ表示の説明を表示"/>
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
