@@ -51,7 +51,7 @@ public class HelpInfoButton : ToggleButton
         typeof(HelpInfoButton),
         new PropertyMetadata(string.Empty, OnContentPropertyChanged));
 
-    /// <summary>任意詳細リンク URI（http/https のみ許可）の依存関係プロパティ。</summary>
+    /// <summary>任意詳細リンク URI（絶対 URI かつ http/https のみ許可）の依存関係プロパティ。</summary>
     public static readonly DependencyProperty DetailLinkUriProperty = DependencyProperty.Register(
         nameof(DetailLinkUri),
         typeof(Uri),
@@ -378,21 +378,25 @@ public class HelpInfoButton : ToggleButton
     {
         DetailLinkClicked?.Invoke(this, EventArgs.Empty);
 
-        if (DetailLinkCommand != null && DetailLinkCommand.CanExecute(null))
+        if (DetailLinkCommand != null)
         {
-            DetailLinkCommand.Execute(null);
-            ClosePopup(restoreFocus: true);
+            if (DetailLinkCommand.CanExecute(null))
+            {
+                DetailLinkCommand.Execute(null);
+                ClosePopup(restoreFocus: true);
+            }
+
             e.Handled = true;
             return;
         }
 
-        if (DetailLinkUri != null &&
-            (string.Equals(DetailLinkUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(DetailLinkUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        if (DetailLinkUri is { IsAbsoluteUri: true } uri &&
+            (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
             try
             {
-                Process.Start(new ProcessStartInfo(DetailLinkUri.AbsoluteUri) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
             }
             catch (Exception)
             {

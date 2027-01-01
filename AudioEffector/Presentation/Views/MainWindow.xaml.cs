@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Controls;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
@@ -915,12 +916,7 @@ public partial class MainWindow : Window
             DependencyObject? current = focused;
             while (current != null)
             {
-                if (current is MenuBase or Popup)
-                {
-                    return true;
-                }
-
-                if (current is ComboBox comboBox && comboBox.IsDropDownOpen)
+                if (IsBlockingOverlayFocusElement(current))
                 {
                     return true;
                 }
@@ -937,6 +933,18 @@ public partial class MainWindow : Window
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 指定した要素が `Esc` による Zen Mode 解除や `F5` によるリフレッシュより優先すべきオーバーレイ／開状態コントロールかどうかを判定します。
+    /// </summary>
+    /// <param name="element">判定対象の要素。</param>
+    /// <returns>優先オーバーレイまたは開状態のヘルプ／コンボボックスである場合は <c>true</c>。</returns>
+    internal static bool IsBlockingOverlayFocusElement(DependencyObject element)
+    {
+        return element is MenuBase or Popup
+            || element is HelpInfoButton { IsChecked: true }
+            || element is ComboBox { IsDropDownOpen: true };
     }
 
     /// <summary>

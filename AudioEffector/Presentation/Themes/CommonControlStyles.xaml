@@ -1600,6 +1600,7 @@
                                PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                PopupAnimation="None"
                                StaysOpen="False"
+                               HorizontalOffset="0"
                                VerticalOffset="4">
                             <Border Background="{DynamicResource TitleBarDropdownBackgroundBrush}"
                                     BorderBrush="{DynamicResource TitleBarDropdownBorderBrush}"
@@ -1626,6 +1627,7 @@
                                                    TextWrapping="Wrap"
                                                    VerticalAlignment="Center"
                                                    Margin="0,0,8,0"/>
+                                        <!-- 同辞書内先行定義のため StaticResource 参照（ThemeResourceTests のテーマ辞書参照検証と整合） -->
                                         <Button x:Name="PART_CloseButton"
                                                 Grid.Column="1"
                                                 Style="{StaticResource IconButtonStyle}"
@@ -1650,7 +1652,7 @@
                                                Foreground="{DynamicResource TextForegroundBrush}"
                                                TextWrapping="Wrap"/>
 
-                                    <!-- 任意詳細リンク -->
+                                    <!-- 任意詳細リンク（同辞書内先行定義のため StaticResource 参照） -->
                                     <Button x:Name="PART_DetailLinkButton"
                                             Style="{StaticResource SubtleButtonStyle}"
                                             Content="{TemplateBinding DetailLinkText}"
@@ -1670,7 +1672,7 @@
                                         <TextBlock Text="{TemplateBinding Note}"
                                                    FontSize="12"
                                                    LineHeight="18"
-                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                                    TextWrapping="Wrap"/>
                                     </Border>
                                 </StackPanel>
@@ -1706,7 +1708,20 @@
                             <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                             <Setter TargetName="HelpIcon" Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                         </MultiTrigger>
+                        <Trigger Property="PopupPlacement" Value="Top">
+                            <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="0"/>
+                            <Setter TargetName="PART_Popup" Property="VerticalOffset" Value="-4"/>
+                        </Trigger>
+                        <Trigger Property="PopupPlacement" Value="Left">
+                            <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="-4"/>
+                            <Setter TargetName="PART_Popup" Property="VerticalOffset" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="PopupPlacement" Value="Right">
+                            <Setter TargetName="PART_Popup" Property="HorizontalOffset" Value="4"/>
+                            <Setter TargetName="PART_Popup" Property="VerticalOffset" Value="0"/>
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="IsHitTestVisible" Value="False"/>
                             <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource AccentHoverBackgroundBrush}"/>
                             <Setter TargetName="HelpIcon" Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                         </Trigger>
