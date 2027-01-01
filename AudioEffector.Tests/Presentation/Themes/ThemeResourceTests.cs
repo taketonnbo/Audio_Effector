@@ -4187,6 +4187,66 @@ public class ThemeResourceTests
         });
     }
 
+    /// <summary>
+    /// 共通ヘルプアイコン（IconHelp）および HelpInfoButtonStyle が DarkTheme / LightTheme 両方で解決でき、
+    /// 色直書きや DropShadowEffect 等の高負荷エフェクトを含まないことを検証します（Issue #1310）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void HelpInfoButtonStyle_両テーマ読み込み時_IconHelp解決と直書き色およびDropShadow非使用を満たすこと(string themeRelativePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var commonStylesDoc = XDocument.Load(commonStylesPath);
+            var helpStyleElement = commonStylesDoc.Root!
+                .Elements()
+                .FirstOrDefault(e =>
+                    e.Name.LocalName == "Style" &&
+                    e.Attribute(XamlNamespace + "Key")?.Value == "HelpInfoButtonStyle");
+            Assert.NotNull(helpStyleElement);
+
+            string styleXml = helpStyleElement.ToString();
+            Assert.DoesNotContain("DropShadowEffect", styleXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("#", styleXml, StringComparison.Ordinal);
+            Assert.Contains("TitleBarDropdownBackgroundBrush", styleXml, StringComparison.Ordinal);
+            Assert.Contains("TitleBarDropdownBorderBrush", styleXml, StringComparison.Ordinal);
+            Assert.Contains("IconHelp", styleXml, StringComparison.Ordinal);
+
+            var merged = new ResourceDictionary();
+            merged.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themeRelativePath}")
+            });
+            merged.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/Icons.xaml")
+            });
+            merged.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            });
+
+            // Act & Assert
+            var iconHelp = Assert.IsType<StreamGeometry>(merged["IconHelp"]);
+            Assert.False(iconHelp.Bounds.IsEmpty);
+            var helpStyle = Assert.IsType<Style>(merged["HelpInfoButtonStyle"]);
+            Assert.Equal(typeof(AudioEffector.Presentation.Controls.HelpInfoButton), helpStyle.TargetType);
+
+            var button = new AudioEffector.Presentation.Controls.HelpInfoButton
+            {
+                Resources = merged,
+                Style = helpStyle,
+                Title = "テスト",
+                Description = "説明"
+            };
+            Assert.True(button.ApplyTemplate());
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;

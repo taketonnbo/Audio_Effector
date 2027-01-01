@@ -2656,7 +2656,12 @@ public sealed class MainWindowTests
             string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", themeFileName);
             string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
             var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
-            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(
+                File.ReadAllText(commonStylesPath)
+                    .Replace(
+                        "clr-namespace:AudioEffector.Presentation.Controls\"",
+                        "clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector\"",
+                        StringComparison.Ordinal));
             var doc = XDocument.Load(mainWindowXamlPath);
             XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
             XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -2738,7 +2743,12 @@ public sealed class MainWindowTests
             string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
             string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
             var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
-            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(
+                File.ReadAllText(commonStylesPath)
+                    .Replace(
+                        "clr-namespace:AudioEffector.Presentation.Controls\"",
+                        "clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector\"",
+                        StringComparison.Ordinal));
             var doc = XDocument.Load(mainWindowXamlPath);
             XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
             XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -2812,7 +2822,12 @@ public sealed class MainWindowTests
             string themeXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
             string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
             var themeDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(themeXamlPath));
-            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(File.ReadAllText(commonStylesPath));
+            var commonStylesDict = (ResourceDictionary)XamlReader.Parse(
+                File.ReadAllText(commonStylesPath)
+                    .Replace(
+                        "clr-namespace:AudioEffector.Presentation.Controls\"",
+                        "clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector\"",
+                        StringComparison.Ordinal));
             var doc = XDocument.Load(mainWindowXamlPath);
             XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
             XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -3392,7 +3407,12 @@ public sealed class MainWindowTests
             foreach (string relPath in sharedDictionaries)
             {
                 string fullPath = Path.Combine(repoRoot!, relPath.Replace('/', Path.DirectorySeparatorChar));
-                hostWindow.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(File.ReadAllText(fullPath)));
+                string rawXaml = File.ReadAllText(fullPath)
+                    .Replace(
+                        "clr-namespace:AudioEffector.Presentation.Controls\"",
+                        "clr-namespace:AudioEffector.Presentation.Controls;assembly=AudioEffector\"",
+                        StringComparison.Ordinal);
+                hostWindow.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(rawXaml));
             }
 
             var sliderStyleXml = new XElement(neonSliderStyleEl);
