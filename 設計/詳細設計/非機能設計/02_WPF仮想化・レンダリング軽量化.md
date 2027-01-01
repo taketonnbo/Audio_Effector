@@ -48,7 +48,7 @@ flowchart LR
 | 方式名 | 適用対象 | 実装内容（As-Is） |
 | :--- | :--- | :--- |
 | **収録曲トレイ遅延生成** | `LibraryView.xaml` | 未展開アルバムカードでは収録曲 `ItemsControl` のテンプレートを `{x:Null}` とし、`IsExpanded="True"` 時のみ対象 1 カード分の収録曲リストを生成する |
-| **`DropShadowEffect` 排除** | `LibraryView.xaml` ほか主要一覧 | 再生オーバーレイや浮遊トレイから `DropShadowEffect` を撤去し、非ホバー時は `Visibility="Collapsed"`、発光表現は半透明 `Path` / `Border` の GPU 描画へ置換する |
+| **`DropShadowEffect` 排除と静的背面例外** | `LibraryView.xaml` ほか主要一覧 | 再生オーバーレイや浮遊トレイから `DropShadowEffect` を撤去し、非ホバー時は `Visibility="Collapsed"`、発光表現は半透明 `Path` / `Border` の GPU 描画へ置換する。なお、アルバム一覧グリッド・リストのアート背面影に限り、角丸クリップ層や子要素（画像・ホバーオーバーレイ）から分離した空の背面兄弟 `Border`（`IsHitTestVisible="False"`）へ `po:Freeze="True"` 済みの静的リソース（`AlbumGridArtDropShadowEffect` / `AlbumListArtDropShadowEffect`）を限定適用し、実機スクロール性能に課題が確認された場合は擬似シャドウ等へ再検討する |
 | **事前ブラー＋`BitmapCache`** | `TabBackgroundImageLoader` / `MainWindow.xaml` | リアルタイム `BlurEffect` を撤去し、バックグラウンドで縮小解像度（長辺 `360px`）へ事前ブラーを適用・`Freeze()` キャッシュした単一画像を `CacheMode="BitmapCache"` レイヤーへ表示する |
 | **`MarqueeTextBlock` 遅延生成** | `MarqueeTextBlock` | 初期状態は `_container`（`Grid`）と `_staticTextBlock` の 2 要素のみ生成し、ホバーかつテキスト溢れ確定時にのみ `EnsureScrollVisuals()` でスクロール用 `Canvas`・`TextBlock`×2・`TranslateTransform` を遅延生成する |
 | **GPU 合成描画・静的 `EventArgs`** | `SpectrumCanvasControl` / `GoniometerControl` / `SpectrumBarItem` | `SpectrumCanvasControl` は `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush` および `WriteableBitmap` 行シフトで描画し、バー伸縮は `ScaleTransform.ScaleY`（Measure/Arrange 0 回）を採用する。`SpectrumBarItem` は `PropertyChangedEventArgs` を静的キャッシュしてゼロアロケーション化する |
