@@ -54,6 +54,8 @@ public class DeviceSyncHelpIndicatorsTests
     [InlineData("DeviceSyncView.xaml", "DeviceTransferHelpButton", "空き容量")]
     [InlineData("DeviceSyncView.xaml", "DeviceTransferHelpButton", "不完全ファイル")]
     [InlineData("DeviceManagerDialog.xaml", "DeviceManagerHelpButton", "オンデマンド")]
+    [InlineData("DeviceManagerDialog.xaml", "DeviceManagerHelpButton", "アルバムフォルダ（中身を含む）")]
+    [InlineData("DeviceManagerDialog.xaml", "DeviceManagerHelpButton", "空になった親アーティストフォルダ")]
     [InlineData("DeviceManagerDialog.xaml", "DeviceManagerHelpButton", "PC 上の元音源ファイルは削除されません")]
     public void Views_ヘルプ重要制約語句_期待する案内文言が含まれていること(
         string viewFileName,
