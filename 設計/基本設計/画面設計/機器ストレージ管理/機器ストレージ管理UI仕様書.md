@@ -56,7 +56,7 @@
   - `NeonCyanBrush`（見出し `Installed Albums on Device`・不定／確定プログレスバー・PC 取り込みアイコン `⬇`・取り込みフェーズテキスト）
   - `DangerBrush`（アルバム削除アイコン `🗑`・楽曲削除アイコン `✖`）
   - `TextForegroundBrush`（アルバム名・処理中ファイル名・中止ボタン文字）、`SecondaryTextForegroundBrush`（走査中テキスト・収録曲名・件数表示）、`MutedTextForegroundBrush`（アーティスト名・曲数表示）
-- **共通コントロールスタイル**: `IconButtonStyle`（アルバム／楽曲の取り込み・削除ボタン）、`SecondaryButtonStyle`（`Close` ボタン）。
+- **共通コントロールスタイル**: `IconButtonStyle`（アルバム／楽曲の取り込み・削除ボタン）、`SecondaryButtonStyle`（`Close` ボタン）、`HelpInfoButtonStyle`（`DeviceManagerHelpButton`、`Icons.xaml` の `IconHelp` を参照）。
 
 ## 5. 構成要素と状態表現
 
@@ -75,3 +75,4 @@
   - アルバムまたは楽曲の `⬇` ボタンクリックで `ImportAlbumCommand` / `ImportTrackCommand` を実行し、未展開アルバムの場合は直前に当該 1 アルバム分のみオンデマンド取得したうえで保存先フォルダ選択・PC 逆転送を開始する（中止は `CancelImportCommand`）。直前オンデマンド取得で例外が発生した場合は下記の読み込みエラーと同様に日本語メッセージと折りたたみ詳細へ分離して通知し、取り込みを中断する。完了時は完全成功なら成功トースト、失敗・スキップ・中断ありなら `TransferResultDialog` を表示する。
   - アルバムまたは楽曲の `🗑` / `✖` ボタンクリックで `DeleteAlbumCommand` / `DeleteTrackCommand` を実行し、共通確認ダイアログ（安全側既定）を経て削除する（未展開アルバムのまま削除可能）。アルバム一覧読み込み・収録楽曲オンデマンド読み込み（展開時／逆転送前）・ファイル削除・アルバム削除で例外が発生した場合は、元例外を NLog へ記録したうえで `DeviceTransferErrorMessageResolver` による日本語メッセージを `IDialogService.ShowError` の本文へ、元例外詳細（`ex.ToString()`）を折りたたみ詳細エリアへ格納して表示する（`[CN-APP-010]`）。
   - `Close` ボタンまたはウィンドウ閉じる操作でダイアログを閉じる（逆転送中は中断確認ダイアログを表示）。終了後は呼び出し元の機器転送画面で現在フォルダ・重複状態・空き容量表示を最新化する。
+  - 見出し右横の `DeviceManagerHelpButton`（`HelpInfoButton`, `PopupPlacement="Bottom"`）クリックで、オンデマンド読み込み・「PC へ取り込み」と「機器から削除」の対象範囲（PC 元音源は削除されない旨等）をモードレス表示する。

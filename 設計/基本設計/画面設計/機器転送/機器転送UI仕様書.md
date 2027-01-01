@@ -68,7 +68,7 @@
   - `TextForegroundBrush`（主要テキスト・ファイル／アルバム名）、`SecondaryTextForegroundBrush`（パス・容量・曲名・件数）、`MutedTextForegroundBrush`（セクション見出し・アーティスト名・無効理由ヒント）
   - `HiResBadgeBrush`（フォルダアイコン `📁`）、`DangerBrush`（空き容量不足時の選択サマリ強調・警告枠・失敗件数）
   - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（入力・リスト・スプリッター・進捗トラック）
-- **共通コントロールスタイル**: `SurfaceCardBorderStyle`, `NeonComboBoxStyle`, `PrimaryButtonStyle`（`TRANSFER SELECTED`・モーダル主ボタン）, `SecondaryButtonStyle`（再検出・Manage・ナビゲーション・中止・キャンセル）, `StatusBadgeBorderStyle`（接続種別バッジ）, `StandardListBoxItemStyle`（機器ディレクトリ一覧行）。
+- **共通コントロールスタイル**: `SurfaceCardBorderStyle`, `NeonComboBoxStyle`, `PrimaryButtonStyle`（`TRANSFER SELECTED`・モーダル主ボタン）, `SecondaryButtonStyle`（再検出・Manage・ナビゲーション・中止・キャンセル）, `StatusBadgeBorderStyle`（接続種別バッジ）, `StandardListBoxItemStyle`（機器ディレクトリ一覧行）, `HelpInfoButtonStyle`（`DeviceExplorerHelpButton` / `DeviceTransferHelpButton`、`Icons.xaml` の `IconHelp` を参照）。
 
 ## 5. 構成要素と状態表現
 
@@ -87,3 +87,4 @@
   - `↻ 機器を再検出` で `RefreshDrivesCommand`、`⚙ Manage` で `ShowDeviceManagerCommand`（`DeviceManagerDialog` 起動）を実行する。手動画面リフレッシュ（`F5` 等）が機器転送画面表示中に実行された場合は、`RefreshDrivesAsync` により接続機器検出をバックグラウンド非同期で実行して一覧へ反映する（転送実行中は抑止）。
   - `TRANSFER SELECTED` クリックで `TransferSelectedCommand` を実行し、必要時のみ `TransferConfirmationDialog` を表示後、`SelectedDevice.RootPath` を `DeviceRootPath` として転送リクエストへ渡して転送を開始する（FileSystem / MTP 双方でルート境界外・パストラバーサルを拒否）。転送完了時は完全成功なら非ブロッキング成功トースト、失敗・スキップ・中断ありなら `TransferResultDialog` を表示する（`TransferResultDialog` の失敗理由・致命的中断文言および接続・フォルダ読込・転送エラーダイアログ本文には、`DeviceTransferErrorMessageResolver` による日本語メッセージのみを表示し、元例外詳細は NLog および折りたたみ詳細エリアへ格納する）。
   - 転送中の `✕ 転送を中止` クリックで `CancelTransferCommand` を実行する。
+  - モードレスヘルプボタンとして、機器一覧見出し横の `DeviceExplorerHelpButton`（未接続時の確認ポイント・既定転送先記憶・階層探索）、および転送ボタン上部の `DeviceTransferHelpButton`（空き容量チェック・重複スキップ・中断時一時ファイル削除）を配置する。
