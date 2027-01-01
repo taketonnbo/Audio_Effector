@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    mc:Ignorable="po">
     
     <!-- Colors -->
     <Color x:Key="WindowBackgroundColor">#F5F5F5</Color>
@@ -179,5 +182,7 @@
     <!-- Dynamic Theme Drop Shadows (Light Theme: Soft, subtle opacity) -->
     <DropShadowEffect x:Key="CardDropShadowEffect" Color="#000000" BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.30"/>
     <DropShadowEffect x:Key="AlbumArtDropShadowEffect" Color="#000000" BlurRadius="20" ShadowDepth="5" Direction="270" Opacity="0.35"/>
+    <DropShadowEffect x:Key="AlbumGridArtDropShadowEffect" po:Freeze="True" Color="#000000" BlurRadius="10" ShadowDepth="4" Direction="270" Opacity="0.28"/>
+    <DropShadowEffect x:Key="AlbumListArtDropShadowEffect" po:Freeze="True" Color="#000000" BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.22"/>
 
 </ResourceDictionary>
