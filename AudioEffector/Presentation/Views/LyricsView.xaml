@@ -98,7 +98,7 @@
                     Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="16,0,12,0">
+                    Padding="10,0,8,0">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Visibility" Value="Visible"/>
@@ -131,8 +131,8 @@
                         <!-- ソース・同期種別バッジ -->
                         <Border x:Name="SourceTypeBadge"
                                 Style="{DynamicResource FormatBadgeBorderStyle}"
-                                Padding="8,2"
-                                Margin="8,0,0,0"
+                                Padding="6,2"
+                                Margin="6,0,0,0"
                                 Visibility="{Binding HasSourceBadge, Converter={StaticResource BoolToVis}}">
                             <TextBlock x:Name="SourceTypeBadgeText"
                                        Text="{Binding SourceBadgeText}"
@@ -153,7 +153,7 @@
                         </Border>
 
                         <controls:HelpInfoButton x:Name="LyricsHelpButton"
-                                                 Margin="6,0,0,0"
+                                                 Margin="4,0,0,0"
                                                  Width="18"
                                                  Height="18"
                                                  IconSize="12"
@@ -169,11 +169,11 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="HeaderReloadButton"
                                 Style="{DynamicResource IconButtonStyle}"
-                                Width="28"
-                                Height="28"
+                                Width="24"
+                                Height="24"
                                 Command="{Binding ReloadLyricsCommand}"
                                 IsEnabled="{Binding CanReloadLyrics}"
-                                Margin="0,0,4,0"
+                                Margin="0,0,2,0"
                                 ToolTip="歌詞を再読み込み"
                                 AutomationProperties.Name="歌詞を再読み込み">
                             <Path Data="{DynamicResource IconRefresh}"
@@ -183,11 +183,11 @@
 
                         <Button x:Name="HeaderGenerateLrcButton"
                                 Style="{DynamicResource IconButtonStyle}"
-                                Width="28"
-                                Height="28"
+                                Width="24"
+                                Height="24"
                                 Command="{Binding RequestGenerateLrcCommand}"
                                 IsEnabled="{Binding CanGenerateLrc}"
-                                Margin="0,0,4,0"
+                                Margin="0,0,2,0"
                                 ToolTip="{Binding GenerateLrcToolTip}"
                                 AutomationProperties.Name="LRC を自動生成・再生成">
                             <Path Data="{DynamicResource IconAutoAwesome}"

@@ -89,7 +89,7 @@
                     Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="16,0,12,0">
+                    Padding="10,0,8,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -103,20 +103,20 @@
                               Width="14"
                               Height="14"
                               Stretch="Uniform"
-                              Margin="0,0,8,0"/>
+                              Margin="0,0,5,0"/>
                         <TextBlock Text="LRC 自動生成"
-                                   FontSize="14"
+                                   FontSize="13"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextForegroundBrush}"
                                    VerticalAlignment="Center"/>
                         <controls:HelpInfoButton x:Name="LrcGeneratorHelpButton"
-                                                 Margin="6,0,0,0"
+                                                 Margin="4,0,0,0"
                                                  Width="18"
                                                  Height="18"
                                                  IconSize="12"
                                                  PopupPlacement="Bottom"
                                                  Title="LRC 自動生成の 2 方式"
-                                                 Description="外部サーバーへ音声を送らず、ローカルの Whisper モデルで同期歌詞（.lrc）を作成します。&#10;・テキストから生成（強制アライメント）: 用意した .txt の歌詞表記をそのまま活かし、正確な時刻タグを付与します。&#10;・音声から文字起こし: 歌詞テキストなしで音声からフレーズと時刻を生成します（誤認識時は保存前に手動修正できます）。"
+                                                 Description="外部サーバーへ音声を送らず、ローカルの Whisper モデルで同期歌詞（.lrc）を作成します。&#10;・テキストから生成（強制アライメント）: 用意した .txt の歌詞表記をそのまま活かし、時刻タグを付与します（ズレる場合はプレビュー画面で補正・修正できます）。&#10;・音声から文字起こし: 歌詞テキストなしで音声からフレーズと時刻を生成します（誤認識時は保存前に手動修正できます）。"
                                                  Note="元音声ファイルや入力元 .txt は改変されません。既存 .lrc がある場合は保存前に上書き確認が表示されます。"
                                                  ToolTip="LRC 自動生成の説明を表示"
                                                  AutomationProperties.Name="LRC 自動生成の説明を表示"/>
@@ -136,16 +136,18 @@
                                 Content="← 歌詞へ戻る"
                                 Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding BackToLyricsCommand}"
-                                Height="28"
-                                Margin="0,0,4,0"
+                                Height="26"
+                                FontSize="11"
+                                Padding="5,2"
+                                Margin="0,0,2,0"
                                 ToolTip="同期歌詞表示へ戻る"
                                 AutomationProperties.Name="同期歌詞表示へ戻る"/>
                         <Button x:Name="CloseGeneratorButton"
                                 Content="✕"
                                 Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding CloseGeneratorCommand}"
-                                Width="28"
-                                Height="28"
+                                Width="24"
+                                Height="26"
                                 Padding="0"
                                 ToolTip="パネルを閉じる"
                                 AutomationProperties.Name="LRC自動生成パネルを閉じる"/>
@@ -216,8 +218,8 @@
                                                      IconSize="12"
                                                      PopupPlacement="Left"
                                                      Title="ローカル Whisper モデルの管理"
-                                                     Description="音声認識は完全オフラインで動作します。初回のみモデルのダウンロード（または配置済み .bin ファイル指定）が必要です。&#10;・tiny: 軽量・高速（精度は控えめ）&#10;・base（既定）: 精度と速度のバランス型&#10;・small: 高精度（処理時間・容量は大きめ）"
-                                                     Note="モデル未配置のままでも既存 .lrc のオフセット調整・手動編集・保存は利用できます。"
+                                                     Description="音声認識は完全オフラインで動作します。初回のみ標準モデル（base）のダウンロード、または配置済み .bin ファイル指定が必要です。&#10;・tiny（約 75MB）: 軽量・高速（精度は控えめ）&#10;・base（約 142MB / 既定）: 精度と速度のバランス型&#10;・small（約 465MB）: 高精度（処理時間・容量は大きめ）"
+                                                     Note="「再DL」は標準の base モデルを取得します。tiny / small 等を利用する場合は配置済みの .bin を「モデル指定」で選択してください。モデル未配置でも既存 .lrc のオフセット調整・手動編集・保存は利用できます。"
                                                      ToolTip="ローカルモデルの説明を表示"
                                                      AutomationProperties.Name="ローカルモデルの説明を表示"/>
                         </StackPanel>
