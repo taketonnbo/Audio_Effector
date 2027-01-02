@@ -405,6 +405,7 @@ namespace AudioEffector.Presentation.ViewModels
                     }
 
                     UpdateCurrentTabBackground();
+                    UpdateSidebarPlaylistSelectionState();
                 }
             }
         }
@@ -430,7 +431,7 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
-        /// 左サイドバーが固定展開状態（200px）かどうかを示すプロパティ
+        /// 左サイドバーが固定展開状態（232px）かどうかを示すプロパティ
         /// </summary>
         public bool IsSidebarPinned
         {
@@ -438,6 +439,288 @@ namespace AudioEffector.Presentation.ViewModels
             set => SetSidebarMode(
                 value ? SidebarDisplayMode.PinnedExpanded : SidebarDisplayMode.AutoExpand,
                 persist: true);
+        }
+
+        private readonly ObservableCollection<SidebarPlaylistItemViewModel> _sidebarPlaylists = [];
+        private bool _isSidebarPlaylistsExpanded;
+        private List<string> _pinnedPlaylistIds = [];
+        private int _hiddenSidebarPlaylistCount;
+        private bool _isSidebarPlaylistChildSelected;
+
+        /// <summary>
+        /// 左サイドバーのプレイリスト子項目一覧を展開表示するかどうかを取得または設定します
+        /// </summary>
+        public bool IsSidebarPlaylistsExpanded
+        {
+            get => _isSidebarPlaylistsExpanded;
+            set
+            {
+                if (_isSidebarPlaylistsExpanded == value)
+                {
+                    return;
+                }
+
+                _isSidebarPlaylistsExpanded = value;
+                OnPropertyChanged();
+                _uiSettingsService.UpdateSettings(settings => settings.IsSidebarPlaylistsExpanded = value);
+                if (value && Playlist != null && !Playlist.IsPlaylistsLoaded)
+                {
+                    _ = Playlist.EnsurePlaylistsLoadedAsync();
+                }
+
+                UpdateSidebarPlaylistSelectionState();
+            }
+        }
+
+        /// <summary>
+        /// 左サイドバーにインデント表示するプレイリスト一覧（ピン留め優先 → 最終更新日時降順、最大 5 件）
+        /// </summary>
+        public ObservableCollection<SidebarPlaylistItemViewModel> SidebarPlaylists => _sidebarPlaylists;
+
+        /// <summary>
+        /// 表示上限を超えたため省略されているプレイリスト件数
+        /// </summary>
+        public int HiddenSidebarPlaylistCount
+        {
+            get => _hiddenSidebarPlaylistCount;
+            private set
+            {
+                if (SetProperty(ref _hiddenSidebarPlaylistCount, value))
+                {
+                    OnPropertyChanged(nameof(HasHiddenSidebarPlaylists));
+                    OnPropertyChanged(nameof(HiddenSidebarPlaylistsText));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 表示上限超過の「すべて表示...」リンクを表示するかどうか
+        /// </summary>
+        public bool HasHiddenSidebarPlaylists => _hiddenSidebarPlaylistCount > 0;
+
+        /// <summary>
+        /// 上限超過時のリンク文言
+        /// </summary>
+        public string HiddenSidebarPlaylistsText => $"すべて表示...（他 {_hiddenSidebarPlaylistCount} 件）";
+
+        /// <summary>
+        /// サイドバーのプレイリスト一覧読込が完了しているかどうか
+        /// </summary>
+        public bool IsSidebarPlaylistsLoaded => Playlist?.IsPlaylistsLoaded ?? false;
+
+        /// <summary>
+        /// 読込完了後に表示対象プレイリストが 0 件かどうか
+        /// </summary>
+        public bool IsSidebarPlaylistsEmpty => IsSidebarPlaylistsLoaded && _sidebarPlaylists.Count == 0;
+
+        /// <summary>
+        /// 現在サイドバー上に表示されている子プレイリスト項目が選択中かどうか（親行の控えめインジケータ用）
+        /// </summary>
+        public bool IsSidebarPlaylistChildSelected
+        {
+            get => _isSidebarPlaylistChildSelected;
+            private set => SetProperty(ref _isSidebarPlaylistChildSelected, value);
+        }
+
+        /// <summary>
+        /// 現在のピン留めプレイリスト ID 一覧（正規化済み・登録順）
+        /// </summary>
+        public IReadOnlyList<string> PinnedPlaylistIds => _pinnedPlaylistIds;
+
+        /// <summary>
+        /// 左サイドバーのプレイリスト子項目展開状態を切り替えるコマンド
+        /// </summary>
+        public ICommand ToggleSidebarPlaylistsExpandedCommand { get; }
+
+        /// <summary>
+        /// 左サイドバーの子プレイリスト項目を開き、一覧画面へ遷移するコマンド
+        /// </summary>
+        public ICommand OpenPlaylistFromSidebarCommand { get; }
+
+        /// <summary>
+        /// 左サイドバーから新規プレイリスト作成を開始するコマンド
+        /// </summary>
+        public ICommand CreatePlaylistFromSidebarCommand { get; }
+
+        /// <summary>
+        /// プレイリストの左サイドバーピン留め／解除を切り替えるコマンド
+        /// </summary>
+        public ICommand TogglePinPlaylistCommand { get; }
+
+        /// <summary>
+        /// 指定されたプレイリストが左サイドバーへピン留めされているかを判定します
+        /// </summary>
+        /// <param name="playlistId">判定対象のプレイリスト ID</param>
+        /// <returns>ピン留めされている場合は true</returns>
+        public bool IsPlaylistPinned(PlaylistId playlistId)
+        {
+            string target = playlistId.ToString();
+            return _pinnedPlaylistIds.Contains(target, StringComparer.OrdinalIgnoreCase);
+        }
+
+        private void TogglePinPlaylist(object? parameter)
+        {
+            var playlist = PlaylistViewModel.UnwrapPlaylist(parameter);
+            if (playlist == null)
+            {
+                return;
+            }
+
+            TogglePinPlaylist(playlist);
+        }
+
+        private void TogglePinPlaylist(UserPlaylist playlist)
+        {
+            string targetId = playlist.Id.ToString();
+            int existingIndex = _pinnedPlaylistIds.FindIndex(id => string.Equals(id, targetId, StringComparison.OrdinalIgnoreCase));
+            if (existingIndex >= 0)
+            {
+                _pinnedPlaylistIds.RemoveAt(existingIndex);
+            }
+            else
+            {
+                _pinnedPlaylistIds.Add(targetId);
+            }
+
+            var persistedCopy = UiSettings.NormalizePinnedPlaylistIds(_pinnedPlaylistIds);
+            _pinnedPlaylistIds = persistedCopy;
+            _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(persistedCopy));
+            Playlist?.SyncPinnedStates();
+            RefreshSidebarPlaylists(persistCleanup: false);
+            OnPropertyChanged(nameof(PinnedPlaylistIds));
+        }
+
+        private void OpenPlaylistFromSidebar(object? parameter)
+        {
+            var playlist = PlaylistViewModel.UnwrapPlaylist(parameter);
+            if (playlist == null)
+            {
+                return;
+            }
+
+            if (SwitchViewCommand.CanExecute(ViewType.Playlists))
+            {
+                SwitchViewCommand.Execute(ViewType.Playlists);
+            }
+            else
+            {
+                CurrentViewType = ViewType.Playlists;
+            }
+
+            if (Playlist != null)
+            {
+                _ = Playlist.SelectPlaylistAsync(playlist);
+            }
+        }
+
+        /// <summary>
+        /// サイドバー表示対象プレイリスト一覧をハイブリッドロジックで差分更新します
+        /// </summary>
+        /// <param name="persistCleanup">削除済みピン留め ID の除去結果を永続設定へ反映する場合は true</param>
+        internal void RefreshSidebarPlaylists(bool persistCleanup = true)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var allPlaylists = Playlist?.UserPlaylists ?? [];
+            bool isLoaded = Playlist?.IsPlaylistsLoaded ?? false;
+            var selection = SidebarPlaylistSelector.Select(
+                allPlaylists,
+                _pinnedPlaylistIds,
+                SidebarPlaylistSelector.DefaultMaxCount);
+
+            if (persistCleanup && isLoaded && selection.HasRemovedPinnedIds)
+            {
+                _pinnedPlaylistIds = selection.ValidPinnedIds.ToList();
+                var persistedCopy = UiSettings.NormalizePinnedPlaylistIds(_pinnedPlaylistIds);
+                _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(persistedCopy));
+                OnPropertyChanged(nameof(PinnedPlaylistIds));
+            }
+
+            var selectedId = Playlist?.SelectedPlaylist?.Id;
+            bool isPlaylistView = IsPlaylistSectionActive;
+
+            var entries = selection.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                bool isItemSelected = isPlaylistView && selectedId.HasValue && entry.Playlist.Id == selectedId.Value;
+
+                if (i < _sidebarPlaylists.Count && _sidebarPlaylists[i].Id == entry.Playlist.Id)
+                {
+                    _sidebarPlaylists[i].UpdateFrom(entry.Playlist, entry.IsPinned, isItemSelected);
+                    continue;
+                }
+
+                int existingIndex = -1;
+                for (int j = i + 1; j < _sidebarPlaylists.Count; j++)
+                {
+                    if (_sidebarPlaylists[j].Id == entry.Playlist.Id)
+                    {
+                        existingIndex = j;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0)
+                {
+                    _sidebarPlaylists.Move(existingIndex, i);
+                    _sidebarPlaylists[i].UpdateFrom(entry.Playlist, entry.IsPinned, isItemSelected);
+                }
+                else
+                {
+                    _sidebarPlaylists.Insert(i, new SidebarPlaylistItemViewModel(entry.Playlist, entry.IsPinned, isItemSelected));
+                }
+            }
+
+            while (_sidebarPlaylists.Count > entries.Count)
+            {
+                _sidebarPlaylists.RemoveAt(_sidebarPlaylists.Count - 1);
+            }
+
+            HiddenSidebarPlaylistCount = selection.HiddenCount;
+            OnPropertyChanged(nameof(IsSidebarPlaylistsLoaded));
+            OnPropertyChanged(nameof(IsSidebarPlaylistsEmpty));
+            UpdateSidebarPlaylistSelectionState();
+        }
+
+        private void UpdateSidebarPlaylistSelectionState()
+        {
+            var selectedId = Playlist?.SelectedPlaylist?.Id;
+            bool isPlaylistView = IsPlaylistSectionActive;
+            bool childSelectedInSidebar = false;
+
+            foreach (var item in _sidebarPlaylists)
+            {
+                bool isItemSelected = isPlaylistView && selectedId.HasValue && item.Id == selectedId.Value;
+                item.IsSelected = isItemSelected;
+                if (isItemSelected)
+                {
+                    childSelectedInSidebar = true;
+                }
+            }
+
+            IsSidebarPlaylistChildSelected = childSelectedInSidebar;
+        }
+
+        private void OnPlaylistsChanged(object? sender, EventArgs e)
+        {
+            RefreshSidebarPlaylists(persistCleanup: true);
+        }
+
+        private void OnPlaylistViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(PlaylistViewModel.SelectedPlaylist)
+                or nameof(PlaylistViewModel.CurrentViewingPlaylist))
+            {
+                UpdateSidebarPlaylistSelectionState();
+            }
+            else if (e.PropertyName == nameof(PlaylistViewModel.IsPlaylistsLoaded))
+            {
+                RefreshSidebarPlaylists(persistCleanup: true);
+            }
         }
 
         /// <summary>
@@ -1396,6 +1679,10 @@ namespace AudioEffector.Presentation.ViewModels
             _libraryService = App.ServiceProvider?.GetService<LibraryApplicationService>();
             if (Playlist != null)
             {
+                Playlist.IsPlaylistPinnedResolver = IsPlaylistPinned;
+                Playlist.PinToggleRequested = TogglePinPlaylist;
+                Playlist.PlaylistsChanged += OnPlaylistsChanged;
+                Playlist.PropertyChanged += OnPlaylistViewModelPropertyChanged;
                 Playlist.ViewRequested += viewType =>
                 {
                     CurrentViewType = viewType;
@@ -1864,6 +2151,14 @@ namespace AudioEffector.Presentation.ViewModels
                 dataTransferService: dataTransferService);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
             ToggleSidebarPinCommand = new RelayCommand(_ => CycleSidebarMode());
+            ToggleSidebarPlaylistsExpandedCommand = new RelayCommand(_ => IsSidebarPlaylistsExpanded = !IsSidebarPlaylistsExpanded);
+            OpenPlaylistFromSidebarCommand = new RelayCommand(
+                OpenPlaylistFromSidebar,
+                parameter => PlaylistViewModel.UnwrapPlaylist(parameter) is not null);
+            CreatePlaylistFromSidebarCommand = new RelayCommand(_ => CreatePlaylistFromMenu());
+            TogglePinPlaylistCommand = new RelayCommand(
+                TogglePinPlaylist,
+                parameter => PlaylistViewModel.UnwrapPlaylist(parameter) is not null);
             SetSidebarModeCommand = new RelayCommand(param =>
             {
                 if (TryParseSidebarDisplayMode(param, out SidebarDisplayMode mode))
@@ -1970,6 +2265,14 @@ namespace AudioEffector.Presentation.ViewModels
             var uiSettings = _uiSettingsService.LoadSettings();
             _autoPlayNextAlbum = settings.Playback.AutoPlayNextAlbum;
             _sidebarMode = uiSettings.GetEffectiveSidebarMode();
+            _isSidebarPlaylistsExpanded = uiSettings.IsSidebarPlaylistsExpanded;
+            _pinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(uiSettings.PinnedPlaylistIds);
+            Playlist?.SyncPinnedStates();
+            RefreshSidebarPlaylists(persistCleanup: false);
+            if (_isSidebarPlaylistsExpanded && Playlist != null && !Playlist.IsPlaylistsLoaded)
+            {
+                _ = Playlist.EnsurePlaylistsLoadedAsync();
+            }
             _isAlwaysOnTop = uiSettings.IsAlwaysOnTop;
             _isBreadcrumbVisible = uiSettings.IsBreadcrumbBarVisible;
             _isStatusBarVisible = uiSettings.IsStatusBarVisible;
@@ -6246,6 +6549,13 @@ namespace AudioEffector.Presentation.ViewModels
                     }
                     BreadcrumbBar?.Dispose();
                     StatusBar?.Dispose();
+                    if (Playlist != null)
+                    {
+                        Playlist.PlaylistsChanged -= OnPlaylistsChanged;
+                        Playlist.PropertyChanged -= OnPlaylistViewModelPropertyChanged;
+                        Playlist.IsPlaylistPinnedResolver = null;
+                        Playlist.PinToggleRequested = null;
+                    }
                     if (Library != null)
                     {
                         Library.AlbumDetailRequested -= OnLibraryAlbumDetailRequested;

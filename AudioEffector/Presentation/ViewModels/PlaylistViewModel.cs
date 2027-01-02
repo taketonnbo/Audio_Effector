@@ -75,6 +75,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public Func<Track, TrackItemViewModel>? TrackItemResolver { get; set; }
 
     /// <summary>
+    /// 指定されたプレイリストが左サイドバーへピン留めされているか判定するリゾルバ
+    /// </summary>
+    public Func<PlaylistId, bool>? IsPlaylistPinnedResolver { get; set; }
+
+    /// <summary>
+    /// プレイリストのピン留め／解除が要求された際に呼び出されるコールバック
+    /// </summary>
+    public Action<UserPlaylist>? PinToggleRequested { get; set; }
+
+    /// <summary>
+    /// プレイリスト一覧・名称・収録曲数・更新日時の変更が反映された際に発生するイベント
+    /// </summary>
+    public event EventHandler? PlaylistsChanged;
+
+    /// <summary>
     /// ユーザーが作成したプレイリストのコレクション
     /// </summary>
     public ObservableCollection<UserPlaylist> UserPlaylists { get; } = [];
@@ -96,16 +111,23 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             if (ReferenceEquals(existing.Model, playlist))
             {
+                existing.IsPinned = IsPlaylistPinnedResolver?.Invoke(playlist.Id) ?? existing.IsPinned;
                 return existing;
             }
 
-            var replacement = new PlaylistItemViewModel(playlist);
+            var replacement = new PlaylistItemViewModel(playlist)
+            {
+                IsPinned = IsPlaylistPinnedResolver?.Invoke(playlist.Id) ?? existing.IsPinned
+            };
             replacement.UpdateThumbnailTrackPaths(existing.ThumbnailTrackPaths);
             _playlistItemsById[playlist.Id] = replacement;
             return replacement;
         }
 
-        var created = new PlaylistItemViewModel(playlist);
+        var created = new PlaylistItemViewModel(playlist)
+        {
+            IsPinned = IsPlaylistPinnedResolver?.Invoke(playlist.Id) ?? false
+        };
         _playlistItemsById[playlist.Id] = created;
         return created;
     }
@@ -119,8 +141,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         UserPlaylist playlist => playlist,
         PlaylistItemViewModel item => item.Model,
+        SidebarPlaylistItemViewModel sidebarItem => sidebarItem.Playlist,
         _ => null,
     };
+
+    /// <summary>
+    /// キャッシュ済み全 <see cref="PlaylistItemViewModel"/> のピン留め状態を最新のリゾルバ結果へ同期します
+    /// </summary>
+    public void SyncPinnedStates()
+    {
+        var resolver = IsPlaylistPinnedResolver;
+        foreach (var item in _playlistItemsById.Values)
+        {
+            item.IsPinned = resolver?.Invoke(item.Id) ?? false;
+        }
+    }
 
     private TrackItemViewModel ResolveTrackItem(Track track) =>
         TrackItemResolver?.Invoke(track) ?? new TrackItemViewModel(track);
@@ -470,6 +505,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>選択中プレイリスト内の曲順を並び替えるコマンド（(int OldIndex, int NewIndex)）</summary>
     public ICommand ReorderTrackCommand { get; }
 
+    /// <summary>プレイリストの左サイドバーピン留め／解除を切り替えるコマンド</summary>
+    public ICommand TogglePinPlaylistCommand { get; }
+
     /// <summary>
     /// プレイリスト画面内の操作によって画面遷移が必要になったことを通知します。
     /// </summary>
@@ -567,6 +605,16 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 }
             },
             parameter => LibraryViewModel.UnwrapAlbum(parameter) is { Tracks.Count: > 0 });
+        TogglePinPlaylistCommand = new RelayCommand(
+            parameter =>
+            {
+                var playlist = UnwrapPlaylist(parameter);
+                if (playlist != null)
+                {
+                    PinToggleRequested?.Invoke(playlist);
+                }
+            },
+            parameter => UnwrapPlaylist(parameter) is not null);
 
         UserPlaylists.CollectionChanged += OnUserPlaylistsCollectionChanged;
         PlaylistTracks.CollectionChanged += OnPlaylistTracksCollectionChanged;
@@ -993,6 +1041,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             OnPropertyChanged(nameof(IsPlaylistListEmpty));
             OnPropertyChanged(nameof(PlaylistListEmptyTitle));
             OnPropertyChanged(nameof(PlaylistListEmptySubtitle));
+            PlaylistsChanged?.Invoke(this, EventArgs.Empty);
         });
     }
 
