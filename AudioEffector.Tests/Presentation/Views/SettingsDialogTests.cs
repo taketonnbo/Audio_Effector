@@ -1176,7 +1176,7 @@ public sealed class SettingsDialogTests
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
-            // Arrange: 成功ケース（バインディングエラー検証は意図的 TraceWarning を発する失敗呼出の外側で実施）
+            // Arrange: 成功ケース
             var settingsServiceMock = new Mock<ISettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
             var audioServiceMock = new Mock<IAudioService>();
