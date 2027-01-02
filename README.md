@@ -20,6 +20,13 @@ Windows 向けオーディオプレイヤー／エフェクター（`.NET 10.0` 
 ベータ版（`0.1.0-beta.*`）はコード署名未導入のため、初回実行時に「Windows によって PC が保護されました」という警告が表示される場合があります。
 上記 SHA-256 検証で問題ないことを確認のうえ、「**詳細情報**」→「**実行**」をクリックして起動してください（正式版での SignPath Foundation コード署名導入は #760 で対応予定）。
 
+## コード署名ポリシー
+
+正式版リリースに向けて、**SignPath Foundation（OSS 無料枠）** によるコード署名の導入準備を進めています（#1333 / #760）。
+署名対象・ビルド／署名フロー・チーム役割・セキュリティ連絡先・プライバシーポリシーの詳細は [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) をご覧ください。
+
+- 導入・承認後のクレジット表記（予定）: Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
+
 ## バージョニング方針
 
 - SemVer **`v0.1.0` 体系**（ベータ版: `v0.1.0-beta.1` 等、正式版: `v0.1.0` 等）を採用しています。
