@@ -39,6 +39,7 @@
 - **PS 5.1 / UTF-8**: `&&` / `||` 禁止（`;` と `$LASTEXITCODE` / `$?`）。`gh` 日本語本文は `@'...'@`→UTF-8 一時ファイル→`--body-file`→削除
 - **作業ツリー**: `develop` / `main` 直接作業禁止。`tools/worktree_manager.ps1` で `.agent_worktrees/` 作成、`.agent_build/` 非残留
 - **Verifier / 原典保護**: テスト改ざん・警告抑制・ゲート緩和・`設計/原典/` 無断編集（Gate 10）禁止
+- **個人情報保護**: Issue/PR/コメント・コミット・コード・設計書への個人名／ローカルユーザー名記載禁止（[issue_pr_rules.md](.agents/rules/issue_pr_rules.md) Section 5）
 
 ## 4. 参照マップ（Single Source of Truth）
 
@@ -49,7 +50,7 @@
 - [system_test_rules.md](.agents/rules/system_test_rules.md): Windows-MCP システムテスト安全制約・退避復元・エビデンス規約
 - [branch_operation_rules.md](.agents/rules/branch_operation_rules.md): ブランチ命名・派生元・マージ
 - [git_operation_rules.md](.agents/rules/git_operation_rules.md): コミット規約・粒度・`.gitignore`
-- [issue_pr_rules.md](.agents/rules/issue_pr_rules.md): Issue/PR・ラベル・`gh` 文字化け防止
+- [issue_pr_rules.md](.agents/rules/issue_pr_rules.md): Issue/PR・ラベル・`gh` 文字化け防止・個人情報保護
 - [ui_spec_rules.md](.agents/rules/ui_spec_rules.md): UI 仕様・デザインシステム・描画性能
 - [loop_engineering_rules.md](.agents/rules/loop_engineering_rules.md): 全 10 ゲート・Verifier 保護・独立レビュー
 - [cldd_rules.md](.agents/rules/cldd_rules.md): 原典/異本分離・要件 ID・Gate 10
