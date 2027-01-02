@@ -2943,7 +2943,7 @@ public class ThemeResourceTests
     }
 
     /// <summary>
-    /// Presentation 配下の全 XAML に定義された静的 ToolTip（ToolTip 属性および Setter Property="ToolTip"）に
+    /// Presentation 配下の全 XAML に定義された静的 ToolTip（ToolTip / ToolTipService.ToolTip 属性、Setter、要素形式 ToolTip 配下）に
     /// 日本語を含まない英語のみの表記および内部 Issue 番号（例: #98）が再混入しないことを検証します（#1132）。
     /// </summary>
     [Fact]
@@ -2954,6 +2954,7 @@ public class ThemeResourceTests
         string[] xamlFiles = Directory.GetFiles(presentationDir, "*.xaml", SearchOption.AllDirectories);
         var japaneseRegex = new Regex(@"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]", RegexOptions.Compiled);
         var issueNumberRegex = new Regex(@"#\d+", RegexOptions.Compiled);
+        var hexColorRegex = new Regex(@"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$", RegexOptions.Compiled);
         XNamespace wpfNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
         var englishOnlyViolations = new List<string>();
@@ -2967,20 +2968,29 @@ public class ThemeResourceTests
 
             foreach (XElement element in doc.Descendants())
             {
-                XAttribute? toolTipAttr = element.Attribute("ToolTip");
-                if (toolTipAttr != null)
+                CheckAttribute(relativePath, element.Attribute("ToolTip"));
+                CheckAttribute(relativePath, element.Attribute("ToolTipService.ToolTip"));
+
+                if (element.Name == wpfNs + "Setter")
                 {
-                    CheckStaticToolTipValue(relativePath, toolTipAttr, toolTipAttr.Value);
+                    string? prop = element.Attribute("Property")?.Value;
+                    if (string.Equals(prop, "ToolTip", StringComparison.Ordinal)
+                        || string.Equals(prop, "ToolTipService.ToolTip", StringComparison.Ordinal))
+                    {
+                        CheckAttribute(relativePath, element.Attribute("Value"));
+                        XElement? setterValue = element.Element(wpfNs + "Setter.Value");
+                        if (setterValue != null)
+                        {
+                            CheckToolTipSubtree(relativePath, setterValue);
+                        }
+                    }
                 }
 
-                if (element.Name == wpfNs + "Setter"
-                    && string.Equals(element.Attribute("Property")?.Value, "ToolTip", StringComparison.Ordinal))
+                string localName = element.Name.LocalName;
+                if (string.Equals(localName, "ToolTip", StringComparison.Ordinal)
+                    || localName.EndsWith(".ToolTip", StringComparison.Ordinal))
                 {
-                    XAttribute? valueAttr = element.Attribute("Value");
-                    if (valueAttr != null)
-                    {
-                        CheckStaticToolTipValue(relativePath, valueAttr, valueAttr.Value);
-                    }
+                    CheckToolTipSubtree(relativePath, element);
                 }
             }
         }
@@ -2992,6 +3002,33 @@ public class ThemeResourceTests
         Assert.True(
             issueRefViolations.Count == 0,
             "内部 Issue 番号を含む静的 ToolTip が検出されました:" + Environment.NewLine + string.Join(Environment.NewLine, issueRefViolations));
+
+        void CheckAttribute(string relativePath, XAttribute? attribute)
+        {
+            if (attribute != null)
+            {
+                CheckStaticToolTipValue(relativePath, attribute, attribute.Value);
+            }
+        }
+
+        void CheckToolTipSubtree(string relativePath, XElement container)
+        {
+            foreach (XElement node in container.DescendantsAndSelf())
+            {
+                CheckAttribute(relativePath, node.Attribute("Content"));
+                CheckAttribute(relativePath, node.Attribute("Text"));
+
+                if (node.Name == wpfNs + "Setter")
+                {
+                    string? prop = node.Attribute("Property")?.Value;
+                    if (string.Equals(prop, "Text", StringComparison.Ordinal)
+                        || string.Equals(prop, "Content", StringComparison.Ordinal))
+                    {
+                        CheckAttribute(relativePath, node.Attribute("Value"));
+                    }
+                }
+            }
+        }
 
         void CheckStaticToolTipValue(string relativePath, IXmlLineInfo lineInfo, string value)
         {
@@ -3007,7 +3044,7 @@ public class ThemeResourceTests
                 englishOnlyViolations.Add($"{location}: \"{trimmed}\"");
             }
 
-            if (issueNumberRegex.IsMatch(trimmed))
+            if (issueNumberRegex.IsMatch(trimmed) && !hexColorRegex.IsMatch(trimmed))
             {
                 issueRefViolations.Add($"{location}: \"{trimmed}\"");
             }
