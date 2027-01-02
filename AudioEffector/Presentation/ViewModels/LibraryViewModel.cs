@@ -46,6 +46,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly IFileSystemService _fileSystemService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IUndoRedoService? _undoRedoService;
     private readonly Func<string, Track>? _trackMetadataLoaderOverride;
     private readonly Func<string, IEnumerable<string>>? _fileEnumeratorOverride;
     private readonly object _favoritesLock = new();
@@ -783,6 +784,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
@@ -793,8 +795,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         IToastService? toastService = null,
         IFileSystemService? fileSystemService = null,
         IUiSettingsService? uiSettingsService = null,
-        AudioApplicationService? audioApplicationService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService, audioApplicationService: audioApplicationService)
+        AudioApplicationService? audioApplicationService = null,
+        IUndoRedoService? undoRedoService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService, audioApplicationService: audioApplicationService, undoRedoService: undoRedoService)
     {
     }
 
@@ -812,6 +815,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
@@ -823,7 +827,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         IToastService? toastService = null,
         IFileSystemService? fileSystemService = null,
         IUiSettingsService? uiSettingsService = null,
-        AudioApplicationService? audioApplicationService = null)
+        AudioApplicationService? audioApplicationService = null,
+        IUndoRedoService? undoRedoService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -835,6 +840,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _fileSystemService = fileSystemService ?? App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _undoRedoService = undoRedoService ?? App.ServiceProvider?.GetService<IUndoRedoService>();
         _trackMetadataLoaderOverride = trackMetadataLoader;
         _fileEnumeratorOverride = fileEnumerator;
         Playlist = playlistViewModel;
@@ -2501,52 +2507,135 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public void ToggleFavorite(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track != null)
+        if (_disposed || track == null || track.Id.Value == Guid.Empty)
         {
-            EnsureFavoritesLoaded();
+            return;
+        }
 
-            bool newFavoriteState = !track.IsFavorite;
-            track.SetFavorite(newFavoriteState);
+        EnsureFavoritesLoaded();
 
-            lock (_favoritesLock)
+        bool previousFavoriteState = track.IsFavorite;
+        bool newFavoriteState = !previousFavoriteState;
+
+        // 永続化はロック外で先行実行し、失敗時はメモリ・UI 状態を変更しない
+        (bool succeeded, bool changed) = SetFavoriteStateSafe(track.Id, newFavoriteState);
+        if (!succeeded)
+        {
+            return;
+        }
+
+        ApplyFavoriteStateToMemory(track, newFavoriteState);
+        NotifyTrackFavoriteChanged(track.Id);
+        if (parameter is TrackItemViewModel paramItem)
+        {
+            paramItem.NotifyFavoriteChanged();
+        }
+
+        FavoriteToggled?.Invoke(track);
+
+        if (changed && previousFavoriteState != newFavoriteState)
+        {
+            TrackId targetTrackId = track.Id;
+            Track targetTrack = track;
+            string displayTitle = string.IsNullOrWhiteSpace(track.Title) ? "無題の楽曲" : track.Title;
+            string opDesc = newFavoriteState
+                ? $"「{displayTitle}」をお気に入りに追加"
+                : $"「{displayTitle}」をお気に入りから解除";
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                opDesc,
+                ct => ApplyFavoriteStateForUndoRedoAsync(targetTrackId, targetTrack, previousFavoriteState, ct),
+                ct => ApplyFavoriteStateForUndoRedoAsync(targetTrackId, targetTrack, newFavoriteState, ct)));
+        }
+    }
+
+    private void ApplyFavoriteStateToMemory(Track track, bool isFavorite)
+    {
+        track.SetFavorite(isFavorite);
+
+        // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期し、Tracks 残留有無を判定
+        bool existsInLibraryTracks = false;
+        foreach (var libraryTrack in Tracks)
+        {
+            if (libraryTrack.Id == track.Id)
             {
-                if (newFavoriteState)
+                existsInLibraryTracks = true;
+                if (!ReferenceEquals(libraryTrack, track))
                 {
-                    if (!_favoriteEntries.Any(entry => entry.TrackId == track.Id))
-                    {
-                        _favoriteEntries.Add(FavoriteTrackEntry.FromTrack(track));
-                    }
-
-                    if (!track.IsAvailable)
-                    {
-                        _offlineFavoriteTracksCache[track.Id] = track;
-                    }
+                    libraryTrack.SetFavorite(isFavorite);
                 }
-                else
+            }
+        }
+
+        lock (_favoritesLock)
+        {
+            if (isFavorite)
+            {
+                if (!_favoriteEntries.Any(entry => entry.TrackId == track.Id))
                 {
-                    _favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id);
-                    _offlineFavoriteTracksCache.Remove(track.Id);
+                    _favoriteEntries.Add(FavoriteTrackEntry.FromTrack(track));
                 }
 
-                SetFavoriteStateSafe(track.Id, newFavoriteState);
+                // オフライン曲だけでなく DeleteTrack 等で Tracks から除外済み（IsAvailable が true のまま）の曲もキャッシュへ保持する
+                if (!track.IsAvailable || !existsInLibraryTracks)
+                {
+                    _offlineFavoriteTracksCache[track.Id] = track;
+                }
+            }
+            else
+            {
+                _favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id);
+                _offlineFavoriteTracksCache.Remove(track.Id);
+            }
+        }
+    }
+
+    private async Task ApplyFavoriteStateForUndoRedoAsync(
+        TrackId trackId,
+        Track track,
+        bool targetState,
+        CancellationToken cancellationToken)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // 冪等再同期ポリシー: 外部変更等で戻り値 changed が false でもメモリ・UI 状態は targetState へ揃える
+        _ = await _libraryService.SetFavoriteStateAsync(trackId, targetState, cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        InvokeOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
             }
 
-            // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期
-            foreach (var libraryTrack in Tracks)
-            {
-                if (!ReferenceEquals(libraryTrack, track) && libraryTrack.Id == track.Id)
-                {
-                    libraryTrack.SetFavorite(newFavoriteState);
-                }
-            }
-
-            NotifyTrackFavoriteChanged(track.Id);
-            if (parameter is TrackItemViewModel paramItem)
-            {
-                paramItem.NotifyFavoriteChanged();
-            }
-
+            ApplyFavoriteStateToMemory(track, targetState);
+            NotifyTrackFavoriteChanged(trackId);
             FavoriteToggled?.Invoke(track);
+        });
+    }
+
+    private static void InvokeOnUiThread(Action action)
+    {
+        var dispatcher = GetActiveUiDispatcher();
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try
+        {
+            dispatcher.Invoke(action);
+        }
+        catch (TaskCanceledException)
+        {
+            action();
         }
     }
 
@@ -2815,15 +2904,17 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void SetFavoriteStateSafe(TrackId trackId, bool isFavorite)
+    private (bool Succeeded, bool Changed) SetFavoriteStateSafe(TrackId trackId, bool isFavorite)
     {
         try
         {
-            _ = _libraryService.SetFavoriteStateAsync(trackId, isFavorite).GetAwaiter().GetResult();
+            bool changed = _libraryService.SetFavoriteStateAsync(trackId, isFavorite).GetAwaiter().GetResult();
+            return (true, changed);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
+            return (false, false);
         }
     }
 

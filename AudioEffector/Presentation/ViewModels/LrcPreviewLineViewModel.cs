@@ -12,6 +12,7 @@ namespace AudioEffector.Presentation.ViewModels;
 public sealed partial class LrcPreviewLineViewModel : ViewModelBase
 {
     private readonly Action<LrcPreviewLineViewModel>? _onEdited;
+    private readonly Action<LrcPreviewLineViewModel, TimeSpan, double, string, TimeSpan, double, string>? _onEditedWithHistory;
 
     private TimeSpan _baseTimestamp;
     private double _appliedGlobalOffsetSeconds;
@@ -136,18 +137,21 @@ public sealed partial class LrcPreviewLineViewModel : ViewModelBase
     /// <param name="index">0 始まりの行インデックス</param>
     /// <param name="timestamp">初期タイムスタンプ</param>
     /// <param name="text">初期歌詞本文</param>
-    /// <param name="onEdited">編集確定時に親 ViewModel へ通知するコールバック（任意）</param>
+    /// <param name="onEdited">編集確定時に親 ViewModel へ通知するコールバック（任意。<paramref name="onEditedWithHistory"/> 未指定時のみ呼び出されます）</param>
+    /// <param name="onEditedWithHistory">変更前後の状態を伴う編集確定通知コールバック（任意。指定時は <paramref name="onEdited"/> より優先して単独で呼び出されます）</param>
     public LrcPreviewLineViewModel(
         int index,
         TimeSpan timestamp,
         string text,
-        Action<LrcPreviewLineViewModel>? onEdited = null)
+        Action<LrcPreviewLineViewModel>? onEdited = null,
+        Action<LrcPreviewLineViewModel, TimeSpan, double, string, TimeSpan, double, string>? onEditedWithHistory = null)
     {
         Index = index;
         _baseTimestamp = timestamp < TimeSpan.Zero ? TimeSpan.Zero : timestamp;
         _timestamp = _baseTimestamp;
         _text = text ?? string.Empty;
         _onEdited = onEdited;
+        _onEditedWithHistory = onEditedWithHistory;
 
         BeginEditCommand = new RelayCommand(_ => BeginEdit());
         CommitEditCommand = new RelayCommand(_ => CommitEdit());
@@ -190,14 +194,58 @@ public sealed partial class LrcPreviewLineViewModel : ViewModelBase
 
         string trimmedText = (EditingLyricText ?? string.Empty).Trim();
         TimeSpan roundedParsed = RoundToCentiseconds(parsed);
-        _baseTimestamp = roundedParsed - TimeSpan.FromSeconds(_appliedGlobalOffsetSeconds);
+        TimeSpan previousBaseTimestamp = _baseTimestamp;
+        double previousOffset = _appliedGlobalOffsetSeconds;
+        TimeSpan previousTimestamp = _timestamp;
+        string previousText = _text;
+
+        TimeSpan nextBaseTimestamp = roundedParsed - TimeSpan.FromSeconds(_appliedGlobalOffsetSeconds);
+        bool hasChange = roundedParsed != previousTimestamp || !string.Equals(trimmedText, previousText, StringComparison.Ordinal);
+
+        _baseTimestamp = nextBaseTimestamp;
         Timestamp = roundedParsed;
         Text = trimmedText;
         ClearEditError();
         IsEditing = false;
 
-        _onEdited?.Invoke(this);
+        if (!hasChange)
+        {
+            return true;
+        }
+
+        if (_onEditedWithHistory is not null)
+        {
+            _onEditedWithHistory(
+                this,
+                previousBaseTimestamp,
+                previousOffset,
+                previousText,
+                nextBaseTimestamp,
+                _appliedGlobalOffsetSeconds,
+                trimmedText);
+        }
+        else
+        {
+            _onEdited?.Invoke(this);
+        }
         return true;
+    }
+
+    /// <summary>
+    /// Undo / Redo 実行時に基準タイムスタンプ・適用済みオフセット・歌詞本文を復元します
+    /// </summary>
+    /// <param name="baseTimestamp">復元対象の基準タイムスタンプ</param>
+    /// <param name="appliedGlobalOffsetSeconds">復元対象の適用済み全体オフセット秒数</param>
+    /// <param name="text">復元対象の歌詞本文</param>
+    internal void RestoreState(TimeSpan baseTimestamp, double appliedGlobalOffsetSeconds, string text)
+    {
+        _baseTimestamp = baseTimestamp;
+        _appliedGlobalOffsetSeconds = appliedGlobalOffsetSeconds;
+        TimeSpan shifted = baseTimestamp + TimeSpan.FromSeconds(appliedGlobalOffsetSeconds);
+        Timestamp = shifted < TimeSpan.Zero ? TimeSpan.Zero : RoundToCentiseconds(shifted);
+        Text = text ?? string.Empty;
+        ClearEditError();
+        IsEditing = false;
     }
 
     /// <summary>

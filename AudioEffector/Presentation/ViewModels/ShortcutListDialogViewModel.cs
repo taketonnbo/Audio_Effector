@@ -119,6 +119,18 @@ public sealed class ShortcutListDialogViewModel : ViewModelBase
         return
         [
             new ShortcutListItem(
+                "元に戻す (Undo)",
+                "Ctrl + Z",
+                "直近の対象操作（プレイリスト・お気に入り・タグ・EQ・LRC 編集）を元に戻します",
+                IsCustom: false,
+                IsAssigned: true),
+            new ShortcutListItem(
+                "やり直す (Redo)",
+                "Ctrl + Y / Ctrl + Shift + Z",
+                "元に戻した直近の対象操作をやり直します",
+                IsCustom: false,
+                IsAssigned: true),
+            new ShortcutListItem(
                 "グローバル検索",
                 "Ctrl + K",
                 "コマンドパレットを検索モードで開きます",

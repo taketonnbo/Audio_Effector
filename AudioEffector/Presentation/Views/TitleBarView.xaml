@@ -76,6 +76,20 @@
                                       Command="{Binding ExitApplicationCommand}"/>
                         </MenuItem>
 
+                        <!-- 編集 (Edit) -->
+                        <MenuItem x:Name="EditMenuItem" Header="編集(_E)">
+                            <MenuItem x:Name="EditUndoMenuItem"
+                                      Header="{Binding UndoMenuHeader, Mode=OneWay, FallbackValue=元に戻す}"
+                                      InputGestureText="Ctrl+Z"
+                                      ToolTip="{Binding UndoToolTip, Mode=OneWay}"
+                                      Command="{Binding UndoCommand}"/>
+                            <MenuItem x:Name="EditRedoMenuItem"
+                                      Header="{Binding RedoMenuHeader, Mode=OneWay, FallbackValue=やり直す}"
+                                      InputGestureText="Ctrl+Y"
+                                      ToolTip="{Binding RedoToolTip, Mode=OneWay}"
+                                      Command="{Binding RedoCommand}"/>
+                        </MenuItem>
+
                         <!-- 再生 (Playback) -->
                         <MenuItem x:Name="PlaybackMenuItem" Header="再生(_P)">
                             <MenuItem x:Name="PlaybackPlayPauseMenuItem"

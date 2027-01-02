@@ -51,6 +51,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly LibraryApplicationService? _libraryService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IUndoRedoService? _undoRedoService;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly SpectrumCalculator _spectrumCalculator = new();
@@ -75,6 +76,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _slotBHasUnsavedChanges;
     private bool _isApplyingPreset;
     private bool _isReloadingPresets;
+    private int _isInitializing;
+    private int _isApplyingUndoRedo;
     private int _suppressSelfPresetEventCount;
     private int _suppressSelfParameterEventCount;
     private int _slotApplyVersion;
@@ -128,8 +131,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (!EqualityComparer<EqualizerPreset?>.Default.Equals(_selectedPreset, value))
             {
-                _selectedPreset = value;
                 bool applyPreset = value != null && !_isReloadingPresets;
+                EqualizerSnapshot? beforeSnapshot = applyPreset && CanRecordUndoRedo() ? CaptureSnapshot() : null;
+                _selectedPreset = value;
                 bool unsavedChanged = false;
                 if (applyPreset)
                 {
@@ -155,6 +159,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 NotifySelectedPresetActionStatesChanged();
                 if (applyPreset)
                 {
+                    if (beforeSnapshot != null)
+                    {
+                        EqualizerSnapshot afterSnapshot = BuildPresetSnapshot(beforeSnapshot, value!, explicitPreampDb: null);
+                        RecordSnapshotTransition(beforeSnapshot, afterSnapshot, $"プリセット「{value!.Name}」を適用", mergeKey: null);
+                    }
+
                     _ = ApplyPresetAsync(value!);
                     SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(value!.Name)));
                 }
@@ -264,6 +274,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _isEqualizerEnabled;
         set
         {
+            EqualizerSnapshot? beforeSnapshot = value != _isEqualizerEnabled && CanRecordUndoRedo() ? CaptureSnapshot() : null;
             if (SetProperty(ref _isEqualizerEnabled, value))
             {
                 OnPropertyChanged(nameof(BypassStatusText));
@@ -272,6 +283,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 NotifyCurveUpdated();
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetEnabledAsync(value));
                 SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithIsEqualizerEnabled(value)));
+                if (beforeSnapshot != null)
+                {
+                    RecordSnapshotTransition(
+                        beforeSnapshot,
+                        CaptureSnapshot(),
+                        value ? "イコライザーを有効化" : "イコライザーをバイパス",
+                        mergeKey: null);
+                }
             }
         }
     }
@@ -375,6 +394,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         set
         {
             float normalized = EqualizerSettings.NormalizePreampDb(value);
+            bool record = Math.Abs(_preampDb - normalized) > GAIN_COMPARISON_EPSILON && CanRecordUndoRedo();
+            EqualizerSnapshot? beforeSnapshot = record ? CaptureSnapshot() : null;
             if (SetProperty(ref _preampDb, normalized))
             {
                 Interlocked.Increment(ref _slotApplyVersion);
@@ -385,6 +406,15 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 if (!_isApplyingPreset && !_isAutoApplyingPreamp)
                 {
                     UpdateUnsavedAndCustomState();
+                }
+
+                if (beforeSnapshot != null)
+                {
+                    RecordSnapshotTransition(
+                        beforeSnapshot,
+                        CaptureSnapshot(),
+                        $"プリアンプを {normalized:+0.0;-0.0;0.0} dB に調整",
+                        mergeKey: $"eq-preamp-{_activeSlot}");
                 }
             }
         }
@@ -403,6 +433,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _isAutoGainEnabled;
         set
         {
+            EqualizerSnapshot? beforeSnapshot = value != _isAutoGainEnabled && CanRecordUndoRedo() ? CaptureSnapshot() : null;
             if (SetProperty(ref _isAutoGainEnabled, value))
             {
                 SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithEnableAutoGain(value)));
@@ -418,6 +449,15 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                         _appliedPresetPreampDb = _preampDb;
                     }
                 }
+
+                if (beforeSnapshot != null)
+                {
+                    RecordSnapshotTransition(
+                        beforeSnapshot,
+                        CaptureSnapshot(),
+                        value ? "Auto Gain を有効化" : "Auto Gain を無効化",
+                        mergeKey: null);
+                }
             }
         }
     }
@@ -430,10 +470,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _isLimiterEnabled;
         set
         {
+            EqualizerSnapshot? beforeSnapshot = value != _isLimiterEnabled && CanRecordUndoRedo() ? CaptureSnapshot() : null;
             if (SetProperty(ref _isLimiterEnabled, value))
             {
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetLimiterEnabledAsync(value));
                 SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithEnableLimiter(value)));
+                if (beforeSnapshot != null)
+                {
+                    RecordSnapshotTransition(
+                        beforeSnapshot,
+                        CaptureSnapshot(),
+                        value ? "リミッターを有効化" : "リミッターを無効化",
+                        mergeKey: null);
+                }
             }
         }
     }
@@ -731,6 +780,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="deviceMonitor">音声出力デバイスモニター（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
@@ -743,7 +793,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IUiSettingsService? uiSettingsService = null,
-        IAudioOutputDeviceMonitor? deviceMonitor = null)
+        IAudioOutputDeviceMonitor? deviceMonitor = null,
+        IUndoRedoService? undoRedoService = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -759,6 +810,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _libraryService = libraryService;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _undoRedoService = undoRedoService ?? App.ServiceProvider?.GetService<IUndoRedoService>();
 
         var initialSettings = SettingsSyncRunner.LoadSettings(settingsService);
         var initialUiSettings = _uiSettingsService.LoadSettings();
@@ -798,6 +850,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                         return;
                     }
 
+                    EqualizerSnapshot? beforeSnapshot = CanRecordUndoRedo() ? CaptureSnapshot() : null;
                     UpdateActiveSlotGain(bandIndex, bandVm.Gain);
                     NotifyCurveUpdated();
                     _ = ApplyBandGainFromUiAsync(bandIndex, Gain.FromDecibels(bandVm.Gain));
@@ -807,6 +860,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     }
 
                     UpdateUnsavedAndCustomState();
+                    if (beforeSnapshot != null)
+                    {
+                        RecordSnapshotTransition(
+                            beforeSnapshot,
+                            CaptureSnapshot(),
+                            $"{bandVm.Label}Hz を {bandVm.Gain:+0.0;-0.0;0.0} dB に調整",
+                            mergeKey: $"eq-band-{_activeSlot}-{bandIndex}");
+                    }
                 }
             };
             Bands.Add(bandVm);
@@ -821,9 +882,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 {
                     if (_hasUnsavedChanges)
                     {
+                        EqualizerSnapshot? beforeSnapshot = CanRecordUndoRedo() ? CaptureSnapshot() : null;
                         float? restorePreampDb = _isAutoGainEnabled ? null : _appliedPresetPreampDb;
                         SetActiveSlotPresetState(preset, restorePreampDb ?? _preampDb, hasUnsavedChanges: false);
                         HasUnsavedChanges = false;
+                        if (beforeSnapshot != null)
+                        {
+                            EqualizerSnapshot afterSnapshot = BuildPresetSnapshot(beforeSnapshot, preset, explicitPreampDb: restorePreampDb);
+                            RecordSnapshotTransition(beforeSnapshot, afterSnapshot, $"プリセット「{preset.Name}」を再適用", mergeKey: null);
+                        }
+
                         _ = ApplyPresetAsync(preset, explicitPreampDb: restorePreampDb);
                         SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(preset.Name)));
                     }
@@ -870,11 +938,19 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task InitializeAsync()
     {
-        await InitializeAudioParametersAsync();
-        await LoadPresetsAsync();
-        if (_autoSwitchService != null)
+        Interlocked.Increment(ref _isInitializing);
+        try
         {
-            await _autoSwitchService.EvaluateAndApplyAsync();
+            await InitializeAudioParametersAsync();
+            await LoadPresetsAsync();
+            if (_autoSwitchService != null)
+            {
+                await _autoSwitchService.EvaluateAndApplyAsync();
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _isInitializing);
         }
     }
 
@@ -1463,7 +1539,15 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (nextSelected != null)
             {
-                SelectedPreset = nextSelected;
+                Interlocked.Increment(ref _isInitializing);
+                try
+                {
+                    SelectedPreset = nextSelected;
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _isInitializing);
+                }
             }
             else if (hadPreviousSelection)
             {
@@ -2035,8 +2119,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private async Task ResetToFlatAsync()
     {
         EqualizerPreset? flatPreset = null;
+        EqualizerSnapshot? beforeSnapshot = null;
         RunOnUiThread(() =>
         {
+            if (CanRecordUndoRedo())
+            {
+                beforeSnapshot = CaptureSnapshot();
+            }
+
             lock (_presetsSyncLock)
             {
                 flatPreset = EnsureBuiltInFlatPresetLocked();
@@ -2070,9 +2160,416 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         if (flatPreset != null)
         {
+            if (beforeSnapshot != null)
+            {
+                EqualizerSnapshot afterSnapshot = BuildPresetSnapshot(beforeSnapshot, flatPreset, explicitPreampDb: 0.0f);
+                RecordSnapshotTransition(beforeSnapshot, afterSnapshot, "イコライザーをフラットにリセット", mergeKey: null);
+            }
+
             await ApplyPresetAsync(flatPreset, explicitPreampDb: 0.0f);
             await _settingsService.UpdateSettingsAsync(settings =>
                 settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(flatPreset.Name)));
+        }
+    }
+
+    private sealed record EqualizerSnapshot(
+        float[] Gains,
+        float PreampDb,
+        float AppliedPresetPreampDb,
+        bool IsEqualizerEnabled,
+        bool IsAutoGainEnabled,
+        bool IsLimiterEnabled,
+        string ActiveSlot,
+        EqualizerPreset? SelectedPreset,
+        bool IsCustom,
+        bool HasUnsavedChanges,
+        float[] SlotAGains,
+        float[] SlotBGains,
+        float SlotAPreampDb,
+        float SlotBPreampDb,
+        EqualizerPreset? SlotAPreset,
+        EqualizerPreset? SlotBPreset,
+        float SlotAAppliedPresetPreampDb,
+        float SlotBAppliedPresetPreampDb,
+        bool SlotAHasUnsavedChanges,
+        bool SlotBHasUnsavedChanges);
+
+    private sealed class EqualizerSnapshotOperation : IUndoableOperation
+    {
+        private readonly EqualizerViewModel _owner;
+        private readonly EqualizerSnapshot _before;
+        private EqualizerSnapshot _after;
+
+        public EqualizerSnapshotOperation(
+            EqualizerViewModel owner,
+            string description,
+            EqualizerSnapshot before,
+            EqualizerSnapshot after,
+            string? mergeKey = null)
+        {
+            _owner = owner;
+            Description = description;
+            _before = before;
+            _after = after;
+            MergeKey = mergeKey;
+        }
+
+        public string Description { get; private set; }
+
+        public string? MergeKey { get; }
+
+        public bool TryMerge(IUndoableOperation next)
+        {
+            if (MergeKey is null || next is not EqualizerSnapshotOperation other || other.MergeKey != MergeKey)
+            {
+                return false;
+            }
+
+            _after = other._after;
+            Description = other.Description;
+            return true;
+        }
+
+        public Task UndoAsync(CancellationToken cancellationToken = default)
+            => _owner.ApplySnapshotForUndoRedoAsync(_before, cancellationToken);
+
+        public Task RedoAsync(CancellationToken cancellationToken = default)
+            => _owner.ApplySnapshotForUndoRedoAsync(_after, cancellationToken);
+    }
+
+    private static float NormalizeBandGainDb(float value)
+        => float.IsFinite(value) ? Math.Clamp(value, -12.0f, 12.0f) : 0.0f;
+
+    private static bool AreGainArraysEqual(float[] a, float[] b)
+    {
+        if (a.Length != b.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (Math.Abs(a[i] - b[i]) > GAIN_COMPARISON_EPSILON)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool AreSnapshotsEqual(EqualizerSnapshot a, EqualizerSnapshot b)
+    {
+        return AreGainArraysEqual(a.Gains, b.Gains)
+            && Math.Abs(a.PreampDb - b.PreampDb) <= GAIN_COMPARISON_EPSILON
+            && Math.Abs(a.AppliedPresetPreampDb - b.AppliedPresetPreampDb) <= GAIN_COMPARISON_EPSILON
+            && a.IsEqualizerEnabled == b.IsEqualizerEnabled
+            && a.IsAutoGainEnabled == b.IsAutoGainEnabled
+            && a.IsLimiterEnabled == b.IsLimiterEnabled
+            && string.Equals(a.ActiveSlot, b.ActiveSlot, StringComparison.OrdinalIgnoreCase)
+            && EqualityComparer<EqualizerPreset?>.Default.Equals(a.SelectedPreset, b.SelectedPreset)
+            && a.IsCustom == b.IsCustom
+            && a.HasUnsavedChanges == b.HasUnsavedChanges;
+    }
+
+    private bool CanRecordUndoRedo()
+        => !_disposed
+            && _undoRedoService != null
+            && Volatile.Read(ref _isInitializing) == 0
+            && !_isApplyingPreset
+            && !_isAutoApplyingPreamp
+            && !_isReloadingPresets
+            && Volatile.Read(ref _isApplyingUndoRedo) == 0;
+
+    private EqualizerSnapshot CaptureSnapshot()
+    {
+        float[] slotACopy = (float[])_slotAGains.Clone();
+        float[] slotBCopy = (float[])_slotBGains.Clone();
+        float[] activeGains = string.Equals(_activeSlot, "B", StringComparison.OrdinalIgnoreCase)
+            ? (float[])slotBCopy.Clone()
+            : (float[])slotACopy.Clone();
+        return new EqualizerSnapshot(
+            activeGains,
+            NormalizeBandGainDb(_preampDb),
+            NormalizeBandGainDb(_appliedPresetPreampDb),
+            _isEqualizerEnabled,
+            _isAutoGainEnabled,
+            _isLimiterEnabled,
+            _activeSlot,
+            _selectedPreset,
+            _isCustom,
+            _hasUnsavedChanges,
+            slotACopy,
+            slotBCopy,
+            NormalizeBandGainDb(_slotAPreampDb),
+            NormalizeBandGainDb(_slotBPreampDb),
+            _slotAPreset,
+            _slotBPreset,
+            NormalizeBandGainDb(_slotAAppliedPresetPreampDb),
+            NormalizeBandGainDb(_slotBAppliedPresetPreampDb),
+            _slotAHasUnsavedChanges,
+            _slotBHasUnsavedChanges);
+    }
+
+    private static EqualizerSnapshot BuildPresetSnapshot(
+        EqualizerSnapshot baseline,
+        EqualizerPreset targetPreset,
+        float? explicitPreampDb)
+    {
+        int bandCount = EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length;
+        var gains = new float[bandCount];
+        for (int i = 0; i < Math.Min(bandCount, targetPreset.Bands.Count); i++)
+        {
+            gains[i] = NormalizeBandGainDb(targetPreset.Bands[i].Gain.Value);
+        }
+
+        float targetPreamp;
+        if (explicitPreampDb.HasValue)
+        {
+            targetPreamp = EqualizerSettings.NormalizePreampDb(explicitPreampDb.Value);
+        }
+        else if (targetPreset.PreampDb.HasValue)
+        {
+            targetPreamp = EqualizerSettings.NormalizePreampDb(targetPreset.PreampDb.Value);
+        }
+        else if (baseline.IsAutoGainEnabled)
+        {
+            targetPreamp = EqualizerSettings.CalculateAutoGainPreampDb(gains);
+        }
+        else
+        {
+            targetPreamp = baseline.PreampDb;
+        }
+
+        bool isSlotB = string.Equals(baseline.ActiveSlot, "B", StringComparison.OrdinalIgnoreCase);
+        return baseline with
+        {
+            Gains = gains,
+            PreampDb = targetPreamp,
+            AppliedPresetPreampDb = targetPreamp,
+            SelectedPreset = targetPreset,
+            IsCustom = targetPreset.IsCustom,
+            HasUnsavedChanges = false,
+            SlotAGains = isSlotB ? baseline.SlotAGains : (float[])gains.Clone(),
+            SlotBGains = isSlotB ? (float[])gains.Clone() : baseline.SlotBGains,
+            SlotAPreampDb = isSlotB ? baseline.SlotAPreampDb : targetPreamp,
+            SlotBPreampDb = isSlotB ? targetPreamp : baseline.SlotBPreampDb,
+            SlotAPreset = isSlotB ? baseline.SlotAPreset : targetPreset,
+            SlotBPreset = isSlotB ? targetPreset : baseline.SlotBPreset,
+            SlotAAppliedPresetPreampDb = isSlotB ? baseline.SlotAAppliedPresetPreampDb : targetPreamp,
+            SlotBAppliedPresetPreampDb = isSlotB ? targetPreamp : baseline.SlotBAppliedPresetPreampDb,
+            SlotAHasUnsavedChanges = isSlotB && baseline.SlotAHasUnsavedChanges,
+            SlotBHasUnsavedChanges = !isSlotB && baseline.SlotBHasUnsavedChanges,
+        };
+    }
+
+    private void RecordSnapshotTransition(
+        EqualizerSnapshot before,
+        EqualizerSnapshot after,
+        string description,
+        string? mergeKey)
+    {
+        if (_undoRedoService == null || AreSnapshotsEqual(before, after))
+        {
+            return;
+        }
+
+        _undoRedoService.Record(new EqualizerSnapshotOperation(this, description, before, after, mergeKey));
+    }
+
+    /// <summary>
+    /// Undo / Redo 実行時に指定スナップショットを DSP・UI・設定へ再入抑止付きで復元します
+    /// </summary>
+    /// <param name="snapshot">復元対象のスナップショット</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    /// <returns>非同期タスク</returns>
+    private async Task ApplySnapshotForUndoRedoAsync(EqualizerSnapshot snapshot, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        int bandCount = EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length;
+        var normalizedGains = new float[bandCount];
+        for (int i = 0; i < Math.Min(bandCount, snapshot.Gains.Length); i++)
+        {
+            normalizedGains[i] = NormalizeBandGainDb(snapshot.Gains[i]);
+        }
+
+        float normalizedPreamp = EqualizerSettings.NormalizePreampDb(snapshot.PreampDb);
+        EqualizerPreset? resolvedPresetPreDsp = null;
+        if (snapshot.SelectedPreset != null)
+        {
+            lock (_presetsSyncLock)
+            {
+                resolvedPresetPreDsp = Presets.FirstOrDefault(p => MatchesPresetReference(p, snapshot.SelectedPreset));
+            }
+        }
+
+        bool useSavedPresetMetadata = resolvedPresetPreDsp != null && !snapshot.HasUnsavedChanges;
+        var dspPreset = new EqualizerPreset(
+            useSavedPresetMetadata ? resolvedPresetPreDsp!.Name : "Custom",
+            normalizedGains.Select((g, idx) => new FrequencyBand(
+                EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
+                Gain.FromDecibels(g))),
+            isCustom: !useSavedPresetMetadata || resolvedPresetPreDsp!.IsCustom,
+            preampDb: normalizedPreamp);
+
+        Interlocked.Increment(ref _slotApplyVersion);
+        Interlocked.Increment(ref _isApplyingUndoRedo);
+        Interlocked.Increment(ref _suppressSelfPresetEventCount);
+        Interlocked.Increment(ref _suppressSelfParameterEventCount);
+        try
+        {
+            // preampDb を dspPreset へ含めて ApplyPresetAsync に渡すことで、DSP への二重プリアンプ適用・余分なイベント発火を防ぐ
+            await _equalizerService.ApplyPresetAsync(dspPreset, cancellationToken).ConfigureAwait(false);
+            await _equalizerService.SetEnabledAsync(snapshot.IsEqualizerEnabled, cancellationToken).ConfigureAwait(false);
+            await _equalizerService.SetLimiterEnabledAsync(snapshot.IsLimiterEnabled, cancellationToken).ConfigureAwait(false);
+
+            RunOnUiThread(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                // 外部削除済みプリセット参照時はアクティブ／非アクティブ双方で現在の有効ゲイン・プリアンプを安全維持する（CN-EQ-INV-005）
+                EqualizerPreset? resolvedPreset = null;
+                EqualizerPreset? resolvedSlotAPreset = null;
+                EqualizerPreset? resolvedSlotBPreset = null;
+                lock (_presetsSyncLock)
+                {
+                    if (snapshot.SelectedPreset != null)
+                    {
+                        resolvedPreset = Presets.FirstOrDefault(p => MatchesPresetReference(p, snapshot.SelectedPreset));
+                    }
+
+                    resolvedSlotAPreset = ResolvePresetInCollectionLocked(snapshot.SlotAPreset);
+                    resolvedSlotBPreset = ResolvePresetInCollectionLocked(snapshot.SlotBPreset);
+                }
+
+                bool resolvedIsCustom = snapshot.SelectedPreset != null && resolvedPreset == null
+                    ? true
+                    : snapshot.IsCustom;
+                bool resolvedHasUnsaved = snapshot.SelectedPreset != null && resolvedPreset == null
+                    ? true
+                    : snapshot.HasUnsavedChanges;
+                bool resolvedSlotAHasUnsaved = snapshot.SlotAPreset != null && resolvedSlotAPreset == null
+                    ? true
+                    : snapshot.SlotAHasUnsavedChanges;
+                bool resolvedSlotBHasUnsaved = snapshot.SlotBPreset != null && resolvedSlotBPreset == null
+                    ? true
+                    : snapshot.SlotBHasUnsavedChanges;
+
+                _isApplyingPreset = true;
+                _isAutoApplyingPreamp = true;
+                try
+                {
+                    for (int i = 0; i < Math.Min(_slotAGains.Length, snapshot.SlotAGains.Length); i++)
+                    {
+                        _slotAGains[i] = NormalizeBandGainDb(snapshot.SlotAGains[i]);
+                    }
+
+                    for (int i = 0; i < Math.Min(_slotBGains.Length, snapshot.SlotBGains.Length); i++)
+                    {
+                        _slotBGains[i] = NormalizeBandGainDb(snapshot.SlotBGains[i]);
+                    }
+
+                    _slotAPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotAPreampDb);
+                    _slotBPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotBPreampDb);
+                    _slotAPreset = resolvedSlotAPreset;
+                    _slotBPreset = resolvedSlotBPreset;
+                    _slotAAppliedPresetPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotAAppliedPresetPreampDb);
+                    _slotBAppliedPresetPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.SlotBAppliedPresetPreampDb);
+                    _slotAHasUnsavedChanges = resolvedSlotAHasUnsaved;
+                    _slotBHasUnsavedChanges = resolvedSlotBHasUnsaved;
+
+                    string targetSlot = string.Equals(snapshot.ActiveSlot, "B", StringComparison.OrdinalIgnoreCase) ? "B" : "A";
+                    bool slotChanged = !string.Equals(_activeSlot, targetSlot, StringComparison.OrdinalIgnoreCase);
+                    _activeSlot = targetSlot;
+
+                    for (int i = 0; i < Math.Min(Bands.Count, normalizedGains.Length); i++)
+                    {
+                        Bands[i].Gain = normalizedGains[i];
+                    }
+
+                    bool preampChanged = SetProperty(ref _preampDb, normalizedPreamp, nameof(PreampDb));
+                    _appliedPresetPreampDb = EqualizerSettings.NormalizePreampDb(snapshot.AppliedPresetPreampDb);
+                    bool enabledChanged = SetProperty(ref _isEqualizerEnabled, snapshot.IsEqualizerEnabled, nameof(IsEqualizerEnabled));
+                    _ = SetProperty(ref _isAutoGainEnabled, snapshot.IsAutoGainEnabled, nameof(IsAutoGainEnabled));
+                    _ = SetProperty(ref _isLimiterEnabled, snapshot.IsLimiterEnabled, nameof(IsLimiterEnabled));
+                    bool presetChanged = !EqualityComparer<EqualizerPreset?>.Default.Equals(_selectedPreset, resolvedPreset);
+                    _selectedPreset = resolvedPreset;
+                    bool customChanged = _isCustom != resolvedIsCustom;
+                    _isCustom = resolvedIsCustom;
+                    bool unsavedChanged = _hasUnsavedChanges != resolvedHasUnsaved;
+                    _hasUnsavedChanges = resolvedHasUnsaved;
+
+                    if (slotChanged)
+                    {
+                        OnPropertyChanged(nameof(ActiveSlot));
+                        OnPropertyChanged(nameof(IsSlotAActive));
+                        OnPropertyChanged(nameof(IsSlotBActive));
+                    }
+
+                    OnPropertyChanged(nameof(SlotAGains));
+                    OnPropertyChanged(nameof(SlotBGains));
+                    OnPropertyChanged(nameof(SlotAPreampDb));
+                    OnPropertyChanged(nameof(SlotBPreampDb));
+                    if (preampChanged)
+                    {
+                        OnPropertyChanged(nameof(PreampDbText));
+                    }
+
+                    if (enabledChanged)
+                    {
+                        OnPropertyChanged(nameof(BypassStatusText));
+                        OnPropertyChanged(nameof(HeaderStatusText));
+                        OnPropertyChanged(nameof(HeaderStatusToolTip));
+                    }
+
+                    if (presetChanged)
+                    {
+                        OnPropertyChanged(nameof(SelectedPreset));
+                        NotifySelectedPresetActionStatesChanged();
+                    }
+
+                    if (customChanged)
+                    {
+                        OnPropertyChanged(nameof(IsCustom));
+                    }
+
+                    if (unsavedChanged)
+                    {
+                        OnPropertyChanged(nameof(HasUnsavedChanges));
+                    }
+
+                    NotifyPresetDisplayStateChanged();
+                    NotifyCurveUpdated();
+                }
+                finally
+                {
+                    _isApplyingPreset = false;
+                    _isAutoApplyingPreamp = false;
+                }
+
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq =>
+                {
+                    var updated = eq
+                        .WithIsEqualizerEnabled(snapshot.IsEqualizerEnabled)
+                        .WithPreampDb(normalizedPreamp)
+                        .WithEnableAutoGain(snapshot.IsAutoGainEnabled)
+                        .WithEnableLimiter(snapshot.IsLimiterEnabled);
+                    return resolvedPreset != null
+                        ? updated.WithLastUsedEffectPreset(resolvedPreset.Name)
+                        : updated;
+                }));
+            });
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressSelfParameterEventCount);
+            Interlocked.Decrement(ref _suppressSelfPresetEventCount);
+            Interlocked.Decrement(ref _isApplyingUndoRedo);
         }
     }
 
