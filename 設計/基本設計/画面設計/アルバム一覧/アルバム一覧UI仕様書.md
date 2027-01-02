@@ -69,6 +69,7 @@
   - `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush`（ソケットトレイ内トラック行ホバー・ヘッダー境界線）
   - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（リスト展開行 `ListTrackRowBorderStyle` のホバー重ね掛け、および `SecondaryButtonStyle` / `IconButtonStyle` の `StateOverlay`）
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush`（アルバム名・アーティスト名・サマリー・補足情報）
+  - `AlbumGridArtDropShadowEffect` / `AlbumListArtDropShadowEffect`（グリッド・リスト各アルバムアート背面の凍結済み静的ドロップシャドウ）
 - **共通コントロールスタイル**:
   - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`AccentOutlineButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
 - **アイコンアセット**: `Presentation/Themes/Icons.xaml`（Google Material Symbols `Outlined`）から `IconLibraryMusic`（空状態パネル）、`IconKeyboardArrowDown`、`IconMoreHoriz`、`IconArrowDropDown`、`IconArrowDropUp`、`IconGridView`、`IconViewList`、`IconPlayArrow`（外周グロー多重 `Path` を含む）を参照する。
@@ -79,10 +80,10 @@
   - ソート基準 7 項目（アーティスト／アルバム名／リリース年／収録数／収録時間／ハイレゾ・ロスレス／データサイズ）＋昇降順トグルボタン＋グリッド／リスト切替ボタン。
   - 検索ボックス（クリア `✕` ボタン付き）、作品数サマリー（通常時 `全 N 作品`、検索時 `M / N 作品`）。
 - **グリッド表示カード**:
-  - アルバムアート、タイトル・アーティスト（`MarqueeTextBlock`）。ホバー時はアート上へ暗幕＋中央再生ボタン、左下収録曲トグルボタン（`20×20px` 円形）、右下アルバム情報ボタン（`…`、`20×20px` 円形、通常時 `Opacity="0"` → アートホバー時 `Opacity="1"`）を表示する。なお、仮想化コンテナのリサイクル時に親 `LibraryViewModel` への寸法・コマンド参照が切断されないよう、テンプレート内の親参照は `<UserControl.Resources>` 定義の `BindingProxy`（`LibraryViewModelProxy`）経由でバインドする。
+  - アルバムアート、タイトル・アーティスト（`MarqueeTextBlock`）。アートの角丸クリップ層（`AlbumArtBorder` / `CornerRadius="3"`）は子画像・オーバーレイの鮮明さとホバー時再ラスタライズ回避のため `Effect` を持たせず、親 `Grid` 内の空の背面兄弟 `Border`（`AlbumArtShadowBorder` / `IsHitTestVisible="False"`）へ `AlbumGridArtDropShadowEffect` を適用して立体的な影を表現する。ホバー時はアート上へ暗幕＋中央再生ボタン、左下収録曲トグルボタン（`20×20px` 円形）、右下アルバム情報ボタン（`…`、`20×20px` 円形、通常時 `Opacity="0"` → アートホバー時 `Opacity="1"`）を表示する。なお、仮想化コンテナのリサイクル時に親 `LibraryViewModel` への寸法・コマンド参照が切断されないよう、テンプレート内の親参照は `<UserControl.Resources>` 定義の `BindingProxy`（`LibraryViewModelProxy`）経由でバインドする。
   - **収録曲ソケットトレイ（`SocketTray`）**: カード配置を押し広げない `Canvas` オーバーレイ（高さ `140px`、背景 `OverlayTraySurfaceBrush`、曲数ヘッダー＋5 曲表示・幅 `3px` スリムスクロールバー）。単一排他展開とし、各行は 2 桁連番（`AlwaysNeonCyanBrush`）＋曲名（`MarqueeTextBlock` / `OverlayForegroundBrush`）の 2 列（機器転送選択モード時もチェックボックスは表示しない）。`AlbumGridListBox` 可視領域下端との相対座標を判定し、下方向に必要高さ（`140px`＋安全余白 `8px`）を確保できない場合は上方向へ自動反転する（`AlbumItemViewModel.IsTrayFlippedUp`）。下向き展開時はカードの文字領域下端（`AlbumCardHeight`）起点・スライド `-30 -> 0`、上向き展開時はカード上端（`-140px`）起点・スライド `+30 -> 0` とし、タイトル・アーティスト名との重なりを回避しつつ `ListBoxItem` の `Panel.ZIndex="100"` により最前面に描画する。展開トグルボタン（`AlbumTracksToggleButton`）のシェブロン向きも反転有無に連動し、下向き展開時は `180°`（上向き）、上向き展開時は `0°`（下向き）とする。
 - **リスト表示行**:
-  - アルバムヘッダー（展開アイコン、機器転送選択モード時のみアルバム単位 `CheckBox`〔機器上全曲存在時または機器転送中は非活性。状態は `Window` 祖先の `DataContext` から `FallbackValue=False` で参照〕、`40×40px` アート、タイトル・アーティスト）。
+  - アルバムヘッダー（展開アイコン、機器転送選択モード時のみアルバム単位 `CheckBox`〔機器上全曲存在時または機器転送中は非活性。状態は `Window` 祖先の `DataContext` から `FallbackValue=False` で参照〕、`40×40px` アート、タイトル・アーティスト）。ミニアートはグリッド同様に、角丸クリップ層（`ListAlbumArtBorder` / `CornerRadius="2"`）の背面兄弟 `Border`（`ListAlbumArtShadowBorder` / `IsHitTestVisible="False"`）へ `AlbumListArtDropShadowEffect` を適用する。
   - 展開領域は列ヘッダー（`#` / `★` / `タイトル` / `アーティスト` / `形式` / `時間`）と各楽曲行（`ListTrackRowBorderStyle`：通常透明・ホバー時 `StateHoverOverlayBrush`、左端 `3px` 再生中バー、トラック番号または再生中 `▶`、お気に入り `☆`/`★`、曲名、アーティスト、形式＋音質バッジ、時間、プレイリスト追加 `+` ボタン）。楽曲行にチェックボックスは表示しない。
 - **空状態パネル（`AlbumEmptyStatePanel`）**:
   - 表示条件は `IsAlbumListEmpty`（`FilteredAlbums.Count == 0`）とし、グリッド表示・リスト表示の双方で中央表示する。

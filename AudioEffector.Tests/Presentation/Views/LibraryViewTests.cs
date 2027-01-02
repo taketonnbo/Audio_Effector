@@ -876,7 +876,8 @@ public sealed class LibraryViewTests
     }
 
     /// <summary>
-    /// グリッド表示で未展開カードの収録曲リストが事前生成されず、展開時にのみ生成され、DropShadowEffectが存在しないことを検証します。
+    /// グリッド表示で未展開カードの収録曲リストが事前生成されず、展開時にのみ生成されること、
+    /// および許可されたアート背面シャドウ層（AlbumArtShadowBorder）以外に DropShadowEffect が存在しないことを検証します。
     /// </summary>
     [Theory]
     [InlineData("DarkTheme.xaml")]
@@ -917,12 +918,14 @@ public sealed class LibraryViewTests
 
             var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
             int collapsedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
-            bool hasDropShadow = FindVisualChildren<UIElement>(gridListBox)
-                .Any(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect);
+            var unexpectedDropShadowElements = FindVisualChildren<UIElement>(gridListBox)
+                .Where(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect &&
+                             !(el is Border { Name: "AlbumArtShadowBorder", Child: null, IsHitTestVisible: false } border && border.Effect.IsFrozen))
+                .ToList();
 
             // Assert 1
             Assert.Equal(0, collapsedTrackRowCount);
-            Assert.False(hasDropShadow, "グリッドビューのカード内に DropShadowEffect が残存しています。");
+            Assert.Empty(unexpectedDropShadowElements);
 
             // Act 2: カードを展開してレイアウト
             vm.GetOrCreateAlbumItem(album).IsTracksExpanded = true;
@@ -933,11 +936,16 @@ public sealed class LibraryViewTests
             var expandedTrackRows = FindVisualChildren<Grid>(gridListBox).Where(g => g.Name == "SocketTrackRowRoot").ToList();
             int expandedTrackRowCount = expandedTrackRows.Count;
             int socketCheckBoxCount = expandedTrackRows.Sum(row => FindVisualChildren<CheckBox>(row).Count());
+            var socketTray = FindVisualChildren<Border>(gridListBox).Single(b => b.Name == "SocketTray");
+            var unexpectedTrayDropShadows = FindVisualChildren<UIElement>(socketTray)
+                .Where(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect)
+                .ToList();
 
             // Assert 2
             Assert.False(listener.HasErrors, $"グリッド展開時にバインディングエラーが検出されました ({themeFileName}): {string.Join("; ", listener.Errors)}");
             Assert.Equal(5, expandedTrackRowCount);
             Assert.Equal(0, socketCheckBoxCount);
+            Assert.Empty(unexpectedTrayDropShadows);
         });
     }
 
@@ -2461,6 +2469,74 @@ public sealed class LibraryViewTests
             Assert.Equal("検索キーワードを変更またはクリアしてください", subtitleText.Text);
             Assert.Equal(Visibility.Collapsed, scanButton.Visibility);
             Assert.False(listener.HasErrors, $"LibraryView ({themeFileName}, Grid={isGridView}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示およびリスト表示のアルバムアートにおいて、シャドウ用 Border がアートの角丸クリップおよび画像描画から分離された背面兄弟として配置され、
+    /// DarkTheme / LightTheme 両方で静的 DropShadowEffect が適用されバインディングエラーが0件であることを検証します（Issue #199）。
+    /// </summary>
+    [Theory]
+    [InlineData(true, "DarkTheme.xaml", "AlbumArtShadowBorder", "AlbumArtBorder", "AlbumGridArtDropShadowEffect", 3.0)]
+    [InlineData(true, "LightTheme.xaml", "AlbumArtShadowBorder", "AlbumArtBorder", "AlbumGridArtDropShadowEffect", 3.0)]
+    [InlineData(false, "DarkTheme.xaml", "ListAlbumArtShadowBorder", "ListAlbumArtBorder", "AlbumListArtDropShadowEffect", 2.0)]
+    [InlineData(false, "LightTheme.xaml", "ListAlbumArtShadowBorder", "ListAlbumArtBorder", "AlbumListArtDropShadowEffect", 2.0)]
+    public void AlbumArtShadow_表示モードとテーマ別_背面兄弟Borderに静的DropShadowEffectが分離適用されクリップされないこと(
+        bool isGridView,
+        string themeFileName,
+        string shadowBorderName,
+        string artBorderName,
+        string expectedResourceKey,
+        double expectedCornerRadius)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = isGridView;
+
+            var album = new Album("Shadow Album", "Shadow Artist");
+            album.AddTrack(new Track
+            {
+                Title = "Shadow Track",
+                Artist = "Shadow Artist",
+                Album = "Shadow Album",
+                FilePath = string.Empty
+            });
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            using var host = new HostWindowScope(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var shadowBorder = FindVisualChildren<Border>(sut).Single(b => b.Name == shadowBorderName);
+            var artBorder = FindVisualChildren<Border>(sut).Single(b => b.Name == artBorderName);
+            var expectedEffect = Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(sut.TryFindResource(expectedResourceKey));
+            var parentGrid = Assert.IsType<Grid>(VisualTreeHelper.GetParent(shadowBorder));
+
+            // Assert
+            Assert.False(listener.HasErrors, $"LibraryView ({themeFileName}, Grid={isGridView}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Same(parentGrid, VisualTreeHelper.GetParent(artBorder));
+            Assert.True(parentGrid.Children.IndexOf(shadowBorder) < parentGrid.Children.IndexOf(artBorder));
+            Assert.Null(shadowBorder.Child);
+            Assert.False(shadowBorder.IsHitTestVisible);
+            Assert.False(shadowBorder.ClipToBounds);
+            Assert.Null(shadowBorder.Clip);
+            Assert.Same(expectedEffect, shadowBorder.Effect);
+            Assert.True(expectedEffect.IsFrozen);
+            Assert.Equal(new CornerRadius(expectedCornerRadius), shadowBorder.CornerRadius);
+
+            Assert.Null(artBorder.Effect);
+            Assert.True(artBorder.ClipToBounds);
+            Assert.IsType<RectangleGeometry>(artBorder.Clip);
+            Assert.Equal(new CornerRadius(expectedCornerRadius), artBorder.CornerRadius);
         });
     }
 
