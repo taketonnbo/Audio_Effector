@@ -1176,7 +1176,7 @@ public sealed class SettingsDialogTests
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
-            // Arrange: 成功ケース（バインディングエラー検証は意図的 TraceWarning を発する失敗呼出の外側で実施）
+            // Arrange: 成功ケース
             var settingsServiceMock = new Mock<ISettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
             var audioServiceMock = new Mock<IAudioService>();
@@ -1225,7 +1225,7 @@ public sealed class SettingsDialogTests
                 Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
             }
 
-            // Arrange & Act: 統計リセット失敗（失敗時の意図的 Trace.TraceWarning が BindingErrorTraceListener に誤検知されないよう分離）
+            // Arrange & Act: 統計リセット失敗
             var failingRepoMock = new Mock<IListeningStatsRepository>();
             failingRepoMock.Setup(r => r.ClearAllAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new System.IO.IOException("Disk full"));

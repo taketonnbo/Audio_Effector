@@ -82,7 +82,6 @@ public sealed class BindingErrorTraceListener : TraceListener, IDisposable
         _originalLevel = PresentationTraceSources.DataBindingSource.Switch.Level;
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error | SourceLevels.Warning;
         PresentationTraceSources.DataBindingSource.Listeners.Add(this);
-        Trace.Listeners.Add(this);
     }
 
     /// <inheritdoc />
@@ -151,7 +150,6 @@ public sealed class BindingErrorTraceListener : TraceListener, IDisposable
             {
                 PresentationTraceSources.DataBindingSource.Flush();
                 PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
-                Trace.Listeners.Remove(this);
                 PresentationTraceSources.DataBindingSource.Switch.Level = _originalLevel;
                 PresentationTraceSources.Refresh();
             }
