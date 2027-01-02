@@ -314,17 +314,20 @@
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsBarsMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="Bars"/>
+                                            CommandParameter="Bars"
+                                            ToolTip="64バンド周波数スペクトラム（ピーク保持線付き）"/>
                                     <Button Content="Mid/Side"
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsMidSideMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="MidSide"/>
+                                            CommandParameter="MidSide"
+                                            ToolTip="中央成分（Mid）と左右成分（Side）を2色で重ねて表示"/>
                                     <Button Content="Waterfall"
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsSpectrogramMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="Spectrogram"/>
+                                            CommandParameter="Spectrogram"
+                                            ToolTip="時間経過に伴う周波数変化を色の濃淡で表示（スペクトログラム）"/>
                                 </UniformGrid>
 
                                 <CheckBox Content="ピークホールド表示" IsChecked="{Binding SpectrumAnalyzer.ShowPeakHold}"

@@ -595,7 +595,7 @@
                           SnapsToDevicePixels="True"
                           UseLayoutRounding="True"
                           ToolTip="右側情報パネルを開閉"
-                          AutomationProperties.Name="右側パネル開閉">
+                          AutomationProperties.Name="右側情報パネルを開閉">
                 <ToggleButton.Style>
                     <Style TargetType="ToggleButton">
                         <Setter Property="HorizontalAlignment" Value="Right"/>
