@@ -38,6 +38,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly IUiDispatcher? _uiDispatcher;
+    private readonly IUndoRedoService? _undoRedoService;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
     private readonly ConcurrentDictionary<PlaylistId, byte> _deletingPlaylistIds = new();
@@ -491,6 +492,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー（任意）</param>
+    /// <param name="undoRedoService">共通 Undo / Redo 履歴サービス（任意）</param>
     public PlaylistViewModel(
         PlaylistApplicationService playlistService,
         LibraryApplicationService libraryService,
@@ -499,7 +501,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         AudioApplicationService? audioApplicationService = null,
-        IUiDispatcher? uiDispatcher = null)
+        IUiDispatcher? uiDispatcher = null,
+        IUndoRedoService? undoRedoService = null)
     {
         _playlistService = playlistService ?? throw new ArgumentNullException(nameof(playlistService));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
@@ -510,6 +513,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _uiDispatcher = uiDispatcher ?? App.ServiceProvider?.GetService<IUiDispatcher>();
+        _undoRedoService = undoRedoService ?? App.ServiceProvider?.GetService<IUndoRedoService>();
         _selectedPlaylistSortOptionItem = PlaylistSortOptions[0];
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
@@ -1162,7 +1166,67 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             RefreshFilteredPlaylists();
         });
 
+        if (sourceIdIndex != targetIdIndex)
+        {
+            PlaylistId targetPlaylistId = playlist.Id;
+            string playlistName = playlist.Name;
+            IReadOnlyList<TrackId> currentIds = playlist.TrackIds;
+            TrackId movedTrackId = targetIdIndex >= 0 && targetIdIndex < currentIds.Count
+                ? currentIds[targetIdIndex]
+                : default;
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                $"「{playlistName}」の曲順変更",
+                ct => ReorderWithExpectedTrackCheckAsync(targetPlaylistId, targetIdIndex, sourceIdIndex, movedTrackId, ct),
+                ct => ReorderWithExpectedTrackCheckAsync(targetPlaylistId, sourceIdIndex, targetIdIndex, movedTrackId, ct)));
+        }
+
         return true;
+    }
+
+    private async Task ExecuteUndoRedoSelfUpdateAsync(
+        PlaylistId playlistId,
+        Func<CancellationToken, Task> mutation,
+        CancellationToken cancellationToken)
+    {
+        BeginSelfUpdate(playlistId);
+        try
+        {
+            await mutation(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndSelfUpdate(playlistId);
+        }
+
+        await SyncPlaylistsFromRepositoryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ReorderWithExpectedTrackCheckAsync(
+        PlaylistId playlistId,
+        int fromIndex,
+        int toIndex,
+        TrackId expectedTrackId,
+        CancellationToken cancellationToken)
+    {
+        if (expectedTrackId.Value != Guid.Empty)
+        {
+            IReadOnlyList<UserPlaylist> latestPlaylists = await _playlistService.GetAllPlaylistsAsync(cancellationToken).ConfigureAwait(false);
+            UserPlaylist latest = latestPlaylists.FirstOrDefault(p => p.Id == playlistId)
+                ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+            if (fromIndex < 0 || fromIndex >= latest.TrackIds.Count || latest.TrackIds[fromIndex] != expectedTrackId)
+            {
+                throw new InvalidOperationException("プレイリストの収録曲が他の操作で変更されたため、曲順の元に戻す／やり直す操作を中止しました。");
+            }
+        }
+
+        await ExecuteUndoRedoSelfUpdateAsync(
+            playlistId,
+            async ct =>
+            {
+                _ = await _playlistService.ReorderTrackAsync(playlistId, fromIndex, toIndex, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private void UpdateSelectedPlaylistSummary(bool usePlaylistMetadataFallback = false)
@@ -1512,10 +1576,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
+        UserPlaylist? deleted;
         _deletingPlaylistIds[playlist.Id] = 0;
         try
         {
-            _ = await _playlistService.DeletePlaylistAsync(playlist.Id);
+            deleted = await _playlistService.DeletePlaylistAsync(playlist.Id);
         }
         catch (Exception ex)
         {
@@ -1527,6 +1592,40 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         finally
         {
             _deletingPlaylistIds.TryRemove(playlist.Id, out _);
+        }
+
+        if (deleted is not null)
+        {
+            var deleteSnapshot = new UserPlaylist(
+                deleted.Id,
+                deleted.Name,
+                deleted.TrackIds.ToList(),
+                deleted.CreatedAt,
+                deleted.UpdatedAt);
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                $"プレイリスト「{deleteSnapshot.Name}」を削除",
+                ct => ExecuteUndoRedoSelfUpdateAsync(
+                    deleteSnapshot.Id,
+                    async innerCt =>
+                    {
+                        await _playlistService.RestorePlaylistSnapshotAsync(deleteSnapshot, innerCt).ConfigureAwait(false);
+                    },
+                    ct),
+                async ct =>
+                {
+                    _deletingPlaylistIds[deleteSnapshot.Id] = 0;
+                    try
+                    {
+                        _ = await _playlistService.DeletePlaylistAsync(deleteSnapshot.Id, ct).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("対象のプレイリストは既に削除されています。");
+                    }
+                    finally
+                    {
+                        _deletingPlaylistIds.TryRemove(deleteSnapshot.Id, out _);
+                    }
+
+                    await SyncPlaylistsFromRepositoryAsync(ct).ConfigureAwait(false);
+                }));
         }
 
         if (_disposed)
@@ -1624,6 +1723,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return false;
         }
 
+        string previousName = playlist.Name;
         PlaylistUpdateResult? result;
         BeginSelfUpdate(playlist.Id);
         try
@@ -1646,6 +1746,30 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         finally
         {
             EndSelfUpdate(playlist.Id);
+        }
+
+        string updatedName = result.Playlist.Name;
+        if (!string.Equals(previousName, updatedName, StringComparison.Ordinal))
+        {
+            PlaylistId targetPlaylistId = playlist.Id;
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                $"プレイリスト名を「{updatedName}」に変更",
+                ct => ExecuteUndoRedoSelfUpdateAsync(
+                    targetPlaylistId,
+                    async innerCt =>
+                    {
+                        _ = await _playlistService.RenamePlaylistAsync(targetPlaylistId, previousName, innerCt).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                    },
+                    ct),
+                ct => ExecuteUndoRedoSelfUpdateAsync(
+                    targetPlaylistId,
+                    async innerCt =>
+                    {
+                        _ = await _playlistService.RenamePlaylistAsync(targetPlaylistId, updatedName, innerCt).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                    },
+                    ct)));
         }
 
         playlist.Rename(result.Playlist.Name);
@@ -1774,6 +1898,28 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         UpdatePlaylistThumbnails(playlist, BuildTrackPathLookupFromTracks(PlaylistTracks));
         RefreshFilteredPlaylists();
         _toastService?.ShowInfo($"「{track.Title}」を「{playlist.Name}」から除外しました");
+
+        PlaylistId targetPlaylistId = playlist.Id;
+        TrackId removedTrackId = track.Id;
+        int removedIdIndex = idIndex;
+        _undoRedoService?.Record(new DelegateUndoableOperation(
+            $"「{playlist.Name}」から「{track.Title}」を除外",
+            ct => ExecuteUndoRedoSelfUpdateAsync(
+                targetPlaylistId,
+                async innerCt =>
+                {
+                    _ = await _playlistService.RestoreTrackEntriesAsync(targetPlaylistId, [(removedIdIndex, removedTrackId)], innerCt).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                },
+                ct),
+            ct => ExecuteUndoRedoSelfUpdateAsync(
+                targetPlaylistId,
+                async innerCt =>
+                {
+                    _ = await _playlistService.RemoveTracksAsync(targetPlaylistId, trackIds: [removedTrackId], cancellationToken: innerCt).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                },
+                ct)));
     }
 
     private bool CanAddSelectedTracksToPlaylist(object? parameter)
@@ -1875,15 +2021,19 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
     }
 
-    private int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
+    /// <summary>
+    /// 指定されたプレイリストへ重複を除いた新規楽曲を追加し、表示更新および Undo / Redo 履歴登録を行います
+    /// </summary>
+    /// <param name="playlist">追加先プレイリスト</param>
+    /// <param name="requestedTracks">追加要求トラック一覧</param>
+    /// <returns>実際に追加された曲数</returns>
+    internal int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
     {
         var requestedList = requestedTracks.Where(t => t != null).ToList();
         if (requestedList.Count == 0)
         {
             return 0;
         }
-
-        var previousIdSet = playlist.TrackIds.ToHashSet();
 
         PlaylistUpdateResult? result;
         BeginSelfUpdate(playlist.Id);
@@ -1923,10 +2073,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         playlist.TouchUpdatedAt(result.Playlist.UpdatedAt);
 
+        IReadOnlyList<TrackId> currentIds = result.Playlist.TrackIds;
+        int sliceStart = Math.Max(0, currentIds.Count - result.ChangedCount);
+        var addedEntries = new List<(int Index, TrackId TrackId)>(currentIds.Count - sliceStart);
+        var addedIdSet = new HashSet<TrackId>();
+        for (int i = sliceStart; i < currentIds.Count; i++)
+        {
+            addedEntries.Add((i, currentIds[i]));
+            addedIdSet.Add(currentIds[i]);
+        }
+
         var addedTracks = new List<Track>();
+        var seenAddedTrackIds = new HashSet<TrackId>();
         foreach (Track track in requestedList)
         {
-            if (previousIdSet.Add(track.Id))
+            if (addedIdSet.Contains(track.Id) && seenAddedTrackIds.Add(track.Id))
             {
                 addedTracks.Add(track);
             }
@@ -1962,7 +2123,35 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         UpdatePlaylistThumbnails(playlist, pathLookup);
         GetOrCreatePlaylistItem(playlist).SyncFromModel();
         RefreshFilteredPlaylists();
-        return addedTracks.Count;
+
+        if (addedEntries.Count > 0)
+        {
+            PlaylistId targetPlaylistId = playlist.Id;
+            TrackId[] addedTrackIds = addedEntries.Select(e => e.TrackId).ToArray();
+            string opDesc = addedTracks.Count == 1
+                ? $"「{playlist.Name}」へ「{addedTracks[0].Title}」を追加"
+                : $"「{playlist.Name}」へ {addedEntries.Count} 曲を追加";
+            _undoRedoService?.Record(new DelegateUndoableOperation(
+                opDesc,
+                ct => ExecuteUndoRedoSelfUpdateAsync(
+                    targetPlaylistId,
+                    async innerCt =>
+                    {
+                        _ = await _playlistService.RemoveTracksAsync(targetPlaylistId, trackIds: addedTrackIds, cancellationToken: innerCt).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                    },
+                    ct),
+                ct => ExecuteUndoRedoSelfUpdateAsync(
+                    targetPlaylistId,
+                    async innerCt =>
+                    {
+                        _ = await _playlistService.RestoreTrackEntriesAsync(targetPlaylistId, addedEntries, innerCt).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("対象のプレイリストは既に削除または変更されています。");
+                    },
+                    ct)));
+        }
+
+        return addedEntries.Count;
     }
 
     private void ReportPersistenceFailure(string? errorMessage)

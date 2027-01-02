@@ -26,7 +26,7 @@ flowchart LR
 | 型名 | レイヤー | 責務 |
 | :--- | :--- | :--- |
 | `LyricsViewModel` | Presentation | 再生位置同期（表示・再生中 100ms 間隔）、複数行アクティブハイライト、手動スクロール一時停止（5 秒自動復帰）、行クリックシーク、世代管理による古い読込結果破棄 |
-| `LrcGeneratorViewModel` | Presentation | 初回著作権ガイドライン承諾ガード、既存 `.lrc` 自動読込・手動編集、2 モード生成・進捗／キャンセル制御、デフォルト／全体オフセット微調整、上書き確認付き保存 |
+| `LrcGeneratorViewModel` | Presentation | 初回著作権ガイドライン承諾ガード、既存 `.lrc` 自動読込・手動編集、独立ローカル Undo / Redo 履歴（`LocalUndoRedoService`・世代ガード・未保存スナップショット追従）、2 モード生成・進捗／キャンセル制御、デフォルト／全体オフセット微調整、上書き確認付き保存 |
 | `LyricsApplicationService` | Application | 歌詞の非同期取得、最大 64 件の $O(1)$ LRU メモリキャッシュ（`_cacheVersion` 汚染防止）、保存・再読込時の `InvalidateCacheAsync` と `LyricsUpdatedEvent` 配信 |
 | `LrcGenerationApplicationService` | Application | テキスト文字コード事前検査、テキスト強制アライメント生成、音声直接文字起こし生成、既存 `.lrc` 読込、原子的保存＋歌詞表示キャッシュ即時更新、モデル管理、日本語エラー変換 |
 | `LyricsDocument` / `LyricsForcedAligner` | Domain | 同期／非同期歌詞値オブジェクト（`LyricsSourceType`, `LrcOriginType`）および DP による単調非減少強制アライメント計算 |
@@ -70,6 +70,7 @@ sequenceDiagram
 - **世代管理とキャッシュ汚染防止**: `LyricsViewModel` は曲切替・再読込ごとに先行 `CancellationTokenSource` をキャンセルして世代番号を照合する。`LyricsApplicationService` も `_cacheVersion` を保持し、非同期読み込み中に `InvalidateCacheAsync` が割り込んだ場合は古い読込結果をキャッシュへ書き戻さない。
 - **再生非阻害・キャンセル安全**: LRC 生成（デコード・Whisper 推論・DP アライメント）およびモデルダウンロードはバックグラウンドスレッドで実行し、再生処理を一切阻害しない。モデルダウンロードの中断時は一時ファイルを自動削除する。
 - **非破壊保証**: 入力元の `.txt` ファイル（非 UTF-8 承諾変換はメモリ上のみ）および音声ファイル本体は一切書き換えない。
+- **LRC ローカル履歴分離とルーティング**: `LrcGeneratorViewModel` はグローバル履歴から独立した `UndoRedoService`（`LocalUndoRedoService`）と `_documentGeneration` を保持し、別曲切替・既存 `.lrc` 読込・生成完了・結果クリア・破棄時にローカル履歴のみクリアする。`MainViewModel.UpdateRightExtensionActiveViewStates()` が `IsLrcGeneratorViewVisible` 連動で `SetActiveUndoRedoScopeProvider` を切り替え、LRC 編集画面表示中のみローカル履歴を操作対象とする。個別行編集・全体オフセット調整（`MergeKey = "lrc-offset"` 合算）／リセットの Undo / Redo 時は `_savedLrcTextSnapshot` との比較で `HasUnsavedEdits` を追従更新し、`[re:]`（`OriginType` / `Generator`）を維持する。
 
 ---
 

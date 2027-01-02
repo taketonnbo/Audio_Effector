@@ -94,6 +94,8 @@ public sealed class ShortcutListDialogViewModelTests
         string[] keys = sut.StandardShortcuts.Select(i => i.KeyDisplay).ToArray();
 
         // Assert
+        Assert.Contains("Ctrl + Z", keys);
+        Assert.Contains("Ctrl + Y / Ctrl + Shift + Z", keys);
         Assert.Contains("Ctrl + K", keys);
         Assert.Contains("Ctrl + Shift + P", keys);
         Assert.Contains("F5", keys);

@@ -493,6 +493,9 @@ public sealed class TitleBarViewTests
 
                 var menu = Assert.IsType<Menu>(sut.FindName("HeaderMenuBar"));
                 var fileMenu = Assert.IsType<MenuItem>(sut.FindName("FileMenuItem"));
+                var editMenu = Assert.IsType<MenuItem>(sut.FindName("EditMenuItem"));
+                var editUndoItem = Assert.IsType<MenuItem>(sut.FindName("EditUndoMenuItem"));
+                var editRedoItem = Assert.IsType<MenuItem>(sut.FindName("EditRedoMenuItem"));
                 var playbackMenu = Assert.IsType<MenuItem>(sut.FindName("PlaybackMenuItem"));
                 var viewMenu = Assert.IsType<MenuItem>(sut.FindName("ViewMenuItem"));
                 var windowMenu = Assert.IsType<MenuItem>(sut.FindName("WindowMenuItem"));
@@ -514,10 +517,18 @@ public sealed class TitleBarViewTests
                 var windowAlwaysOnTopItem = Assert.IsType<MenuItem>(sut.FindName("WindowAlwaysOnTopMenuItem"));
                 var eqPresetsItem = Assert.IsType<MenuItem>(sut.FindName("PlaybackEqPresetsMenuItem"));
 
-                // Assert: 6 メニュー構成と WindowChrome ヒットテスト
-                Assert.Equal(6, menu.Items.Count);
+                // Assert: 7 メニュー構成（編集メニュー含む）と WindowChrome ヒットテスト
+                Assert.Equal(7, menu.Items.Count);
                 Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(menu));
                 Assert.NotNull(fileMenu);
+                Assert.NotNull(editMenu);
+                editMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+                Assert.Same(vm.UndoCommand, editUndoItem.Command);
+                Assert.Same(vm.RedoCommand, editRedoItem.Command);
+                Assert.False(editUndoItem.IsEnabled);
+                Assert.False(editRedoItem.IsEnabled);
+                editMenu.IsSubmenuOpen = false;
                 Assert.NotNull(playbackMenu);
                 Assert.NotNull(viewMenu);
                 Assert.NotNull(windowMenu);
@@ -1111,6 +1122,8 @@ public sealed class TitleBarViewTests
             OpenDataDirectoryCommand = new RelayCommand(_ => { });
             ShowSettingsCommand = new RelayCommand(_ => { });
             ExitApplicationCommand = new RelayCommand(_ => { });
+            UndoCommand = new RelayCommand(_ => { }, _ => false);
+            RedoCommand = new RelayCommand(_ => { }, _ => false);
             TogglePlayPauseCommand = new RelayCommand(_ => { });
             PreviousCommand = new RelayCommand(_ => { });
             NextCommand = new RelayCommand(_ => { });
@@ -1367,6 +1380,18 @@ public sealed class TitleBarViewTests
         public ICommand ShowSettingsCommand { get; }
 
         public ICommand ExitApplicationCommand { get; }
+
+        public ICommand UndoCommand { get; }
+
+        public ICommand RedoCommand { get; }
+
+        public string UndoMenuHeader => "元に戻す";
+
+        public string RedoMenuHeader => "やり直す";
+
+        public string UndoToolTip => "元に戻せる操作はありません (Ctrl+Z)";
+
+        public string RedoToolTip => "やり直せる操作はありません (Ctrl+Y / Ctrl+Shift+Z)";
 
         public ICommand TogglePlayPauseCommand { get; }
 
