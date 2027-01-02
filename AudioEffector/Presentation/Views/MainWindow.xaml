@@ -205,7 +205,8 @@
                                       HorizontalAlignment="Left"
                                       Panel.ZIndex="10"
                                       IsPinned="{Binding IsSidebarPinned, Mode=OneWay}"
-                                      DisplayMode="{Binding SidebarMode, Mode=OneWay}"/>
+                                      DisplayMode="{Binding SidebarMode, Mode=OneWay}"
+                                      IsPlaylistsExpanded="{Binding IsSidebarPlaylistsExpanded, Mode=OneWay}"/>
 
         <Grid x:Name="MainWorkspaceRootGrid">
             <Grid.Style>
@@ -213,7 +214,7 @@
                     <Setter Property="Margin" Value="50,0,0,0"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsSidebarPinned}" Value="True">
-                            <Setter Property="Margin" Value="200,0,0,0"/>
+                            <Setter Property="Margin" Value="232,0,0,0"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
