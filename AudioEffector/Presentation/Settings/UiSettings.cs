@@ -10,6 +10,7 @@ public class UiSettings
 {
     private TabBackgroundConfig _defaultTabBackground = new();
     private Dictionary<string, TabBackgroundConfig> _tabBackgrounds = new(StringComparer.OrdinalIgnoreCase);
+    private List<string> _pinnedPlaylistIds = [];
 
     /// <summary>
     /// スペクトラムドロワー背景不透明度の最小値
@@ -44,9 +45,58 @@ public class UiSettings
     public double LeftColumnWidth { get; set; } = 300;
 
     /// <summary>
-    /// 左サイドバーを常時展開状態（200px）で固定表示するかどうか（既定: false、後方互換プロパティ）
+    /// 左サイドバーを常時展開状態（232px）で固定表示するかどうか（既定: false、後方互換プロパティ）
     /// </summary>
     public bool IsSidebarPinned { get; set; }
+
+    /// <summary>
+    /// 左サイドバーのプレイリスト子項目一覧を展開表示するかどうか（既定: false）
+    /// </summary>
+    public bool IsSidebarPlaylistsExpanded { get; set; }
+
+    /// <summary>
+    /// 左サイドバーへピン留めするプレイリスト ID の順序付きリスト
+    /// </summary>
+    public List<string> PinnedPlaylistIds
+    {
+        get => _pinnedPlaylistIds;
+        set => _pinnedPlaylistIds = NormalizePinnedPlaylistIds(value);
+    }
+
+    /// <summary>
+    /// ピン留めプレイリスト ID 一覧を正規化します（null・空文字・空白・不正形式・重複を除外し、登録順を保持）
+    /// </summary>
+    /// <param name="ids">正規化対象の ID シーケンス</param>
+    /// <returns>正規化済みの ID リスト（GUID 文字列）</returns>
+    public static List<string> NormalizePinnedPlaylistIds(IEnumerable<string>? ids)
+    {
+        var normalized = new List<string>();
+        if (ids is null)
+        {
+            return normalized;
+        }
+
+        var seen = new HashSet<Guid>();
+        foreach (string? rawId in ids)
+        {
+            if (string.IsNullOrWhiteSpace(rawId))
+            {
+                continue;
+            }
+
+            if (!Guid.TryParse(rawId.Trim(), out Guid parsed) || parsed == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (seen.Add(parsed))
+            {
+                normalized.Add(parsed.ToString());
+            }
+        }
+
+        return normalized;
+    }
 
     /// <summary>
     /// 左サイドバーの表示・固定モード（未設定時は <see cref="IsSidebarPinned"/> から後方互換解決）
@@ -274,6 +324,8 @@ public class UiSettings
         LeftColumnWidth = LeftColumnWidth,
         IsSidebarPinned = IsSidebarPinned,
         SidebarMode = SidebarMode,
+        IsSidebarPlaylistsExpanded = IsSidebarPlaylistsExpanded,
+        PinnedPlaylistIds = NormalizePinnedPlaylistIds(PinnedPlaylistIds),
         IsAlwaysOnTop = IsAlwaysOnTop,
         IsBreadcrumbBarVisible = IsBreadcrumbBarVisible,
         IsStatusBarVisible = IsStatusBarVisible,
@@ -432,10 +484,10 @@ public class ShortcutKeyConfig
 /// </summary>
 public enum SidebarDisplayMode
 {
-    /// <summary>自動展開（通常 50px、マウスホバーで 200px へ一時展開）</summary>
+    /// <summary>自動展開（通常 50px、マウスホバーで 232px へ一時展開）</summary>
     AutoExpand = 0,
 
-    /// <summary>常時展開固定（常に 200px、本文左余白も 200px へ連動）</summary>
+    /// <summary>常時展開固定（常に 232px、本文左余白も 232px へ連動）</summary>
     PinnedExpanded = 1,
 
     /// <summary>常時閉・折りたたみ固定（常に 50px、マウスホバーしても展開しない）</summary>

@@ -169,6 +169,10 @@
                                                       Command="{Binding PlacementTarget.Tag.ShufflePlayPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
                                                       CommandParameter="{Binding}"/>
                                             <Separator/>
+                                            <MenuItem Header="{Binding PinMenuHeader}"
+                                                      Command="{Binding PlacementTarget.Tag.TogglePinPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <Separator/>
                                             <MenuItem Header="名前の変更"
                                                       Command="{Binding PlacementTarget.Tag.RenamePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
                                                       CommandParameter="{Binding}"/>
@@ -182,6 +186,7 @@
                                             <ColumnDefinition Width="4"/>
                                             <ColumnDefinition Width="46"/>
                                             <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
 
                                         <!-- Selection Accent Bar -->
@@ -237,6 +242,67 @@
                                                        FontSize="11"
                                                        Margin="0,2,0,0"/>
                                         </StackPanel>
+
+                                        <!-- Sidebar Pin Toggle Button -->
+                                        <Button Grid.Column="3"
+                                                Width="24"
+                                                Height="24"
+                                                Margin="2,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                ToolTip="{Binding PinButtonToolTip}"
+                                                AutomationProperties.Name="{Binding PinButtonAutomationName}"
+                                                Command="{Binding DataContext.TogglePinPlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="Opacity" Value="0"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                                                    <Grid>
+                                                                        <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="4" IsHitTestVisible="False"/>
+                                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsPressed" Value="True">
+                                                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Path Data="{DynamicResource IconPushPin}"
+                                                  Width="14" Height="14"
+                                                  Stretch="Uniform"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                        </Button>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

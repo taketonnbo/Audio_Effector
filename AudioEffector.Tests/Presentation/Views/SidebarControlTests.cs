@@ -38,6 +38,7 @@ public sealed class SidebarControlTests
 
             // Act & Assert: 固定 ON
             sut.IsPinned = true;
+            Assert.Equal(232.0, SidebarControl.ExpandedWidth);
             Assert.Equal(SidebarControl.ExpandedWidth, rootBorder.Width);
 
             // Act & Assert: 固定 OFF
@@ -217,6 +218,61 @@ public sealed class SidebarControlTests
             {
                 hostWindow.Close();
             }
+        });
+    }
+
+    /// <summary>
+    /// 展開幅 232px の 3 表示モードそれぞれにおいて、プレイリスト子項目アコーディオンの表示・非表示および
+    /// 親アクションボタンの AutomationProperties.Name が正しく制御されることを検証します
+    /// </summary>
+    [Fact]
+    public void SidebarControl_プレイリストアコーディオン_3表示モードで子項目表示が正しく制御されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var _ = WpfStaTestHelper.EnsureAppConverterResources();
+            var sut = new SidebarControl
+            {
+                IsPlaylistsExpanded = true
+            };
+            var rootBorder = Assert.IsType<Border>(sut.FindName("RootBorder"));
+            var accordion = Assert.IsType<Grid>(sut.FindName("PlaylistsAccordionContainer"));
+            var createButton = Assert.IsType<Button>(sut.FindName("CreatePlaylistSidebarButton"));
+            var toggleButton = Assert.IsType<Button>(sut.FindName("TogglePlaylistsExpandButton"));
+
+            // Assert 1: AutoExpand 格納中（50px）は子項目非表示
+            Assert.False(sut.IsSidebarExpanded);
+            Assert.Equal(Visibility.Collapsed, accordion.Visibility);
+
+            // Act 2: AutoExpand ホバー展開（232px）時は子項目表示
+            rootBorder.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+            Assert.True(sut.IsSidebarExpanded);
+            Assert.Equal(SidebarControl.ExpandedWidth, rootBorder.Width);
+            Assert.Equal(Visibility.Visible, accordion.Visibility);
+
+            // Act 3: AutoExpand ホバー離脱時は子項目即非表示
+            rootBorder.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
+            Assert.False(sut.IsSidebarExpanded);
+            Assert.Equal(Visibility.Collapsed, accordion.Visibility);
+
+            // Act 4: PinnedExpanded（232px 固定）時は IsPlaylistsExpanded に連動
+            sut.DisplayMode = SidebarDisplayMode.PinnedExpanded;
+            Assert.True(sut.IsSidebarExpanded);
+            Assert.Equal(Visibility.Visible, accordion.Visibility);
+
+            sut.IsPlaylistsExpanded = false;
+            Assert.Equal(Visibility.Collapsed, accordion.Visibility);
+
+            // Act 5: PinnedCollapsed（50px 固定）時は IsPlaylistsExpanded=true でも非表示
+            sut.IsPlaylistsExpanded = true;
+            sut.DisplayMode = SidebarDisplayMode.PinnedCollapsed;
+            Assert.False(sut.IsSidebarExpanded);
+            Assert.Equal(Visibility.Collapsed, accordion.Visibility);
+
+            // Assert: 親アクションボタンの UIA 名
+            Assert.Equal("新規プレイリスト作成", AutomationProperties.GetName(createButton));
+            Assert.Equal("プレイリスト一覧を開閉", AutomationProperties.GetName(toggleButton));
         });
     }
 

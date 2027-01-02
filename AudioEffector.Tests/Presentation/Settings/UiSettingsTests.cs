@@ -344,4 +344,54 @@ public sealed class UiSettingsTests
         Assert.False(legacyRestored!.EnableGlobalShortcuts);
         Assert.True(enabledSettings.EnableGlobalShortcuts);
     }
+
+    /// <summary>
+    /// IsSidebarPlaylistsExpanded および PinnedPlaylistIds の既定値、JSON 往復、異常値正規化、
+    /// および Clone 時のディープコピーを検証します
+    /// </summary>
+    [Fact]
+    public void SidebarPlaylistsSettings_JSON往復と異常値正規化およびClone_安全に復元および複製されること()
+    {
+        // Arrange
+        const string id1 = "11111111-1111-1111-1111-111111111111";
+        const string id2 = "22222222-2222-2222-2222-222222222222";
+        var defaultSettings = new UiSettings();
+        var sut = new UiSettings
+        {
+            IsSidebarPlaylistsExpanded = true,
+            PinnedPlaylistIds = [id2, "  ", "", "not-a-guid", "00000000-0000-0000-0000-000000000000", id1, id2.ToUpperInvariant(), $" {id1} "]
+        };
+        const string legacyJson = """{"Theme":0,"IsSidebarPinned":true}""";
+        const string nullJson = """{"PinnedPlaylistIds":null}""";
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        UiSettings? restored = JsonSerializer.Deserialize<UiSettings>(json);
+        UiSettings? legacyRestored = JsonSerializer.Deserialize<UiSettings>(legacyJson);
+        UiSettings? nullRestored = JsonSerializer.Deserialize<UiSettings>(nullJson);
+        UiSettings cloned = sut.Clone();
+        cloned.PinnedPlaylistIds.Clear();
+
+        // Assert: 既定値
+        Assert.False(defaultSettings.IsSidebarPlaylistsExpanded);
+        Assert.Empty(defaultSettings.PinnedPlaylistIds);
+
+        // Assert: 正規化（順序保持・重複/空/不正値除去）
+        Assert.Equal([id2, id1], sut.PinnedPlaylistIds);
+
+        // Assert: JSON 往復
+        Assert.NotNull(restored);
+        Assert.True(restored!.IsSidebarPlaylistsExpanded);
+        Assert.Equal([id2, id1], restored.PinnedPlaylistIds);
+
+        // Assert: 旧形式・null JSON 後方互換
+        Assert.NotNull(legacyRestored);
+        Assert.False(legacyRestored!.IsSidebarPlaylistsExpanded);
+        Assert.Empty(legacyRestored.PinnedPlaylistIds);
+        Assert.NotNull(nullRestored);
+        Assert.Empty(nullRestored!.PinnedPlaylistIds);
+
+        // Assert: Clone 独立性
+        Assert.Equal([id2, id1], sut.PinnedPlaylistIds);
+    }
 }

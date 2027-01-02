@@ -546,7 +546,7 @@ public sealed class MainWindowTests
 
     /// <summary>
     /// MainWindow.xaml で SidebarControl.IsPinned が IsSidebarPinned へバインドされ、
-    /// MainWorkspaceRootGrid の Margin が IsSidebarPinned=True 時に 200,0,0,0 へ切り替わる定義であることを検証します
+    /// MainWorkspaceRootGrid の Margin が IsSidebarPinned=True 時に 232,0,0,0 へ切り替わる定義であることを検証します
     /// </summary>
     [Fact]
     public void MainWindowXaml_サイドバー固定連動定義_SidebarのIsPinnedと本文左マージンDataTriggerが定義されていること()
@@ -576,8 +576,9 @@ public sealed class MainWindowTests
         // Assert
         Assert.Equal("{Binding IsSidebarPinned, Mode=OneWay}", (string?)sidebar.Attribute("IsPinned"));
         Assert.Equal("{Binding SidebarMode, Mode=OneWay}", (string?)sidebar.Attribute("DisplayMode"));
+        Assert.Equal("{Binding IsSidebarPlaylistsExpanded, Mode=OneWay}", (string?)sidebar.Attribute("IsPlaylistsExpanded"));
         Assert.Null(workspaceGrid.Attribute("Margin"));
-        Assert.Equal("200,0,0,0", (string?)pinnedMarginSetter.Attribute("Value"));
+        Assert.Equal("232,0,0,0", (string?)pinnedMarginSetter.Attribute("Value"));
     }
 
     /// <summary>

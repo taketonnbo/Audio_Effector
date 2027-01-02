@@ -13,6 +13,7 @@ namespace AudioEffector.Presentation.ViewModels;
 public sealed class PlaylistItemViewModel : ViewModelBase, IEquatable<PlaylistItemViewModel>
 {
     private ObservableCollection<string> _thumbnailTrackPaths = [];
+    private bool _isPinned;
 
     /// <summary>
     /// ラップ対象のプレイリストドメインエンティティ
@@ -48,6 +49,40 @@ public sealed class PlaylistItemViewModel : ViewModelBase, IEquatable<PlaylistIt
     /// 最終更新日時
     /// </summary>
     public DateTime UpdatedAt => Model.UpdatedAt;
+
+    /// <summary>
+    /// 左サイドバーへピン留めされているかどうか
+    /// </summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (SetProperty(ref _isPinned, value))
+            {
+                OnPropertyChanged(nameof(PinMenuHeader));
+                OnPropertyChanged(nameof(PinButtonToolTip));
+                OnPropertyChanged(nameof(PinButtonAutomationName));
+            }
+        }
+    }
+
+    /// <summary>
+    /// コンテキストメニュー用のピン留め操作文言
+    /// </summary>
+    public string PinMenuHeader => IsPinned ? "サイドバーのピン留めを解除" : "サイドバーにピン留め";
+
+    /// <summary>
+    /// ピン留めボタンのツールチップ文言
+    /// </summary>
+    public string PinButtonToolTip => IsPinned ? "サイドバーのピン留めを解除" : "サイドバーにピン留め";
+
+    /// <summary>
+    /// ピン留めボタンの UI オートメーション識別名
+    /// </summary>
+    public string PinButtonAutomationName => IsPinned
+        ? $"{Name} のサイドバーピン留めを解除"
+        : $"{Name} をサイドバーにピン留め";
 
     /// <summary>
     /// サムネイル表示用のトラックパスリスト（UI バインディング用）

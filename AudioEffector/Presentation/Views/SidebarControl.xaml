@@ -3,10 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:settings="clr-namespace:AudioEffector.Presentation.Settings"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             mc:Ignorable="d" 
-             d:DesignHeight="600" d:DesignWidth="200">
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="232">
     <UserControl.Resources>
         <Style x:Key="SidebarRadioButtonStyle" TargetType="RadioButton">
             <Setter Property="Background" Value="Transparent"/>
@@ -22,7 +22,7 @@
                         <Grid Background="{TemplateBinding Background}">
                             <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>
                             <Border x:Name="AccentLine" Width="4" HorizontalAlignment="Left" Background="{DynamicResource NeonCyanBrush}" Opacity="0" IsHitTestVisible="False"/>
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0"/>
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="15,0,12,0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <MultiTrigger>
@@ -52,6 +52,202 @@
             </Style.Triggers>
         </Style>
 
+        <!-- プレイリスト親行用スタイル（子項目が展開・選択中のときは控えめなインジケータへ切替） -->
+        <Style x:Key="SidebarPlaylistParentRadioButtonStyle" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="GroupName" Value="SidebarNavigation"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>
+                            <Border x:Name="AccentLine" Width="4" HorizontalAlignment="Left" Background="{DynamicResource NeonCyanBrush}" Opacity="0" IsHitTestVisible="False"/>
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="15,0,62,0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateSelectedOverlayBrush}"/>
+                                <Setter TargetName="AccentLine" Property="Opacity" Value="1"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding IsSidebarPlaylistChildSelected}" Value="True"/>
+                                    <Condition Binding="{Binding IsPlaylistsExpanded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"/>
+                                    <Condition Binding="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="Transparent"/>
+                                <Setter TargetName="AccentLine" Property="Opacity" Value="0.4"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding IsSidebarPlaylistChildSelected}" Value="True"/>
+                                    <Condition Binding="{Binding IsPlaylistsExpanded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"/>
+                                    <Condition Binding="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                             Value="{x:Static settings:SidebarDisplayMode.PinnedCollapsed}">
+                    <Setter Property="ToolTipService.IsEnabled" Value="True"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 親行右端の小型アクションボタン（「＋」・シェブロン） -->
+        <Style x:Key="SidebarMiniActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ActionRootBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="Transparent"
+                                        CornerRadius="4"
+                                        IsHitTestVisible="False"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ActionRootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter TargetName="ActionRootBorder" Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- インデント子プレイリスト項目ボタン（後続 #71 で AllowDrop="True" を直接付与可能な構造） -->
+        <Style x:Key="SidebarPlaylistChildButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>
+                            <Border x:Name="AccentLine"
+                                    Width="3"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource NeonCyanBrush}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"/>
+                            <ContentPresenter Margin="36,0,10,0"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected}" Value="False"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateSelectedOverlayBrush}"/>
+                                <Setter TargetName="AccentLine" Property="Opacity" Value="1"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="StateOverlay" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter TargetName="StateOverlay" Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 「すべて表示...（他 N 件）」リンクボタン -->
+        <Style x:Key="SidebarShowAllPlaylistsButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>
+                            <ContentPresenter Margin="36,0,10,0"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="StateOverlay" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter TargetName="StateOverlay" Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SidebarButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
@@ -64,7 +260,7 @@
                     <ControlTemplate TargetType="Button">
                         <Grid Background="{TemplateBinding Background}">
                             <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0"/>
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="15,0,12,0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -93,16 +289,17 @@
             <Setter Property="Stretch" Value="Uniform"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        
+
         <Style x:Key="SidebarTextStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Margin" Value="15,0,0,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
     </UserControl.Resources>
 
-    <Border x:Name="RootBorder" 
-            Width="50" 
+    <Border x:Name="RootBorder"
+            Width="50"
             Background="{DynamicResource PanelBackgroundBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="0,0,1,0"
@@ -111,145 +308,312 @@
             MouseEnter="RootBorder_MouseEnter"
             MouseLeave="RootBorder_MouseLeave">
 
-        <Grid Margin="0,10,0,10" Width="200" HorizontalAlignment="Left">
+        <Grid Margin="0,10,0,10" Width="232" HorizontalAlignment="Left">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Navigation Items -->
-            <StackPanel Grid.Row="0">
-                <!-- All Songs (Music Note) -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="すべての曲"
-                             AutomationProperties.Name="すべての曲"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.AllSongs}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.AllSongs}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconMusicNote}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="すべての曲" />
-                    </StackPanel>
-                </RadioButton>
-                
-                <!-- Albums (Disc) -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="アルバム"
-                             AutomationProperties.Name="アルバム"
-                             IsChecked="{Binding IsAlbumsSectionActive, Mode=OneWay}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Albums}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconLibraryMusic}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アルバム" />
-                    </StackPanel>
-                </RadioButton>
+            <!-- Navigation Items (Scrollable when window height is low) -->
+            <ScrollViewer Grid.Row="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False">
+                <StackPanel>
+                    <!-- All Songs (Music Note) -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="すべての曲"
+                                 AutomationProperties.Name="すべての曲"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.AllSongs}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.AllSongs}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconMusicNote}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="すべての曲" />
+                        </StackPanel>
+                    </RadioButton>
 
-                <!-- Artists (Microphone) -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="アーティスト"
-                             AutomationProperties.Name="アーティスト"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Artists}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Artists}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconArtist}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アーティスト" />
-                    </StackPanel>
-                </RadioButton>
+                    <!-- Albums (Disc) -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="アルバム"
+                                 AutomationProperties.Name="アルバム"
+                                 IsChecked="{Binding IsAlbumsSectionActive, Mode=OneWay}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Albums}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconLibraryMusic}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アルバム" />
+                        </StackPanel>
+                    </RadioButton>
 
-                <!-- Folders -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="フォルダ"
-                             AutomationProperties.Name="フォルダ"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Folders}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Folders}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconFolder}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="フォルダ" />
-                    </StackPanel>
-                </RadioButton>
+                    <!-- Artists (Microphone) -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="アーティスト"
+                                 AutomationProperties.Name="アーティスト"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Artists}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Artists}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconArtist}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="アーティスト" />
+                        </StackPanel>
+                    </RadioButton>
 
-                <!-- Favorites -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="お気に入り"
-                             AutomationProperties.Name="お気に入り"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Favorites}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Favorites}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconStar}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="お気に入り" />
-                    </StackPanel>
-                </RadioButton>
+                    <!-- Folders -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="フォルダ"
+                                 AutomationProperties.Name="フォルダ"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Folders}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Folders}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconFolder}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="フォルダ" />
+                        </StackPanel>
+                    </RadioButton>
 
-                <!-- Playlists -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="プレイリスト"
-                             AutomationProperties.Name="プレイリスト"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Playlists}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Playlists}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconQueueMusic}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="プレイリスト" />
-                    </StackPanel>
-                </RadioButton>
+                    <!-- Favorites -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="お気に入り"
+                                 AutomationProperties.Name="お気に入り"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Favorites}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Favorites}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconStar}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="お気に入り" />
+                        </StackPanel>
+                    </RadioButton>
 
-                <!-- Recent -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="最近再生した曲"
-                             AutomationProperties.Name="最近再生した曲"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Recent}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Recent}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSchedule}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="最近再生した曲" />
-                    </StackPanel>
-                </RadioButton>
+                    <!-- Playlists Parent Row -->
+                    <Grid x:Name="PlaylistParentRow" Height="40" Background="Transparent">
+                        <RadioButton x:Name="PlaylistsSidebarRadioButton"
+                                     Style="{StaticResource SidebarPlaylistParentRadioButtonStyle}"
+                                     ToolTip="プレイリスト"
+                                     AutomationProperties.Name="プレイリスト"
+                                     IsChecked="{Binding IsPlaylistSectionActive, Mode=OneWay}"
+                                     Command="{Binding SwitchViewCommand}"
+                                     CommandParameter="{x:Static vm:ViewType.Playlists}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconQueueMusic}" />
+                                <TextBlock Style="{StaticResource SidebarTextStyle}" Text="プレイリスト" />
+                            </StackPanel>
+                        </RadioButton>
 
-                <!-- Listening Stats -->
-                <RadioButton x:Name="ListeningStatsSidebarRadioButton"
-                             Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="リスニング統計"
-                             AutomationProperties.Name="リスニング統計"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.ListeningStats}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.ListeningStats}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconBarChart}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="リスニング統計" />
-                    </StackPanel>
-                </RadioButton>
+                        <!-- Parent Row Trailing Actions (+ / Chevron) -->
+                        <StackPanel x:Name="PlaylistParentActionsPanel"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                            <Button x:Name="CreatePlaylistSidebarButton"
+                                    ToolTip="新規プレイリスト作成"
+                                    AutomationProperties.Name="新規プレイリスト作成"
+                                    Command="{Binding CreatePlaylistFromSidebarCommand}"
+                                    Margin="0,0,2,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SidebarMiniActionButtonStyle}">
+                                        <Setter Property="Opacity" Value="0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=PlaylistParentRow}" Value="True">
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Path Data="{DynamicResource IconAdd}"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="16" Height="16"
+                                      Stretch="Uniform"/>
+                            </Button>
 
-                <!-- Equalizer -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="イコライザー"
-                             AutomationProperties.Name="イコライザー"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Equalizer}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Equalizer}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconDiscoverTune}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="イコライザー" />
-                    </StackPanel>
-                </RadioButton>
-                
-                <!-- Device Sync -->
-                <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
-                             ToolTip="機器転送"
-                             AutomationProperties.Name="機器転送"
-                             IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.DeviceSync}}"
-                             Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.DeviceSync}" Visibility="{Binding IsDeviceConnected, Converter={StaticResource BoolToVis}}">
-                    <StackPanel Orientation="Horizontal" Width="180">
-                        <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSmartphone}" />
-                        <TextBlock Style="{StaticResource SidebarTextStyle}" Text="機器転送" />
-                    </StackPanel>
-                </RadioButton>
-            </StackPanel>
+                            <Button x:Name="TogglePlaylistsExpandButton"
+                                    Style="{StaticResource SidebarMiniActionButtonStyle}"
+                                    ToolTip="プレイリスト一覧を開閉"
+                                    AutomationProperties.Name="プレイリスト一覧を開閉"
+                                    Command="{Binding ToggleSidebarPlaylistsExpandedCommand}">
+                                <Path x:Name="PlaylistsChevronPath"
+                                      Data="{DynamicResource IconChevronRight}"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="16" Height="16"
+                                      Stretch="Uniform"
+                                      RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="PlaylistsChevronRotateTransform" Angle="0"/>
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
 
-            <!-- Settings (Bottom) -->
-            <StackPanel Grid.Row="2">
+                    <!-- Indented Child Playlists Accordion Container -->
+                    <Grid x:Name="PlaylistsAccordionContainer"
+                          ClipToBounds="True"
+                          Visibility="Collapsed"
+                          Opacity="0">
+                        <Grid.LayoutTransform>
+                            <ScaleTransform x:Name="PlaylistsAccordionScale" ScaleY="0"/>
+                        </Grid.LayoutTransform>
+
+                        <!-- Vertical Tree Guide Line aligned with parent icon center (X=25px) -->
+                        <Border Width="1"
+                                HorizontalAlignment="Left"
+                                Margin="25,2,0,4"
+                                Background="{DynamicResource BorderBrush}"
+                                IsHitTestVisible="False"/>
+
+                        <StackPanel>
+                            <ItemsControl x:Name="SidebarPlaylistsItemsControl"
+                                          ItemsSource="{Binding SidebarPlaylists}"
+                                          Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="PlaylistChildItemRoot"
+                                                Background="Transparent"
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="開く"
+                                                              Command="{Binding PlacementTarget.Tag.OpenPlaylistFromSidebarCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                              CommandParameter="{Binding Playlist}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="{Binding PinMenuHeader}"
+                                                              Command="{Binding PlacementTarget.Tag.TogglePinPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                              CommandParameter="{Binding Playlist}"/>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <Button Style="{StaticResource SidebarPlaylistChildButtonStyle}"
+                                                    ToolTip="{Binding Name}"
+                                                    AutomationProperties.Name="{Binding AutomationName}"
+                                                    Command="{Binding DataContext.OpenPlaylistFromSidebarCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding Playlist}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Pinned Indicator Icon -->
+                                                    <Path Grid.Column="0"
+                                                          Data="{DynamicResource IconPushPin}"
+                                                          Width="12" Height="12"
+                                                          Stretch="Uniform"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,6,0"
+                                                          Fill="{DynamicResource NeonCyanBrush}"
+                                                          Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"/>
+
+                                                    <!-- Playlist Name -->
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Name}"
+                                                               FontSize="13"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"/>
+
+                                                    <!-- Track Count -->
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding TrackCountText}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Margin="8,0,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Button>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Empty State inside Accordion -->
+                            <TextBlock Text="プレイリストがありません"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       Margin="36,4,10,4"
+                                       Visibility="{Binding IsSidebarPlaylistsEmpty, Converter={StaticResource BoolToVis}}"/>
+
+                            <!-- "Show All... (+N more)" link -->
+                            <Button x:Name="ShowAllPlaylistsSidebarButton"
+                                    Style="{StaticResource SidebarShowAllPlaylistsButtonStyle}"
+                                    Content="{Binding HiddenSidebarPlaylistsText}"
+                                    AutomationProperties.Name="{Binding HiddenSidebarPlaylistsText}"
+                                    Command="{Binding SwitchViewCommand}"
+                                    CommandParameter="{x:Static vm:ViewType.Playlists}"
+                                    Visibility="{Binding HasHiddenSidebarPlaylists, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Recent -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="最近再生した曲"
+                                 AutomationProperties.Name="最近再生した曲"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Recent}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Recent}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSchedule}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="最近再生した曲" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Listening Stats -->
+                    <RadioButton x:Name="ListeningStatsSidebarRadioButton"
+                                 Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="リスニング統計"
+                                 AutomationProperties.Name="リスニング統計"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.ListeningStats}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.ListeningStats}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconBarChart}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="リスニング統計" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Equalizer -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="イコライザー"
+                                 AutomationProperties.Name="イコライザー"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.Equalizer}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.Equalizer}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconDiscoverTune}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="イコライザー" />
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Device Sync -->
+                    <RadioButton Style="{StaticResource SidebarRadioButtonStyle}"
+                                 ToolTip="機器転送"
+                                 AutomationProperties.Name="機器転送"
+                                 IsChecked="{Binding CurrentViewType, Converter={StaticResource EnumToBool}, ConverterParameter={x:Static vm:ViewType.DeviceSync}}"
+                                 Command="{Binding SwitchViewCommand}" CommandParameter="{x:Static vm:ViewType.DeviceSync}" Visibility="{Binding IsDeviceConnected, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSmartphone}" />
+                            <TextBlock Style="{StaticResource SidebarTextStyle}" Text="機器転送" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Settings (Bottom Fixed) -->
+            <StackPanel Grid.Row="1">
                 <Button x:Name="SettingsSidebarButton"
                         Style="{StaticResource SidebarButtonStyle}"
                         ToolTip="設定"
                         AutomationProperties.Name="設定"
                         Command="{Binding ShowSettingsCommand}">
-                    <StackPanel Orientation="Horizontal" Width="180">
+                    <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource SidebarIconStyle}" Data="{DynamicResource IconSettings}" />
                         <TextBlock Style="{StaticResource SidebarTextStyle}" Text="設定" />
                     </StackPanel>

@@ -63,4 +63,4 @@
   - 検索ボックス入力（`UpdateSourceTrigger=PropertyChanged`）で `FilteredPlaylists` をリアルタイム絞り込みし、`✕` ボタン（`ClearSearchButton_Click`）で検索語をクリアする。
   - プレイリスト行選択後の `追加` ボタンクリック（`OkButton_Click`）、またはプレイリスト行のダブルクリック（`PlaylistsListBox_MouseDoubleClick`）で確定（`DialogResult = true`）し、呼び出し元が対象楽曲の追加と非ブロッキングトースト通知を行う。
   - `キャンセル` ボタンクリックまたは `Esc` キー押下で取り消し（`DialogResult = false`）する。
-  - ダイアログへ供給される一覧（`PlaylistViewModel.UserPlaylists`）は手動画面リフレッシュ（`ReloadPlaylistsFromRepositoryAsync`）および MCP サーバからの IPC 自動同期（`SyncPlaylistsFromRepositoryAsync`）によって外部変更を含む最新状態へ同期される。なお、楽曲追加の永続化時に例外が発生した場合は `PlaylistViewModel` 側で元例外を NLog へ記録したうえで、`UserFacingErrorMessageResolver` による日本語エラーメッセージを通知する。
+  - ダイアログへ供給される一覧（`PlaylistViewModel.UserPlaylists`）は手動画面リフレッシュ（`ReloadPlaylistsFromRepositoryAsync`）および MCP サーバからの IPC 自動同期（`SyncPlaylistsFromRepositoryAsync`）によって外部変更を含む最新状態へ同期される。本ダイアログは左サイドバーのピン留め状態に依存せず全プレイリストを追加候補として表示し、楽曲追加に伴う `UpdatedAt` 更新は `PlaylistViewModel.PlaylistsChanged` を通じて左サイドバーの表示順へ反映される。なお、楽曲追加の永続化時に例外が発生した場合は `PlaylistViewModel` 側で元例外を NLog へ記録したうえで、`UserFacingErrorMessageResolver` による日本語エラーメッセージを通知する。
