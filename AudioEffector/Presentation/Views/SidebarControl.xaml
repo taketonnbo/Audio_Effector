@@ -517,9 +517,19 @@
                                                     <TextBlock Grid.Column="2"
                                                                Text="{Binding TrackCountText}"
                                                                FontSize="11"
-                                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                                VerticalAlignment="Center"
-                                                               Margin="8,0,0,0"/>
+                                                               Margin="8,0,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                 </Grid>
                                             </Button>
                                         </Border>
