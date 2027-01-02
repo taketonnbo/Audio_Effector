@@ -396,7 +396,7 @@ public sealed class LyricsViewModel :
         {
             if (_generateLrcRequested == null)
             {
-                return "LRC 自動生成機能（#98）は現在利用できません";
+                return "LRC 自動生成機能は現在利用できません";
             }
 
             if (!HasTrack)

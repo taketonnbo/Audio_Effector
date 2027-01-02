@@ -25,7 +25,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
     private string _playbackStatusText = "Stopped";
     private bool _isPlaybackPlaying;
     private bool _isPlaybackPaused;
-    private string _playbackStatusToolTip = "再生ステータス: Stopped";
+    private string _playbackStatusToolTip = "再生ステータス: 停止中";
     private int _totalTracksCount;
     private int _totalAlbumsCount;
     private string _librarySummaryText = "0 曲 · 0 アルバム";
@@ -573,7 +573,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
             PlaybackStatusText = "Stopped";
             IsPlaybackPlaying = false;
             IsPlaybackPaused = false;
-            PlaybackStatusToolTip = "再生ステータス: Stopped";
+            PlaybackStatusToolTip = "再生ステータス: 停止中";
             return;
         }
 
