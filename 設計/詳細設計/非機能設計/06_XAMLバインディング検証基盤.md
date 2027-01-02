@@ -17,7 +17,7 @@ WPF のデータバインディングエラー（プロパティ名タイポ・�
 flowchart LR
     UI["WPF UI Element / Binding"] -->|解決失敗| Source["PresentationTraceSources<br/>DataBindingSource"]
     Source -->|TraceEvent / WriteLine| DebugL["BindingErrorDebugListener<br/>(DEBUG 起動時 / App.xaml.cs)"]
-    Source -->|Write / WriteLine| TestL["BindingErrorTraceListener<br/>(単体テスト / Trace.Listeners併用)"]
+    Source -->|Write / WriteLine| TestL["BindingErrorTraceListener<br/>(単体テスト / DataBindingSource専用)"]
     DebugL --> LogFile["binding_errors.log /<br/>Debug 出力ウィンドウ"]
     TestL -->|AddIfBindingError 8パターン判定| Assert["Errors / HasErrors<br/>(単体テスト Assert)"]
 ```
@@ -43,7 +43,7 @@ flowchart LR
 | コンポーネント | 配置場所 | 役割と実装内容（As-Is） |
 | :--- | :--- | :--- |
 | `BindingErrorDebugListener` | `AudioEffector/Presentation/Diagnostics/` | `TraceListener` 継承。DEBUG ビルド起動時（`App.OnStartup`）に `StartListening("binding_errors.log")` で `PresentationTraceSources.DataBindingSource` へ登録し、`TraceEvent` / `TraceData`（`Error` / `Warning` / `Critical`）および `Write` / `WriteLine` をロック保護下で `binding_errors.log` とデバッグ出力へ記録する（ログ I/O 例外はアプリ動作保護のため抑止）。`App.OnExit` で `Dispose()` する |
-| `BindingErrorTraceListener` | `AudioEffector.Tests/Presentation/Diagnostics/` | `TraceListener` 継承・テスト用監視リスナー。`PresentationTraceSources.DataBindingSource.Listeners` および `Trace.Listeners` の双方へ登録し、全ログを `AllLogs`、バインディングエラー判定一致行を重複排除して `Errors`（`HasErrors` / `ErrorCount`）へ蓄積する |
+| `BindingErrorTraceListener` | `AudioEffector.Tests/Presentation/Diagnostics/` | `TraceListener` 継承・テスト用監視リスナー。`PresentationTraceSources.DataBindingSource.Listeners` のみへ登録（グローバルな `Trace.Listeners` は不使用として無関係な `Trace.TraceWarning` 等の誤検知を防止）し、全ログを `AllLogs`、バインディングエラー判定一致行を重複排除して `Errors`（`HasErrors` / `ErrorCount`）へ蓄積する |
 | `BindingErrorDebugListenerTests` / `BindingErrorDetectionTests` | `AudioEffector.Tests/Presentation/Diagnostics/` | デバッグリスナーのファイル出力・解放および不正バインディングの実行時捕捉を検証する単体テスト |
 | `tools/check_equivalence.py` | `tools/` | `EquivalenceAuditor` / `CSharpParser` / `XamlParser` により全 XAML と ViewModel / Entity を静的走査し、アクティブ XAML バインディング網羅性（`--xaml`）および固定インデクサ境界（`--indexer`）を機械検証する |
 
@@ -54,7 +54,7 @@ WPF 内部実装（`AvTrace`）では、`PresentationTraceSources.Refresh()` を
 1. `PresentationTraceSources.Refresh()` を最初に呼び出して内部状態を最新化する。
 2. 現在の `PresentationTraceSources.DataBindingSource.Switch.Level` を `_originalLevel` へ退避する。
 3. `Switch.Level` を `SourceLevels.Error | SourceLevels.Warning` に設定する。
-4. `PresentationTraceSources.DataBindingSource.Listeners.Add(this)`（テスト用 `BindingErrorTraceListener` は加えて `Trace.Listeners.Add(this)`）で登録する。
+4. `PresentationTraceSources.DataBindingSource.Listeners.Add(this)` で登録する（グローバルな `Trace.Listeners` へは登録せず、WPF データバインディング由来以外の `Trace` 出力による誤検知を防止する）。
 5. `Dispose()` 時は `Flush()` → リスナー除去 → `Switch.Level = _originalLevel` 復元 → `PresentationTraceSources.Refresh()` の順で原状回復する。
 
 ### 2.3 実行時バインディングエラー判定仕様（`AddIfBindingError`）
