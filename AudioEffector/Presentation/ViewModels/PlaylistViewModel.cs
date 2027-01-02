@@ -90,6 +90,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public event EventHandler? PlaylistsChanged;
 
     /// <summary>
+    /// プレイリストが明示的に削除された際に発生するイベント
+    /// </summary>
+    public event EventHandler<PlaylistId>? PlaylistDeleted;
+
+    /// <summary>
     /// ユーザーが作成したプレイリストのコレクション
     /// </summary>
     public ObservableCollection<UserPlaylist> UserPlaylists { get; } = [];
@@ -1593,6 +1598,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             LastErrorMessage = null;
             UserPlaylists.Remove(playlist);
             _playlistItemsById.Remove(playlist.Id);
+            PlaylistDeleted?.Invoke(this, playlist.Id);
             if (SelectedPlaylist?.Id == playlist.Id)
             {
                 var nextPlaylist = FilteredPlaylists.FirstOrDefault()?.Model;

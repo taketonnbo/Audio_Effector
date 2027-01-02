@@ -582,11 +582,10 @@ namespace AudioEffector.Presentation.ViewModels
                 _pinnedPlaylistIds.Add(targetId);
             }
 
-            var persistedCopy = UiSettings.NormalizePinnedPlaylistIds(_pinnedPlaylistIds);
-            _pinnedPlaylistIds = persistedCopy;
-            _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(persistedCopy));
+            var persistedCopy = _pinnedPlaylistIds.ToList();
+            _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = persistedCopy.ToList());
             Playlist?.SyncPinnedStates();
-            RefreshSidebarPlaylists(persistCleanup: false);
+            RefreshSidebarPlaylists();
             OnPropertyChanged(nameof(PinnedPlaylistIds));
         }
 
@@ -616,8 +615,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// <summary>
         /// サイドバー表示対象プレイリスト一覧をハイブリッドロジックで差分更新します
         /// </summary>
-        /// <param name="persistCleanup">削除済みピン留め ID の除去結果を永続設定へ反映する場合は true</param>
-        internal void RefreshSidebarPlaylists(bool persistCleanup = true)
+        /// <remarks>
+        /// 空ディレクトリ切替や JSON 破損フォールバック時の誤消去を防ぐため、
+        /// ここでは永続化済み <see cref="PinnedPlaylistIds"/> の自動削除は行いません
+        /// </remarks>
+        internal void RefreshSidebarPlaylists()
         {
             if (_disposed)
             {
@@ -625,19 +627,10 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             var allPlaylists = Playlist?.UserPlaylists ?? [];
-            bool isLoaded = Playlist?.IsPlaylistsLoaded ?? false;
             var selection = SidebarPlaylistSelector.Select(
                 allPlaylists,
                 _pinnedPlaylistIds,
                 SidebarPlaylistSelector.DefaultMaxCount);
-
-            if (persistCleanup && isLoaded && selection.HasRemovedPinnedIds)
-            {
-                _pinnedPlaylistIds = selection.ValidPinnedIds.ToList();
-                var persistedCopy = UiSettings.NormalizePinnedPlaylistIds(_pinnedPlaylistIds);
-                _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(persistedCopy));
-                OnPropertyChanged(nameof(PinnedPlaylistIds));
-            }
 
             var selectedId = Playlist?.SelectedPlaylist?.Id;
             bool isPlaylistView = IsPlaylistSectionActive;
@@ -707,7 +700,26 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaylistsChanged(object? sender, EventArgs e)
         {
-            RefreshSidebarPlaylists(persistCleanup: true);
+            RefreshSidebarPlaylists();
+        }
+
+        private void OnPlaylistDeleted(object? sender, PlaylistId deletedPlaylistId)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            string targetId = deletedPlaylistId.ToString();
+            int removedCount = _pinnedPlaylistIds.RemoveAll(id => string.Equals(id, targetId, StringComparison.OrdinalIgnoreCase));
+            if (removedCount > 0)
+            {
+                var persistedCopy = _pinnedPlaylistIds.ToList();
+                _uiSettingsService.UpdateSettings(settings => settings.PinnedPlaylistIds = persistedCopy.ToList());
+                OnPropertyChanged(nameof(PinnedPlaylistIds));
+            }
+
+            RefreshSidebarPlaylists();
         }
 
         private void OnPlaylistViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -716,10 +728,6 @@ namespace AudioEffector.Presentation.ViewModels
                 or nameof(PlaylistViewModel.CurrentViewingPlaylist))
             {
                 UpdateSidebarPlaylistSelectionState();
-            }
-            else if (e.PropertyName == nameof(PlaylistViewModel.IsPlaylistsLoaded))
-            {
-                RefreshSidebarPlaylists(persistCleanup: true);
             }
         }
 
@@ -1682,6 +1690,7 @@ namespace AudioEffector.Presentation.ViewModels
                 Playlist.IsPlaylistPinnedResolver = IsPlaylistPinned;
                 Playlist.PinToggleRequested = TogglePinPlaylist;
                 Playlist.PlaylistsChanged += OnPlaylistsChanged;
+                Playlist.PlaylistDeleted += OnPlaylistDeleted;
                 Playlist.PropertyChanged += OnPlaylistViewModelPropertyChanged;
                 Playlist.ViewRequested += viewType =>
                 {
@@ -2268,7 +2277,7 @@ namespace AudioEffector.Presentation.ViewModels
             _isSidebarPlaylistsExpanded = uiSettings.IsSidebarPlaylistsExpanded;
             _pinnedPlaylistIds = UiSettings.NormalizePinnedPlaylistIds(uiSettings.PinnedPlaylistIds);
             Playlist?.SyncPinnedStates();
-            RefreshSidebarPlaylists(persistCleanup: false);
+            RefreshSidebarPlaylists();
             if (_isSidebarPlaylistsExpanded && Playlist != null && !Playlist.IsPlaylistsLoaded)
             {
                 _ = Playlist.EnsurePlaylistsLoadedAsync();
@@ -6552,6 +6561,7 @@ namespace AudioEffector.Presentation.ViewModels
                     if (Playlist != null)
                     {
                         Playlist.PlaylistsChanged -= OnPlaylistsChanged;
+                        Playlist.PlaylistDeleted -= OnPlaylistDeleted;
                         Playlist.PropertyChanged -= OnPlaylistViewModelPropertyChanged;
                         Playlist.IsPlaylistPinnedResolver = null;
                         Playlist.PinToggleRequested = null;
