@@ -1124,11 +1124,11 @@ class EpicTrackerParallelAndMergeStateTests(unittest.TestCase):
     def test_parse_worktree_porcelainは親パスのissue番号に誤マッチせず日本語Windowsパスを解析できる(self) -> None:
         # Arrange
         porcelain = (
-            "worktree C:\\Users\\西内\\issue-100\\Audio_Effector\n"
+            "worktree C:\\Users\\テストユーザー\\issue-100\\Audio_Effector\n"
             "HEAD 1111111111111111111111111111111111111111\n"
             "branch refs/heads/develop\n"
             "\n"
-            "worktree C:\\Users\\西内\\issue-100\\Audio_Effector\\.agent_worktrees\\issue-368\n"
+            "worktree C:\\Users\\テストユーザー\\issue-100\\Audio_Effector\\.agent_worktrees\\issue-368\n"
             "HEAD 2222222222222222222222222222222222222222\n"
             "branch refs/heads/feat/368-parallel-tracker\n"
             "\n"
@@ -1144,7 +1144,7 @@ class EpicTrackerParallelAndMergeStateTests(unittest.TestCase):
         self.assertNotIn(100, worktrees)
         self.assertEqual(set(worktrees.keys()), {368, 369})
         self.assertEqual(worktrees[368]["branch"], "feat/368-parallel-tracker")
-        self.assertIn("西内", worktrees[368]["path"])
+        self.assertIn("テストユーザー", worktrees[368]["path"])
         self.assertEqual(worktrees[369]["branch"], "feat/369-custom-worktree")
 
     def test_offlineモードでmark_blocked未指定でもmax_parallelが出力に反映されファイルは書き換えない(self) -> None:
