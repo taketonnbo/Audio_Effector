@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -85,6 +86,29 @@ public sealed class BindingErrorDetectionTests
             // Assert
             Assert.False(sut.HasErrors, $"正常なバインディングではエラーが検出されてはなりません。検出内容: {string.Join("; ", sut.Errors)}");
             Assert.Equal(0, sut.ErrorCount);
+        });
+    }
+
+    /// <summary>
+    /// BindingErrorTraceListener 監視中に WPF データバインディング由来以外の Trace.TraceWarning や
+    /// Trace.TraceError が出力されても、誤検知せず Errors が空のまま維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void TraceListener_無関係なTraceWarningおよびTraceError発生時_誤検知されないこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var sut = new BindingErrorTraceListener();
+
+            // Act
+            Trace.TraceWarning("sample unrelated warning");
+            Trace.TraceError("sample unrelated error");
+
+            // Assert
+            Assert.False(sut.HasErrors, $"無関係な Trace 出力を誤検知してはなりません。検出内容: {string.Join("; ", sut.Errors)}");
+            Assert.Empty(sut.Errors);
+            Assert.Empty(sut.AllLogs);
         });
     }
 }

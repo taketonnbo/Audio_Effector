@@ -1225,7 +1225,7 @@ public sealed class SettingsDialogTests
                 Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
             }
 
-            // Arrange & Act: 統計リセット失敗（失敗時の意図的 Trace.TraceWarning が BindingErrorTraceListener に誤検知されないよう分離）
+            // Arrange & Act: 統計リセット失敗
             var failingRepoMock = new Mock<IListeningStatsRepository>();
             failingRepoMock.Setup(r => r.ClearAllAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new System.IO.IOException("Disk full"));
