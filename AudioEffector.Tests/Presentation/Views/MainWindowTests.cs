@@ -2172,7 +2172,7 @@ public sealed class MainWindowTests
         Assert.Equal("68", (string?)toggleButton.Attribute("Height"));
         Assert.Equal("True", (string?)toggleButton.Attribute("SnapsToDevicePixels"));
         Assert.Equal("True", (string?)toggleButton.Attribute("UseLayoutRounding"));
-        Assert.Equal("Toggle Right Panel", (string?)toggleButton.Attribute("ToolTip"));
+        Assert.Equal("右側情報パネルを開閉", (string?)toggleButton.Attribute("ToolTip"));
         Assert.Null(toggleButton.Attribute("HorizontalAlignment"));
         Assert.Null(toggleButton.Attribute("Margin"));
         Assert.Null(toggleButton.Attribute("Background"));
@@ -2568,7 +2568,7 @@ public sealed class MainWindowTests
             Assert.Same(themeDict["SurfacePanelBorderBrush"], sut.BorderBrush);
             Assert.Same(themeDict["TextForegroundBrush"], sut.Foreground);
             Assert.Same(sut.Foreground, iconPath.Stroke);
-            Assert.Equal("Maximize to Full Album View", sut.ToolTip);
+            Assert.Equal("アルバム表示を拡大", sut.ToolTip);
             Assert.Equal(16.0, expandBounds.Left + expandBounds.Right, precision: 3);
             Assert.Equal(16.0, expandBounds.Top + expandBounds.Bottom, precision: 3);
             Assert.Equal(expandBounds.Width, expandBounds.Height, precision: 3);
@@ -2581,7 +2581,7 @@ public sealed class MainWindowTests
             Rect collapseBounds = iconPath.Data.Bounds;
 
             // Assert 2: ツールチップとアイコンジオメトリが切り替わり、縮小アイコンも 16x16 中心対称であること
-            Assert.Equal("Minimize to Compact View", sut.ToolTip);
+            Assert.Equal("通常表示に戻す", sut.ToolTip);
             Assert.NotEqual(expandGeometryText, iconPath.Data.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Assert.Equal(16.0, collapseBounds.Left + collapseBounds.Right, precision: 3);
             Assert.Equal(16.0, collapseBounds.Top + collapseBounds.Bottom, precision: 3);

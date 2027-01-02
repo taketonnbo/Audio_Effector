@@ -2943,6 +2943,78 @@ public class ThemeResourceTests
     }
 
     /// <summary>
+    /// Presentation 配下の全 XAML に定義された静的 ToolTip（ToolTip 属性および Setter Property="ToolTip"）に
+    /// 日本語を含まない英語のみの表記および内部 Issue 番号（例: #98）が再混入しないことを検証します（#1132）。
+    /// </summary>
+    [Fact]
+    public void Views_静的ToolTip_英語のみの表記および内部Issue番号が混入していないこと()
+    {
+        // Arrange
+        string presentationDir = Path.Combine(FindWorkspaceRoot(), "AudioEffector", "Presentation");
+        string[] xamlFiles = Directory.GetFiles(presentationDir, "*.xaml", SearchOption.AllDirectories);
+        var japaneseRegex = new Regex(@"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]", RegexOptions.Compiled);
+        var issueNumberRegex = new Regex(@"#\d+", RegexOptions.Compiled);
+        XNamespace wpfNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+        var englishOnlyViolations = new List<string>();
+        var issueRefViolations = new List<string>();
+
+        // Act
+        foreach (string file in xamlFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            string relativePath = Path.GetRelativePath(presentationDir, file).Replace('\\', '/');
+            var doc = XDocument.Parse(File.ReadAllText(file), LoadOptions.SetLineInfo);
+
+            foreach (XElement element in doc.Descendants())
+            {
+                XAttribute? toolTipAttr = element.Attribute("ToolTip");
+                if (toolTipAttr != null)
+                {
+                    CheckStaticToolTipValue(relativePath, toolTipAttr, toolTipAttr.Value);
+                }
+
+                if (element.Name == wpfNs + "Setter"
+                    && string.Equals(element.Attribute("Property")?.Value, "ToolTip", StringComparison.Ordinal))
+                {
+                    XAttribute? valueAttr = element.Attribute("Value");
+                    if (valueAttr != null)
+                    {
+                        CheckStaticToolTipValue(relativePath, valueAttr, valueAttr.Value);
+                    }
+                }
+            }
+        }
+
+        // Assert
+        Assert.True(
+            englishOnlyViolations.Count == 0,
+            "日本語を含まない静的 ToolTip が検出されました:" + Environment.NewLine + string.Join(Environment.NewLine, englishOnlyViolations));
+        Assert.True(
+            issueRefViolations.Count == 0,
+            "内部 Issue 番号を含む静的 ToolTip が検出されました:" + Environment.NewLine + string.Join(Environment.NewLine, issueRefViolations));
+
+        void CheckStaticToolTipValue(string relativePath, IXmlLineInfo lineInfo, string value)
+        {
+            string trimmed = value.Trim();
+            if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('{'))
+            {
+                return;
+            }
+
+            string location = lineInfo.HasLineInfo() ? $"{relativePath}:{lineInfo.LineNumber}" : relativePath;
+            if (!japaneseRegex.IsMatch(trimmed))
+            {
+                englishOnlyViolations.Add($"{location}: \"{trimmed}\"");
+            }
+
+            if (issueNumberRegex.IsMatch(trimmed))
+            {
+                issueRefViolations.Add($"{location}: \"{trimmed}\"");
+            }
+        }
+    }
+
+    /// <summary>
     /// CommonControlStyles.xaml の状態オーバーレイ対象 10 スタイルが、外枠 Border 内の Grid に
     /// StateOverlay 層（IsHitTestVisible="False"・角丸整合）と ContentPresenter（Margin="{TemplateBinding Padding}"）を持つ 2 層構造へ統一され、
     /// 不透明 ControlBackgroundHighlightBrush のホバー・選択上書きへ逆戻りしていないこと、
