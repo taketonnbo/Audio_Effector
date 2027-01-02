@@ -663,9 +663,11 @@ public sealed class LyricsViewModelTests
         await eventBus.PublishAsync(new TrackChangedEvent(track, TimeSpan.Zero));
         Assert.True(await WaitUntilAsync(() => !sut.IsLoading && sut.HasLyrics));
 
-        // Assert 1: GenerateLrcRequested 未接続時は非活性かつ安全
+        // Assert 1: GenerateLrcRequested 未接続時は非活性かつ安全（内部 Issue 番号を含めない）
         Assert.False(sut.CanGenerateLrc);
         Assert.False(sut.RequestGenerateLrcCommand.CanExecute(null));
+        Assert.Equal("LRC 自動生成機能は現在利用できません", sut.GenerateLrcToolTip);
+        Assert.DoesNotContain("#", sut.GenerateLrcToolTip, StringComparison.Ordinal);
         sut.RequestGenerateLrcCommand.Execute(null);
 
         // Act 2: ハンドラ接続後に実行

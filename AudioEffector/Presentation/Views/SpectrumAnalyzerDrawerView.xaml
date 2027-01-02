@@ -197,27 +197,27 @@
                                 Tag="{Binding SpectrumAnalyzer.IsBarsMode}"
                                 Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
                                 CommandParameter="Bars"
-                                ToolTip="64バンドスペクトラム＋ピークホールド"/>
+                                ToolTip="64バンド周波数スペクトラム（ピーク保持線付き）"/>
                         <Button Content="M/S"
                                 Style="{StaticResource ModeChipButtonStyle}"
                                 Tag="{Binding SpectrumAnalyzer.IsMidSideMode}"
                                 Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
                                 CommandParameter="MidSide"
-                                ToolTip="Mid / Side 2色重ね合わせ"/>
+                                ToolTip="中央成分（Mid）と左右成分（Side）を2色で重ねて表示"/>
                         <Button Content="SPEC"
                                 Style="{StaticResource ModeChipButtonStyle}"
                                 Tag="{Binding SpectrumAnalyzer.IsSpectrogramMode}"
                                 Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
                                 CommandParameter="Spectrogram"
-                                ToolTip="ウォーターフォール（スペクトログラム）"/>
+                                ToolTip="時間経過に伴う周波数変化を色の濃淡で表示（スペクトログラム）"/>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Right Header: Quick Option Toggles + LUFS / CLIP Indicators + Settings Popup -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right"
                             Visibility="{Binding SpectrumAnalyzer.IsSpectrumVisible, Converter={StaticResource DrawerBoolToVis}}">
-                    <ToggleButton Content="PEAK" IsChecked="{Binding SpectrumAnalyzer.ShowPeakHold}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="ピークホールド表示切替"/>
-                    <ToggleButton Content="dB" IsChecked="{Binding SpectrumAnalyzer.ShowDbGrid}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="dB 水平グリッド線表示切替"/>
+                    <ToggleButton Content="PEAK" IsChecked="{Binding SpectrumAnalyzer.ShowPeakHold}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="ピーク保持線の表示を切り替え"/>
+                    <ToggleButton Content="dB" IsChecked="{Binding SpectrumAnalyzer.ShowDbGrid}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="音量（dB）の目盛り線表示を切り替え"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
                                 Visibility="{Binding SpectrumAnalyzer.ShowSpectrumHeaderTelemetry, Converter={StaticResource DrawerBoolToVis}}">
                         <Border Width="1" Height="11" Background="{DynamicResource BorderBrush}" Margin="6,0"/>
@@ -225,10 +225,10 @@
                                    FontSize="9.5" FontFamily="Consolas" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextForegroundBrush}"
                                    Opacity="0.88" VerticalAlignment="Center" Margin="0,0,6,0"
-                                   ToolTip="Momentary LUFS（簡易 K-weighting）"/>
+                                   ToolTip="瞬間音量（Momentary LUFS・聴感補正あり）"/>
                         <Button Command="{Binding SpectrumAnalyzer.ResetAudioClipCountCommand}"
                                 Content="{Binding SpectrumAnalyzer.ClipCountText}"
-                                ToolTip="0 dBFS 超過クリップ回数（クリックでリセット）"
+                                ToolTip="音割れ（0 dBFS 超過）の検出回数（クリックでリセット）"
                                 FontSize="9" FontFamily="Consolas" FontWeight="Bold"
                                 Padding="6,1" Cursor="Hand">
                             <Button.Template>
@@ -314,17 +314,20 @@
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsBarsMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="Bars"/>
+                                            CommandParameter="Bars"
+                                            ToolTip="64バンド周波数スペクトラム（ピーク保持線付き）"/>
                                     <Button Content="Mid/Side"
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsMidSideMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="MidSide"/>
+                                            CommandParameter="MidSide"
+                                            ToolTip="中央成分（Mid）と左右成分（Side）を2色で重ねて表示"/>
                                     <Button Content="Waterfall"
                                             Style="{StaticResource ModeChipButtonStyle}"
                                             Tag="{Binding SpectrumAnalyzer.IsSpectrogramMode}"
                                             Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
-                                            CommandParameter="Spectrogram"/>
+                                            CommandParameter="Spectrogram"
+                                            ToolTip="時間経過に伴う周波数変化を色の濃淡で表示（スペクトログラム）"/>
                                 </UniformGrid>
 
                                 <CheckBox Content="ピークホールド表示" IsChecked="{Binding SpectrumAnalyzer.ShowPeakHold}"

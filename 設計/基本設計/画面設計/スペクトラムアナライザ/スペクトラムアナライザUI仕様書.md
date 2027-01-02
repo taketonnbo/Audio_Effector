@@ -69,7 +69,7 @@
 
 - **操作トリガー**:
   - ヘッダー中央の開閉ハンドルクリックで `SpectrumAnalyzer.ToggleSpectrumCommand` を実行する。
-  - `BAR` / `M/S` / `SPEC` ボタン（およびポップアップ内 `64-Bar` / `Mid/Side` / `Waterfall` ボタン）で `SetSpectrumDisplayModeCommand` を実行し表示モードを切り替える。
+  - `BAR` / `M/S` / `SPEC` ボタン（およびポップアップ内 `64-Bar` / `Mid/Side` / `Waterfall` ボタン）で `SetSpectrumDisplayModeCommand` を実行し表示モードを切り替える。各モード・オプション（`PEAK` / `dB`）・瞬間音量（`Momentary LUFS`）・`CLIP` カウンタには専門用語の意味が直感的に分かる日本語ツールチップ（例: 「中央成分（Mid）と左右成分（Side）を2色で重ねて表示」「瞬間音量（Momentary LUFS・聴感補正あり）」「音割れ（0 dBFS 超過）の検出回数（クリックでリセット）」）を設定する。
   - `PEAK` / `dB` トグルおよび歯車ポップアップ内の各チェックボックス・背景不透明度スライダーで表示カスタマイズを即時反映する（ポップアップ外クリックで自動クローズ `StaysOpen="False"`）。
   - `CLIP` カウンタボタンクリックで `ResetAudioClipCountCommand` を実行しクリップ回数をリセットする。
   - `SIGNAL PATH` ブロックのホバーで詳細ツールチップ（`SignalPathDetailToolTip`）を表示する。

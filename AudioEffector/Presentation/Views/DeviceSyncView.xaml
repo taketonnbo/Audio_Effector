@@ -48,7 +48,8 @@
                     
                     <Button Grid.Column="2" Content="⚙ Manage" Command="{Binding ShowDeviceManagerCommand}"
                             Style="{DynamicResource SecondaryButtonStyle}"
-                            ToolTip="Open Device Storage Manager"
+                            ToolTip="機器ストレージ管理を開く"
+                            AutomationProperties.Name="機器ストレージ管理を開く"
                             Height="30" Margin="5,0,0,0" Padding="10,0"/>
                 </Grid>
 
@@ -80,7 +81,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button Content=".." Command="{Binding NavigateUpCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="30" Height="25" Padding="0" Margin="0,0,5,0"/>
+                    <Button Content=".." Command="{Binding NavigateUpCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="30" Height="25" Padding="0" Margin="0,0,5,0" ToolTip="親フォルダへ移動" AutomationProperties.Name="親フォルダへ移動"/>
                     <TextBlock Text="{Binding CurrentDevicePath}" Grid.Column="1" Foreground="{DynamicResource SecondaryTextForegroundBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <Button Grid.Column="2" Command="{Binding ToggleDefaultFolderCommand}"
                             Style="{DynamicResource SecondaryButtonStyle}"
@@ -102,7 +103,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </Button>
-                    <Button Grid.Column="3" Content="↻" Command="{Binding RefreshDirectoryCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="30" Height="25" Padding="0" ToolTip="Refresh"/>
+                    <Button Grid.Column="3" Content="↻" Command="{Binding RefreshDirectoryCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="30" Height="25" Padding="0" ToolTip="フォルダ一覧を再読み込み" AutomationProperties.Name="フォルダ一覧を再読み込み"/>
                 </Grid>
                 <TextBlock Text="{Binding DefaultFolderStatusMessage}"
                            Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" Margin="0,3,0,0"

@@ -93,7 +93,7 @@
                                         Width="30" Height="30" FontSize="15" Foreground="{DynamicResource NeonCyanBrush}" VerticalAlignment="Center"/>
 
                                 <!-- Delete Entire Album Button -->
-                                <Button Grid.Column="2" Content="🗑" ToolTip="Delete Album"
+                                <Button Grid.Column="2" Content="🗑" ToolTip="このアルバムを機器から削除"
                                         Style="{DynamicResource IconButtonStyle}" Margin="4,0,0,0"
                                         Command="{Binding DataContext.DeleteAlbumCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}"
@@ -149,7 +149,7 @@
                                                     Width="24" Height="24" Foreground="{DynamicResource NeonCyanBrush}" Margin="4,0,2,0"/>
 
                                             <!-- Delete Track Button -->
-                                            <Button Grid.Column="2" Content="✖" ToolTip="Delete Track"
+                                            <Button Grid.Column="2" Content="✖" ToolTip="この曲を機器から削除"
                                                     Style="{DynamicResource IconButtonStyle}"
                                                     Command="{Binding DataContext.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"

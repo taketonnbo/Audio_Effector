@@ -571,4 +571,19 @@ public sealed class StatusBarViewModelTests
         Assert.All(eq.Bands, b => Assert.Equal(0.0f, b.Gain, 3));
         Assert.Equal(0.0f, eq.PreampDb, 3);
     }
+
+    /// <summary>
+    /// 再生停止状態における PlaybackStatusToolTip が英語ではなく日本語（「再生ステータス: 停止中」）で表示されることを検証します（#1132）
+    /// </summary>
+    [Fact]
+    public void PlaybackStatusToolTip_未再生停止状態_日本語の停止中ステータスを返すこと()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+
+        // Assert
+        Assert.Equal("再生ステータス: 停止中", sut.PlaybackStatusToolTip);
+        Assert.DoesNotContain("Stopped", sut.PlaybackStatusToolTip, StringComparison.Ordinal);
+    }
 }

@@ -75,6 +75,7 @@
   - **非同期歌詞行（`IsSynced == false`）**: 全行を `TextForegroundBrush` で均一表示し、シーク不可（`Cursor="Arrow"`）。
   - **間奏空行（`IsInstrumental == true`）**: `• • •`（`11pt`, `MutedTextForegroundBrush`）を表示し、シーク・ホバー対象外とする。
   - **シーク可能行ホバー（`IsSeekable == true`）**: `Cursor="Hand"`・ツールチップに `[mm:ss]`（`TimestampDisplay`）を表示し、非アクティブ時は `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛けして文字を `TextForegroundBrush` へ強調する。
+  - **LRC 自動生成ボタンのツールチップ（`GenerateLrcToolTip`）**: 状態（機能未接続・未再生・読み込み中・利用可能）に応じた日本語案内を表示し、内部 Issue 番号等の開発用識別子は含めない。
 - **ローディング・エンプティ・エラー状態**: `IsLoading` は 3 ドット＋「歌詞を読み込んでいます...」、`IsLyricsNotFoundState` / `IsNoTrackState` / `HasError` は中央配置案内＋対象アクションボタンを排他表示する。未再生・読込中は再読み込み・LRC 生成ボタンを無効化する。
 - **フローティング復帰ボタン（`ResumeAutoScrollButton`）**: 手動スクロール一時停止時（`ShowResumeAutoScrollButton == true`）のみ下部中央（`Bottom="16"`, `Panel.ZIndex="10"`）に表示する。
 
